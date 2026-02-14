@@ -17,10 +17,10 @@ import type {
   NodeDescriptor,
   NodeMetadata,
   OutputValues,
-} from "@breadboard-ai/types";
-import { filterBySchema } from "@breadboard-ai/utils";
-import { collectPorts } from "./ports.js";
-import { EdgeType, describeInput } from "./schemas.js";
+} from '@breadboard-ai/types';
+import {filterBySchema} from '@breadboard-ai/utils';
+import {collectPorts} from './ports.js';
+import {EdgeType, describeInput} from './schemas.js';
 
 /**
  * This is a special kind of an `InspectableNode`, representing a bubbled
@@ -36,9 +36,9 @@ export class BubbledInspectableNode implements InspectableNode {
 
   constructor(actual: InspectableNode) {
     const descriptor = actual.descriptor;
-    if (descriptor.type !== "input" && descriptor.type !== "output") {
+    if (descriptor.type !== 'input' && descriptor.type !== 'output') {
       throw new Error(
-        "BubbledInspectableNode can only be an input or an output"
+        'BubbledInspectableNode can only be an input or an output',
       );
     }
     this.#actual = actual;
@@ -86,26 +86,26 @@ export class BubbledInspectableNode implements InspectableNode {
   }
 
   async describe(): Promise<NodeDescriberResult> {
-    if (this.descriptor.type === "input") {
-      return describeInput({ inputs: this.#actual.configuration() });
+    if (this.descriptor.type === 'input') {
+      return describeInput({inputs: this.#actual.configuration()});
     }
     return this.#actual.describe();
   }
 
   currentDescribe(): NodeDescriberResult {
-    if (this.descriptor.type === "input") {
-      return describeInput({ inputs: this.#actual.configuration() });
+    if (this.descriptor.type === 'input') {
+      return describeInput({inputs: this.#actual.configuration()});
     }
 
     return this.#actual.currentDescribe();
   }
 
   #portsForInput(inputValues?: InputValues, outputValues?: OutputValues) {
-    const described = describeInput({ inputs: inputValues });
+    const described = describeInput({inputs: inputValues});
 
     const bubbledValues = filterBySchema(
       outputValues || {},
-      described.outputSchema
+      described.outputSchema,
     );
     const inputs: InspectablePortList = {
       fixed: described.inputSchema.additionalProperties === false,
@@ -115,7 +115,7 @@ export class BubbledInspectableNode implements InspectableNode {
         described.inputSchema,
         false,
         true,
-        inputValues
+        inputValues,
       ),
     };
     const outputs: InspectablePortList = {
@@ -126,21 +126,21 @@ export class BubbledInspectableNode implements InspectableNode {
         described.outputSchema,
         false,
         false,
-        bubbledValues
+        bubbledValues,
       ),
     };
     const side: InspectablePortList = {
       fixed: true,
       ports: [],
     };
-    return { inputs, outputs, side, updating: false };
+    return {inputs, outputs, side, updating: false};
   }
 
   async ports(
     inputValues?: InputValues | undefined,
-    outputValues?: OutputValues | undefined
+    outputValues?: OutputValues | undefined,
   ): Promise<InspectableNodePorts> {
-    if (this.descriptor.type === "input") {
+    if (this.descriptor.type === 'input') {
       return this.#portsForInput(inputValues, outputValues);
     }
     return this.#actual.ports(inputValues, outputValues || undefined);
@@ -148,9 +148,9 @@ export class BubbledInspectableNode implements InspectableNode {
 
   currentPorts(
     inputValues?: InputValues,
-    outputValues?: OutputValues
+    outputValues?: OutputValues,
   ): InspectableNodePorts {
-    if (this.descriptor.type === "input") {
+    if (this.descriptor.type === 'input') {
       return this.#portsForInput(inputValues, outputValues);
     }
     return this.#actual.currentPorts(inputValues, outputValues);

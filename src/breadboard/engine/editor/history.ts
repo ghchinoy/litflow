@@ -11,9 +11,9 @@ import type {
   EditHistoryCreator,
   EditHistoryEntry,
   GraphDescriptor,
-} from "@breadboard-ai/types";
-import { signal } from "signal-utils";
-import { SignalArray } from "signal-utils/array";
+} from '@breadboard-ai/types';
+import {signal} from 'signal-utils';
+import {SignalArray} from 'signal-utils/array';
 
 export class GraphEditHistory implements EditHistory {
   readonly #controller: EditHistoryController;
@@ -28,7 +28,7 @@ export class GraphEditHistory implements EditHistory {
     graph: GraphDescriptor,
     label: string,
     creator: EditHistoryCreator,
-    timestamp: number
+    timestamp: number,
   ): void {
     this.#entries.splice(this.#index + 1);
     this.#entries.push({

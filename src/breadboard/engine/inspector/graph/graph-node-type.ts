@@ -8,7 +8,7 @@
 import {
   describerResultToNodeHandlerMetadata,
   getGraphHandlerFromMutableGraph,
-} from "../../runtime/legacy.js";
+} from '../../runtime/legacy.js';
 import type {
   InspectableNodePorts,
   InspectableNodeType,
@@ -19,10 +19,10 @@ import type {
   NodeHandler,
   NodeHandlerMetadata,
   NodeHandlerObject,
-} from "@breadboard-ai/types";
-import { portsFromHandler } from "./ports.js";
+} from '@breadboard-ai/types';
+import {portsFromHandler} from './ports.js';
 
-export { GraphNodeType };
+export {GraphNodeType};
 
 class GraphNodeType implements InspectableNodeType {
   #type: string;
@@ -37,7 +37,7 @@ class GraphNodeType implements InspectableNodeType {
   }
 
   #extractExamples(
-    describeResult: NodeDescriberResult
+    describeResult: NodeDescriberResult,
   ): NodeConfiguration | undefined {
     const example = describeResult.inputSchema.examples?.at(0);
     if (!example) return;
@@ -60,7 +60,7 @@ class GraphNodeType implements InspectableNodeType {
         kits: [...this.#mutable.store.kits],
         wires: {} as NodeDescriberWires,
         fileSystem: this.#mutable.store.fileSystem,
-      }
+      },
     );
     if (
       describeResult &&
@@ -75,7 +75,7 @@ class GraphNodeType implements InspectableNodeType {
         description: describeResult.description,
       };
     }
-    if (handler && "metadata" in handler && handler.metadata) {
+    if (handler && 'metadata' in handler && handler.metadata) {
       return handler.metadata;
     }
     return {
@@ -84,7 +84,7 @@ class GraphNodeType implements InspectableNodeType {
   }
 
   currentMetadata(): NodeHandlerMetadata {
-    const { current, updating } = this.#mutable.store.types.get(this.#type);
+    const {current, updating} = this.#mutable.store.types.get(this.#type);
     const result = describerResultToNodeHandlerMetadata(current, updating);
     return result;
   }
@@ -106,6 +106,6 @@ class GraphNodeType implements InspectableNodeType {
 
 function shortUrlTitle(url: string) {
   const urlObj = new URL(url);
-  const path = urlObj.pathname.split("/").pop();
+  const path = urlObj.pathname.split('/').pop();
   return path || urlObj.host;
 }

@@ -1,11 +1,11 @@
-import { 
-  HarnessRunner, 
-  RunConfig, 
+import {
+  HarnessRunner,
+  RunConfig,
   GraphDescriptor,
   Kit,
-  InputValues
+  InputValues,
 } from '@breadboard-ai/types';
-import { PlanRunner } from './engine/runtime/harness/plan-runner.js';
+import {PlanRunner} from './engine/runtime/harness/plan-runner.js';
 
 export class LitFlowRunner extends EventTarget implements HarnessRunner {
   private _runner: PlanRunner;
@@ -13,32 +13,32 @@ export class LitFlowRunner extends EventTarget implements HarnessRunner {
 
   constructor(graph: GraphDescriptor, kits: Kit[] = []) {
     super();
-    
+
     const TestKit: Kit = {
       url: 'test-kit',
       handlers: {
-        echo: async (inputs: InputValues) => ({ ...inputs }),
+        echo: async (inputs: InputValues) => ({...inputs}),
         noop: async () => ({}),
-        input: async (inputs: InputValues) => ({ ...inputs }), // Simple passthrough for input node logic if needed
-        output: async (inputs: InputValues) => ({ ...inputs })
-      }
+        input: async (inputs: InputValues) => ({...inputs}), // Simple passthrough for input node logic if needed
+        output: async (inputs: InputValues) => ({...inputs}),
+      },
     };
 
     // Minimal Mock GraphStore
     const mockStore = {
-      get: () => ({ graph }), // Return our graph for any ID
-      getByDescriptor: () => ({ success: true, result: 'main' }),
+      get: () => ({graph}), // Return our graph for any ID
+      getByDescriptor: () => ({success: true, result: 'main'}),
       inspect: () => ({
         nodeById: (id: string) => {
-          const node = graph.nodes.find(n => n.id === id);
+          const node = graph.nodes.find((n) => n.id === id);
           return {
-            descriptor: node || { id, type: 'noop' },
+            descriptor: node || {id, type: 'noop'},
             configuration: () => node?.configuration || {},
             title: () => node?.metadata?.title || id,
-            currentDescribe: () => ({ metadata: node?.metadata || {} })
+            currentDescribe: () => ({metadata: node?.metadata || {}}),
           };
-        }
-      })
+        },
+      }),
     } as any;
 
     this._config = {
@@ -46,9 +46,9 @@ export class LitFlowRunner extends EventTarget implements HarnessRunner {
       runner: graph,
       kits: [...kits, TestKit],
       loader: {
-        load: async () => ({ success: false, error: 'Loader not implemented' })
+        load: async () => ({success: false, error: 'Loader not implemented'}),
       } as any,
-      graphStore: mockStore
+      graphStore: mockStore,
     };
 
     this._runner = new PlanRunner(this._config);
@@ -59,8 +59,12 @@ export class LitFlowRunner extends EventTarget implements HarnessRunner {
     return this._runner.running();
   }
 
-  secretKeys() { return []; }
-  inputSchema() { return null; }
+  secretKeys() {
+    return [];
+  }
+  inputSchema() {
+    return null;
+  }
   addObserver() {}
 
   async run(inputs?: InputValues) {
@@ -68,7 +72,7 @@ export class LitFlowRunner extends EventTarget implements HarnessRunner {
   }
 
   async stop() {
-    // PlanRunner doesn't expose stop publicly in the interface I copied? 
+    // PlanRunner doesn't expose stop publicly in the interface I copied?
     // Wait, let's check the code I verified in the test.
     // PlanRunner implements HarnessRunner.
     // It has run().
@@ -77,21 +81,30 @@ export class LitFlowRunner extends EventTarget implements HarnessRunner {
     // But we want to stop *everything*.
     // The interface has stop().
     // Let's assume it works or just set running to false.
-    return; 
+    return;
   }
 
   private _bindEvents() {
     const events = [
-      'start', 'pause', 'resume', 'end', 'error',
-      'nodestart', 'nodeend', 'input', 'output'
+      'start',
+      'pause',
+      'resume',
+      'end',
+      'error',
+      'nodestart',
+      'nodeend',
+      'input',
+      'output',
     ];
 
     for (const event of events) {
       this._runner.addEventListener(event, (e: any) => {
         // Breadboard events use .data property, our UI expects .detail
-        this.dispatchEvent(new CustomEvent(event, { 
-          detail: { data: e.data, result: e.result }
-        }));
+        this.dispatchEvent(
+          new CustomEvent(event, {
+            detail: {data: e.data, result: e.result},
+          }),
+        );
       });
     }
   }

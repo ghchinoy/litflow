@@ -10,15 +10,15 @@ import type {
   FileSystemReadResult,
   FileSystemWriteResult,
   LLMContent,
-} from "@breadboard-ai/types";
-import { err } from "@breadboard-ai/utils";
+} from '@breadboard-ai/types';
+import {err} from '@breadboard-ai/utils';
 
-export { noStreams, readFromStart };
+export {noStreams, readFromStart};
 
 function readFromStart(
   path: FileSystemPath,
   data: LLMContent[] | undefined,
-  start: number
+  start: number,
 ): FileSystemReadResult {
   if (!data) {
     return err(`File at "${path}" is empty`);

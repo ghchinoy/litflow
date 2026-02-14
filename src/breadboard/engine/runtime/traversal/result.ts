@@ -12,8 +12,8 @@ import type {
   NodeDescriptor,
   OutputValues,
   TraversalResult,
-} from "@breadboard-ai/types";
-import { MachineEdgeState } from "./state.js";
+} from '@breadboard-ai/types';
+import {MachineEdgeState} from './state.js';
 
 export class MachineResult implements TraversalResult {
   descriptor: NodeDescriptor;
@@ -34,7 +34,7 @@ export class MachineResult implements TraversalResult {
     opportunities: Edge[],
     newOpportunities: Edge[],
     state: QueuedNodeValuesState,
-    partialOutputs?: OutputValues
+    partialOutputs?: OutputValues,
   ) {
     this.descriptor = descriptor;
     this.inputs = inputs;
@@ -66,7 +66,7 @@ export class MachineResult implements TraversalResult {
       o.opportunities,
       o.newOpportunities,
       edgeState,
-      o.partialOutputs
+      o.partialOutputs,
     );
   }
 }

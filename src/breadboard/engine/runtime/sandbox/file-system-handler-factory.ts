@@ -5,16 +5,16 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import { Capability } from "@breadboard-ai/types/sandbox.js";
+import {Capability} from '@breadboard-ai/types/sandbox.js';
 import {
   FileSystem,
   FileSystemQueryArguments,
   FileSystemReadArguments,
   FileSystemWriteArguments,
-} from "@breadboard-ai/types";
-import { err, ok } from "@breadboard-ai/utils";
+} from '@breadboard-ai/types';
+import {err, ok} from '@breadboard-ai/utils';
 
-export { FileSystemHandlerFactory };
+export {FileSystemHandlerFactory};
 
 class FileSystemHandlerFactory {
   constructor(public readonly fs?: FileSystem) {}
@@ -22,7 +22,7 @@ class FileSystemHandlerFactory {
   query(): Capability {
     return async (inputs) => {
       if (!this.fs) {
-        return err("File system capability is not available");
+        return err('File system capability is not available');
       }
       return this.fs.query(inputs as FileSystemQueryArguments);
     };
@@ -31,7 +31,7 @@ class FileSystemHandlerFactory {
   read(): Capability {
     return async (inputs) => {
       if (!this.fs) {
-        return err("File system capability is not available");
+        return err('File system capability is not available');
       }
       return this.fs.read(inputs as FileSystemReadArguments);
     };
@@ -40,7 +40,7 @@ class FileSystemHandlerFactory {
   write(): Capability {
     return async (inputs) => {
       if (!this.fs) {
-        return err("File system capability is not available");
+        return err('File system capability is not available');
       }
 
       const result = await this.fs.write(inputs as FileSystemWriteArguments);

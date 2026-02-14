@@ -5,11 +5,11 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import { GraphIdentifier } from "@breadboard-ai/types";
+import {GraphIdentifier} from '@breadboard-ai/types';
 
-export { isModule, getModuleId };
+export {isModule, getModuleId};
 
-const MODULE_EXPORT_PREFIX = "#module:";
+const MODULE_EXPORT_PREFIX = '#module:';
 
 function isModule(graphId: GraphIdentifier) {
   return graphId.startsWith(MODULE_EXPORT_PREFIX);

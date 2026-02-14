@@ -9,9 +9,9 @@ import type {
   EphemeralBlobHandle,
   EphemeralBlobStore,
   PersistentBlobHandle,
-} from "@breadboard-ai/types";
+} from '@breadboard-ai/types';
 
-export { createEphemeralBlobStore };
+export {createEphemeralBlobStore};
 
 class EphemeralBlobsImpl implements EphemeralBlobStore {
   #byBlobHandle: Map<PersistentBlobHandle, EphemeralBlobHandle> = new Map();
@@ -19,7 +19,7 @@ class EphemeralBlobsImpl implements EphemeralBlobStore {
     new Map();
 
   byEphemeralHandle(
-    handle: EphemeralBlobHandle
+    handle: EphemeralBlobHandle,
   ): PersistentBlobHandle | undefined {
     return this.#byEphemeralHandle.get(handle);
   }
@@ -28,13 +28,13 @@ class EphemeralBlobsImpl implements EphemeralBlobStore {
   }
   add(
     blob: Blob,
-    persistent?: PersistentBlobHandle
-  ): { ephemeral: EphemeralBlobHandle; persistent: PersistentBlobHandle } {
+    persistent?: PersistentBlobHandle,
+  ): {ephemeral: EphemeralBlobHandle; persistent: PersistentBlobHandle} {
     const ephemeral = URL.createObjectURL(blob);
     persistent ??= `files:${crypto.randomUUID()}`;
     this.#byBlobHandle.set(persistent, ephemeral);
     this.#byEphemeralHandle.set(ephemeral, persistent);
-    return { ephemeral, persistent };
+    return {ephemeral, persistent};
   }
   get size() {
     return this.#byBlobHandle.size;

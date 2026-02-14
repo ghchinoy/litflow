@@ -10,25 +10,25 @@ import {
   EditOperationContext,
   EditSpec,
   SingleEditResult,
-} from "@breadboard-ai/types";
+} from '@breadboard-ai/types';
 
-export { RemoveIntegration };
+export {RemoveIntegration};
 
 class RemoveIntegration implements EditOperation {
   async do(
     spec: EditSpec,
-    context: EditOperationContext
+    context: EditOperationContext,
   ): Promise<SingleEditResult> {
-    if (spec.type !== "removeintegration") {
+    if (spec.type !== 'removeintegration') {
       throw new Error(
-        `Editor API integrity error: expected type "removeintegration", received "${spec.type}" instead.`
+        `Editor API integrity error: expected type "removeintegration", received "${spec.type}" instead.`,
       );
     }
 
-    const { id } = spec;
+    const {id} = spec;
 
     const {
-      graph: { integrations },
+      graph: {integrations},
     } = context;
 
     let noChange = false;

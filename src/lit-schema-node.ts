@@ -1,25 +1,25 @@
-import { LitElement, html } from 'lit';
-import { customElement, property } from 'lit/decorators.js';
-import { map } from 'lit/directives/map.js';
-import type { Schema } from '@breadboard-ai/types';
+import {LitElement, html} from 'lit';
+import {customElement, property} from 'lit/decorators.js';
+import {map} from 'lit/directives/map.js';
+import type {Schema} from '@breadboard-ai/types';
 import './lit-handle';
 import './lit-chiclet';
 
 @customElement('lit-schema-node')
 export class LitSchemaNode extends LitElement {
-  @property({ type: String })
+  @property({type: String})
   label = 'Node';
 
-  @property({ type: Object })
-  inputSchema: Schema = { properties: {} };
+  @property({type: Object})
+  inputSchema: Schema = {properties: {}};
 
-  @property({ type: Object })
-  outputSchema: Schema = { properties: {} };
+  @property({type: Object})
+  outputSchema: Schema = {properties: {}};
 
-  @property({ type: Object })
+  @property({type: Object})
   data: any = {};
 
-  @property({ type: String })
+  @property({type: String})
   status: 'idle' | 'working' | 'success' | 'error' = 'idle';
 
   createRenderRoot() {
@@ -28,13 +28,17 @@ export class LitSchemaNode extends LitElement {
 
   render() {
     // Fallback to reading from 'data' if top-level properties are empty
-    const inputSchema = this.inputSchema?.properties && Object.keys(this.inputSchema.properties).length > 0 
-      ? this.inputSchema 
-      : (this.data?.inputSchema || { properties: {} });
+    const inputSchema =
+      this.inputSchema?.properties &&
+      Object.keys(this.inputSchema.properties).length > 0
+        ? this.inputSchema
+        : this.data?.inputSchema || {properties: {}};
 
-    const outputSchema = this.outputSchema?.properties && Object.keys(this.outputSchema.properties).length > 0 
-      ? this.outputSchema 
-      : (this.data?.outputSchema || { properties: {} });
+    const outputSchema =
+      this.outputSchema?.properties &&
+      Object.keys(this.outputSchema.properties).length > 0
+        ? this.outputSchema
+        : this.data?.outputSchema || {properties: {}};
 
     const inputs = Object.entries(inputSchema.properties || {});
     const outputs = Object.entries(outputSchema.properties || {});
@@ -66,7 +70,9 @@ export class LitSchemaNode extends LitElement {
           box-shadow: var(--md-sys-elevation-1);
           box-sizing: border-box;
           position: relative;
-          transition: border-color 0.2s, box-shadow 0.2s;
+          transition:
+            border-color 0.2s,
+            box-shadow 0.2s;
         }
 
         .node-container.working {
@@ -92,7 +98,8 @@ export class LitSchemaNode extends LitElement {
           display: flex;
           align-items: center;
           gap: 8px;
-          border-radius: var(--md-sys-shape-corner-medium) var(--md-sys-shape-corner-medium) 0 0;
+          border-radius: var(--md-sys-shape-corner-medium)
+            var(--md-sys-shape-corner-medium) 0 0;
           margin: 0;
         }
 
@@ -124,7 +131,7 @@ export class LitSchemaNode extends LitElement {
           position: absolute;
           z-index: 10;
         }
-        
+
         .port.input lit-handle {
           left: -22px !important;
           top: 50%;
@@ -150,43 +157,62 @@ export class LitSchemaNode extends LitElement {
           <span>${this.data?.label || this.label}</span>
         </div>
         <div class="content">
-          ${inputs.length > 0 ? html`
-            <div class="inputs">
-              ${map(inputs, ([name, schema]: [string, any]) => html`
-                <div class="port input">
-                  <lit-handle type="target" position="left" data-handleid="${name}" id="${name}"></lit-handle>
-                  ${this.data?.[name] 
-                    ? html`<lit-chiclet 
-                        type="input" 
-                        .label="${schema.title || name}" 
-                        .value="${this.data[name]}"
-                        icon="${schema.behavior?.includes('llm-content') ? '✨' : '📄'}"
-                      ></lit-chiclet>`
-                    : html`<label>${schema.title || name}</label>`
-                  }
+          ${inputs.length > 0
+            ? html`
+                <div class="inputs">
+                  ${map(
+                    inputs,
+                    ([name, schema]: [string, any]) => html`
+                      <div class="port input">
+                        <lit-handle
+                          type="target"
+                          position="left"
+                          data-handleid="${name}"
+                          id="${name}"
+                        ></lit-handle>
+                        ${this.data?.[name]
+                          ? html`<lit-chiclet
+                              type="input"
+                              .label="${schema.title || name}"
+                              .value="${this.data[name]}"
+                              icon="${schema.behavior?.includes('llm-content')
+                                ? '✨'
+                                : '📄'}"
+                            ></lit-chiclet>`
+                          : html`<label>${schema.title || name}</label>`}
+                      </div>
+                    `,
+                  )}
                 </div>
-              `)}
-            </div>
-          ` : ''}
-
-          ${outputs.length > 0 ? html`
-            <div class="outputs">
-              ${map(outputs, ([name, schema]: [string, any]) => html`
-                <div class="port output">
-                  ${this.data?.[name]
-                    ? html`<lit-chiclet 
-                        type="generative" 
-                        .label="${schema.title || name}" 
-                        .value="${this.data[name]}"
-                        icon="🪄"
-                      ></lit-chiclet>`
-                    : html`<label>${schema.title || name}</label>`
-                  }
-                  <lit-handle type="source" position="right" data-handleid="${name}" id="${name}"></lit-handle>
+              `
+            : ''}
+          ${outputs.length > 0
+            ? html`
+                <div class="outputs">
+                  ${map(
+                    outputs,
+                    ([name, schema]: [string, any]) => html`
+                      <div class="port output">
+                        ${this.data?.[name]
+                          ? html`<lit-chiclet
+                              type="generative"
+                              .label="${schema.title || name}"
+                              .value="${this.data[name]}"
+                              icon="🪄"
+                            ></lit-chiclet>`
+                          : html`<label>${schema.title || name}</label>`}
+                        <lit-handle
+                          type="source"
+                          position="right"
+                          data-handleid="${name}"
+                          id="${name}"
+                        ></lit-handle>
+                      </div>
+                    `,
+                  )}
                 </div>
-              `)}
-            </div>
-          ` : ''}
+              `
+            : ''}
         </div>
       </div>
     `;

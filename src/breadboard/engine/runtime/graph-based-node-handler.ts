@@ -16,11 +16,11 @@ import {
   NodeHandlerObject,
   NodeTypeIdentifier,
   Schema,
-} from "@breadboard-ai/types";
-import { emptyDescriberResult, filterEmptyValues } from "@breadboard-ai/utils";
-import { invokeGraph } from "./run/invoke-graph.js";
-import { CapabilitiesManagerImpl } from "./sandbox/capabilities-manager.js";
-import { invokeDescriber } from "./sandbox/invoke-describer.js";
+} from '@breadboard-ai/types';
+import {emptyDescriberResult, filterEmptyValues} from '@breadboard-ai/utils';
+import {invokeGraph} from './run/invoke-graph.js';
+import {CapabilitiesManagerImpl} from './sandbox/capabilities-manager.js';
+import {invokeDescriber} from './sandbox/invoke-describer.js';
 
 export {
   describerResultToNodeHandlerMetadata,
@@ -46,7 +46,7 @@ class GraphBasedNodeHandler implements NodeHandlerObject {
           ...context,
           base,
         }
-      : { ...context };
+      : {...context};
 
     return await invokeGraph(this.#graph, inputs, invocationContext);
   }
@@ -55,10 +55,10 @@ class GraphBasedNodeHandler implements NodeHandlerObject {
     inputs?: InputValues,
     inputSchema?: Schema,
     outputSchema?: Schema,
-    context?: NodeDescriberContext
+    context?: NodeDescriberContext,
   ) {
     if (!context) {
-      return { inputSchema: {}, outputSchema: {} };
+      return {inputSchema: {}, outputSchema: {}};
     }
 
     const graphStore = context?.graphStore;
@@ -84,7 +84,7 @@ class GraphBasedNodeHandler implements NodeHandlerObject {
       const graph = this.#graph.graph;
       const sandbox = context.graphStore?.sandbox;
       if (!sandbox) {
-        console.warn("Sandbox was not supplied to describe node type");
+        console.warn('Sandbox was not supplied to describe node type');
         return emptyDescriberResult();
       }
       const result = await invokeDescriber(
@@ -96,7 +96,7 @@ class GraphBasedNodeHandler implements NodeHandlerObject {
         inputSchema,
         outputSchema,
         new CapabilitiesManagerImpl(context),
-        context.asType || false
+        context.asType || false,
       );
       if (!result) {
         return emptyDescriberResult();
@@ -105,7 +105,7 @@ class GraphBasedNodeHandler implements NodeHandlerObject {
     } else {
       const inspectableGraph = graphStore.inspect(
         mutable.id,
-        this.#graph.subGraphId || ""
+        this.#graph.subGraphId || '',
       );
       if (!inspectableGraph) {
         return emptyDescriberResult();
@@ -122,7 +122,7 @@ class GraphBasedNodeHandler implements NodeHandlerObject {
 
 function describerResultToNodeHandlerMetadata(
   result: NodeDescriberResult,
-  updating: boolean
+  updating: boolean,
 ): NodeHandlerMetadata {
   return filterEmptyValues({
     title: result.title,
@@ -137,7 +137,7 @@ function describerResultToNodeHandlerMetadata(
 function toNodeHandlerMetadata(
   graphToRun: GraphToRun,
   url: NodeTypeIdentifier,
-  updating: boolean
+  updating: boolean,
 ): NodeHandlerMetadata | undefined {
   const graph = graphToRun.graph;
   if (graphToRun.moduleId) {
@@ -149,7 +149,7 @@ function toNodeHandlerMetadata(
       icon,
       help,
     } = module.metadata || {};
-    return filterEmptyValues({ title, description, url, icon, help, updating });
+    return filterEmptyValues({title, description, url, icon, help, updating});
   } else if (graphToRun.subGraphId) {
     const descriptor = graph.graphs?.[graphToRun.subGraphId];
     if (!descriptor) return undefined;

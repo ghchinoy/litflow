@@ -14,19 +14,19 @@ import type {
   ModuleIdentifier,
   ModuleMetadata,
   Module as ModuleType,
-} from "@breadboard-ai/types";
+} from '@breadboard-ai/types';
 
 class Module implements InspectableModule {
   #code: ModuleCode | undefined;
   #metadata: ModuleMetadata | undefined;
 
-  constructor({ code, metadata }: ModuleType) {
+  constructor({code, metadata}: ModuleType) {
     this.#code = code;
     this.#metadata = metadata;
   }
 
   code(): ModuleCode {
-    return this.#code ?? "";
+    return this.#code ?? '';
   }
 
   metadata(): ModuleMetadata {

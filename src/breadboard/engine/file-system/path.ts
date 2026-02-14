@@ -9,12 +9,12 @@ import type {
   FileSystemPath,
   FileSystemReadWritePath,
   Outcome,
-} from "@breadboard-ai/types";
-import { err, ok } from "@breadboard-ai/utils";
+} from '@breadboard-ai/types';
+import {err, ok} from '@breadboard-ai/utils';
 
-export { Path };
+export {Path};
 
-const PATH_SEPARATOR = "/";
+const PATH_SEPARATOR = '/';
 
 type RootDirSpec = {
   name: string;
@@ -34,17 +34,17 @@ type RootDirSpec = {
 };
 
 const ROOT_DIRS: readonly RootDirSpec[] = [
-  { name: "local", writable: true, persistent: true, mounted: false },
-  { name: "mnt", writable: true, persistent: false, mounted: true },
-  { name: "session", writable: true, persistent: false, mounted: false },
-  { name: "run", writable: true, persistent: false, mounted: false },
-  { name: "tmp", writable: true, persistent: false, mounted: false },
-  { name: "env", writable: false, persistent: false, mounted: false },
-  { name: "assets", writable: false, persistent: false, mounted: false },
+  {name: 'local', writable: true, persistent: true, mounted: false},
+  {name: 'mnt', writable: true, persistent: false, mounted: true},
+  {name: 'session', writable: true, persistent: false, mounted: false},
+  {name: 'run', writable: true, persistent: false, mounted: false},
+  {name: 'tmp', writable: true, persistent: false, mounted: false},
+  {name: 'env', writable: false, persistent: false, mounted: false},
+  {name: 'assets', writable: false, persistent: false, mounted: false},
 ] as const;
 
 export function writablePathFromString(
-  s: string
+  s: string,
 ): Outcome<FileSystemReadWritePath> {
   const path = Path.create(s as FileSystemPath);
   if (!ok(path)) return path;
@@ -57,13 +57,13 @@ export function writablePathFromString(
 class Path {
   static roots = new Set(ROOT_DIRS.map((item) => item.name));
   static writableRoots = new Set(
-    ROOT_DIRS.filter((item) => item.writable).map((item) => item.name)
+    ROOT_DIRS.filter((item) => item.writable).map((item) => item.name),
   );
   static persistentRoots = new Set(
-    ROOT_DIRS.filter((item) => item.persistent).map((item) => item.name)
+    ROOT_DIRS.filter((item) => item.persistent).map((item) => item.name),
   );
   static mountedRoots = new Set(
-    ROOT_DIRS.filter((item) => item.mounted).map((item) => item.name)
+    ROOT_DIRS.filter((item) => item.mounted).map((item) => item.name),
   );
 
   readonly writable: boolean;
@@ -73,7 +73,7 @@ class Path {
   constructor(
     public readonly root: string,
     public readonly path: string[],
-    public readonly dir: boolean
+    public readonly dir: boolean,
   ) {
     this.writable = Path.writableRoots.has(this.root);
     this.persistent = Path.persistentRoots.has(this.root);

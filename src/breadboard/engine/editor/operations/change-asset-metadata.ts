@@ -11,14 +11,14 @@ import type {
   EditOperationContext,
   EditSpec,
   SingleEditResult,
-} from "@breadboard-ai/types";
+} from '@breadboard-ai/types';
 
-export { ChangeAssetMetadata };
+export {ChangeAssetMetadata};
 
 class ChangeAssetMetadata implements EditOperation {
   #isVisualOnly(
     incoming: AssetMetadata,
-    existing: AssetMetadata | undefined
+    existing: AssetMetadata | undefined,
   ): boolean {
     if (!existing) {
       return false;
@@ -34,17 +34,17 @@ class ChangeAssetMetadata implements EditOperation {
 
   async do(
     spec: EditSpec,
-    context: EditOperationContext
+    context: EditOperationContext,
   ): Promise<SingleEditResult> {
-    if (spec.type !== "changeassetmetadata") {
+    if (spec.type !== 'changeassetmetadata') {
       throw new Error(
-        `Editor API integrity error: expected type "changeassetmetadata", received "${spec.type}" instead.`
+        `Editor API integrity error: expected type "changeassetmetadata", received "${spec.type}" instead.`,
       );
     }
 
-    const { path, metadata } = spec;
+    const {path, metadata} = spec;
 
-    const { graph } = context;
+    const {graph} = context;
 
     const asset = graph.assets?.[path];
 

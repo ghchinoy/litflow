@@ -10,22 +10,22 @@ import type {
   EditOperationContext,
   EditSpec,
   SingleEditResult,
-} from "@breadboard-ai/types";
+} from '@breadboard-ai/types';
 
-export { RemoveGraph };
+export {RemoveGraph};
 
 class RemoveGraph implements EditOperation {
   async do(
     edit: EditSpec,
-    context: EditOperationContext
+    context: EditOperationContext,
   ): Promise<SingleEditResult> {
-    if (edit.type !== "removegraph") {
+    if (edit.type !== 'removegraph') {
       throw new Error(
-        `Editor API integrity error: expected type "removegraph", received "${edit.type}" instead.`
+        `Editor API integrity error: expected type "removegraph", received "${edit.type}" instead.`,
       );
     }
-    const { id } = edit;
-    const { graph, mutable } = context;
+    const {id} = edit;
+    const {graph, mutable} = context;
 
     if (!graph.graphs || !graph.graphs?.[id]) {
       return {

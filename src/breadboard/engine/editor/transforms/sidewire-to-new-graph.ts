@@ -11,11 +11,11 @@ import type {
   EditTransformResult,
   GraphIdentifier,
   NodeIdentifier,
-} from "@breadboard-ai/types";
-import { ConfigureSidewireTransform } from "./configure-sidewire.js";
-import { MoveToNewGraphTransform } from "./move-to-new-graph.js";
+} from '@breadboard-ai/types';
+import {ConfigureSidewireTransform} from './configure-sidewire.js';
+import {MoveToNewGraphTransform} from './move-to-new-graph.js';
 
-export { SidewireToNewGraphTransform };
+export {SidewireToNewGraphTransform};
 
 /**
  * Given a selection of nodes and a subwire configuration information,
@@ -51,7 +51,7 @@ class SidewireToNewGraphTransform implements EditTransform {
     /**
      * The description of the newly created graph.
      */
-    public readonly description: string = ""
+    public readonly description: string = '',
   ) {}
 
   async apply(context: EditOperationContext): Promise<EditTransformResult> {
@@ -60,7 +60,7 @@ class SidewireToNewGraphTransform implements EditTransform {
       this.sourceGraphId,
       this.newGraphId,
       this.title,
-      this.description
+      this.description,
     ).apply(context);
     if (!moving.success) {
       return moving;
@@ -70,13 +70,13 @@ class SidewireToNewGraphTransform implements EditTransform {
       this.nodeId,
       this.sidewirePortName,
       this.sourceGraphId,
-      this.newGraphId
+      this.newGraphId,
     ).apply(context);
 
     if (!wiring.success) {
       return wiring;
     }
 
-    return { success: true };
+    return {success: true};
   }
 }

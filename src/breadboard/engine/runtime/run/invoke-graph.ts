@@ -11,9 +11,9 @@ import type {
   OutputValues,
   RunArguments,
   TraversalResult,
-} from "@breadboard-ai/types";
-import { timestamp } from "@breadboard-ai/utils";
-import { runGraph } from "./run-graph.js";
+} from '@breadboard-ai/types';
+import {timestamp} from '@breadboard-ai/utils';
+import {runGraph} from './run-graph.js';
 
 /**
  * Runs a graph in "run as component" mode. See
@@ -24,11 +24,11 @@ export async function invokeGraph(
   graphToRun: GraphToRun,
   inputs: InputValues,
   context: RunArguments = {},
-  resumeFrom?: TraversalResult
+  resumeFrom?: TraversalResult,
 ): Promise<OutputValues> {
   const graph = graphToRun.graph;
-  const args = { ...inputs, ...graph.args };
-  const { probe } = context;
+  const args = {...inputs, ...graph.args};
+  const {probe} = context;
 
   try {
     let outputs: OutputValues = {};
@@ -37,19 +37,19 @@ export async function invokeGraph(
 
     for await (const result of runGraph(
       graphToRun,
-      { ...context, inputs },
-      resumeFrom
+      {...context, inputs},
+      resumeFrom,
     )) {
-      if (result.type === "input") {
+      if (result.type === 'input') {
         // Pass the inputs to the board. If there are inputs bound to the
         // board (e.g. from a lambda node that had incoming wires), they will
         // overwrite supplied inputs.
         result.inputs = args;
-      } else if (result.type === "output") {
+      } else if (result.type === 'output') {
         outputs = result.outputs;
         // Exit once we receive the first output.
         await probe?.report?.({
-          type: "nodeend",
+          type: 'nodeend',
           data: {
             node: result.node,
             inputs: result.inputs,
@@ -61,8 +61,8 @@ export async function invokeGraph(
         });
 
         await probe?.report?.({
-          type: "graphend",
-          data: { path, timestamp: timestamp() },
+          type: 'graphend',
+          data: {path, timestamp: timestamp()},
         });
         break;
       } else {
@@ -72,8 +72,7 @@ export async function invokeGraph(
     return outputs;
   } catch (e) {
     // Unwrap unhandled error (handled errors are just outputs of the board!)
-    if ((e as Error).cause)
-      return { $error: (e as Error).cause } as OutputValues;
+    if ((e as Error).cause) return {$error: (e as Error).cause} as OutputValues;
     else throw e;
   }
 }

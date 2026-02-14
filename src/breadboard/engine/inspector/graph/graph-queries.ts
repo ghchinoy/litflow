@@ -5,7 +5,7 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import { baseURLFromString, SENTINEL_BASE_URL } from "../../loader/loader.js";
+import {baseURLFromString, SENTINEL_BASE_URL} from '../../loader/loader.js';
 import type {
   AssetPath,
   GraphDescriptor,
@@ -24,20 +24,15 @@ import type {
   NodeIdentifier,
   NodeTypeIdentifier,
   Outcome,
-} from "@breadboard-ai/types";
-import {
-  err,
-  graphUrlLike,
-  Template,
-  TemplatePart,
-} from "@breadboard-ai/utils";
-import { getModuleId, isModule } from "../utils.js";
-import { GraphNodeType } from "./graph-node-type.js";
-import { InspectableAssetImpl } from "./inspectable-asset.js";
-import { VirtualNode } from "./virtual-node.js";
-import { isLLMContent, isLLMContentArray } from "../../../data/common.js";
+} from '@breadboard-ai/types';
+import {err, graphUrlLike, Template, TemplatePart} from '@breadboard-ai/utils';
+import {getModuleId, isModule} from '../utils.js';
+import {GraphNodeType} from './graph-node-type.js';
+import {InspectableAssetImpl} from './inspectable-asset.js';
+import {VirtualNode} from './virtual-node.js';
+import {isLLMContent, isLLMContentArray} from '../../../data/common.js';
 
-export { GraphQueries };
+export {GraphQueries};
 
 /**
  * Performs an action based on the supplied template part
@@ -46,7 +41,7 @@ type TemplatePartScanner = (part: TemplatePart) => void;
 
 function scanConfiguration(
   config: NodeConfiguration,
-  scanner: TemplatePartScanner
+  scanner: TemplatePartScanner,
 ): void {
   for (const [, portValue] of Object.entries(config)) {
     let contents: LLMContent[] | null = null;
@@ -58,7 +53,7 @@ function scanConfiguration(
     if (!contents) continue;
     for (const content of contents) {
       for (const part of content.parts) {
-        if ("text" in part) {
+        if ('text' in part) {
           const template = new Template(part.text);
           if (template.hasPlaceholders) {
             template.transform((part) => {
@@ -122,7 +117,7 @@ class GraphQueries {
 
   nodeById(id: NodeIdentifier) {
     if (this.#graph().virtual) {
-      return new VirtualNode({ id });
+      return new VirtualNode({id});
     }
     return this.#mutable.nodes.get(id, this.#graphId);
   }
@@ -150,7 +145,7 @@ class GraphQueries {
     const exports = this.#mutable.graph.exports;
     if (!exports) return new Set();
     return new Set(
-      exports.filter((e) => isModule(e)).map((e) => getModuleId(e))
+      exports.filter((e) => isModule(e)).map((e) => getModuleId(e)),
     );
   }
 
@@ -167,20 +162,20 @@ class GraphQueries {
     const entries = Object.entries(this.#mutable.graph.imports);
     for (const [name, value] of entries) {
       let outcome: Outcome<InspectableGraph> = err(
-        `Unknown error resolving import "${name}`
+        `Unknown error resolving import "${name}`,
       );
-      if (!value || !("url" in value)) {
+      if (!value || !('url' in value)) {
         outcome = err(`Invalid import value "${JSON.stringify(value)}`);
       } else {
         try {
           const url = new URL(
             value.url,
-            baseURLFromString(this.#mutable.graph.url) || SENTINEL_BASE_URL
+            baseURLFromString(this.#mutable.graph.url) || SENTINEL_BASE_URL,
           ).href;
           const store = this.#mutable.store;
           const adding = store.addByURL(url, [this.#mutable.id], {});
           const mutable = await store.getLatest(adding.mutable);
-          const inspectable = store.inspect(mutable.id, "");
+          const inspectable = store.inspect(mutable.id, '');
           if (!inspectable) {
             outcome = err(`Unable to inspect graph at URL "${url}`);
           } else {
@@ -200,10 +195,10 @@ class GraphQueries {
     const entries = Object.entries(this.#mutable.graph.assets || []);
     return new Map(
       entries
-        .filter(([path]) => !path.startsWith("@@"))
+        .filter(([path]) => !path.startsWith('@@'))
         .map(([path, asset]) => {
           return [path, new InspectableAssetImpl(path, asset)];
-        })
+        }),
     );
   }
 
@@ -212,20 +207,20 @@ class GraphQueries {
     const errors: string[] = [];
     for (const node of this.#mutable.nodes.nodes(this.#graphId)) {
       scanConfiguration(node.configuration(), (part) => {
-        if (part.type !== "asset") return;
+        if (part.type !== 'asset') return;
 
-        const { path, invalid } = part;
+        const {path, invalid} = part;
         if (invalid) return;
 
         const asset = this.#mutable.graph.assets?.[path];
         if (!asset) {
           errors.push(
-            `Node with id "${node.descriptor.id}" ("${node.title()}") refers to non-existent asset "${path}"`
+            `Node with id "${node.descriptor.id}" ("${node.title()}") refers to non-existent asset "${path}"`,
           );
           return;
         }
         edges.push({
-          direction: "load",
+          direction: 'load',
           asset: new InspectableAssetImpl(path, asset),
           node: node,
           assetPath: path,
@@ -233,7 +228,7 @@ class GraphQueries {
       });
     }
     if (errors.length > 0) {
-      return err(errors.join("\n"));
+      return err(errors.join('\n'));
     }
     return edges;
   }
@@ -242,7 +237,7 @@ class GraphQueries {
     const tools: TemplatePart[] = [];
     for (const node of this.#mutable.nodes.nodes(this.#graphId)) {
       scanConfiguration(node.configuration(), (part) => {
-        if (part.type === "tool") {
+        if (part.type === 'tool') {
           tools.push(part);
         }
       });

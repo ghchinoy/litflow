@@ -10,25 +10,25 @@ import type {
   EditOperationContext,
   EditSpec,
   SingleEditResult,
-} from "@breadboard-ai/types";
+} from '@breadboard-ai/types';
 
-export { RemoveAsset };
+export {RemoveAsset};
 
 class RemoveAsset implements EditOperation {
   async do(
     spec: EditSpec,
-    context: EditOperationContext
+    context: EditOperationContext,
   ): Promise<SingleEditResult> {
-    if (spec.type !== "removeasset") {
+    if (spec.type !== 'removeasset') {
       throw new Error(
-        `Editor API integrity error: expected type "removeasset", received "${spec.type}" instead.`
+        `Editor API integrity error: expected type "removeasset", received "${spec.type}" instead.`,
       );
     }
 
-    const { path } = spec;
+    const {path} = spec;
 
     const {
-      graph: { assets },
+      graph: {assets},
     } = context;
 
     if (assets) {

@@ -1,6 +1,6 @@
-import { LitElement, html, css } from 'lit';
-import { customElement, property } from 'lit/decorators.js';
-import { m3Tokens } from './theme';
+import {LitElement, html, css} from 'lit';
+import {customElement, property} from 'lit/decorators.js';
+import {m3Tokens} from './theme';
 
 @customElement('lit-chiclet')
 export class LitChiclet extends LitElement {
@@ -34,29 +34,29 @@ export class LitChiclet extends LitElement {
         text-overflow: ellipsis;
       }
 
-      :host([type="generative"]) {
+      :host([type='generative']) {
         background: #f3e5f5; /* Light Purple fallback */
         color: #4a148c;
         border-color: #ce93d8;
       }
 
-      :host([type="input"]) {
+      :host([type='input']) {
         background: var(--md-sys-color-primary-container);
         color: var(--md-sys-color-on-primary-container);
       }
-    `
+    `,
   ];
 
-  @property({ type: String })
+  @property({type: String})
   label = '';
 
-  @property({ type: String })
+  @property({type: String})
   value = '';
 
-  @property({ type: String, reflect: true })
+  @property({type: String, reflect: true})
   type: 'default' | 'generative' | 'input' | 'output' = 'default';
 
-  @property({ type: String })
+  @property({type: String})
   icon = '📄';
 
   render() {

@@ -11,9 +11,9 @@ import {
   NodeDescriptor,
   OrchestrationPlan,
   PlanNodeInfo,
-} from "@breadboard-ai/types";
+} from '@breadboard-ai/types';
 
-export { createPlan };
+export {createPlan};
 
 /**
  * Creates an execution plan from the provided GraphDescription.
@@ -22,10 +22,10 @@ export { createPlan };
  * that has a "folded" tag.
  */
 function createPlan(graph: GraphDescriptor): OrchestrationPlan {
-  const { nodes, edges } = graph;
+  const {nodes, edges} = graph;
 
   if (!nodes || nodes.length === 0) {
-    return { stages: [] };
+    return {stages: []};
   }
 
   const nodeMap = new Map(nodes.map((node) => [node.id, node]));
@@ -45,11 +45,11 @@ function createPlan(graph: GraphDescriptor): OrchestrationPlan {
       inDegree.set(edge.to, currentDegree + 1);
 
       const fromEdges = outEdges.get(edge.from) || [];
-      fromEdges.push({ ...edge });
+      fromEdges.push({...edge});
       outEdges.set(edge.from, fromEdges);
 
       const toEdges = inEdges.get(edge.to) || [];
-      toEdges.push({ ...edge });
+      toEdges.push({...edge});
       inEdges.set(edge.to, toEdges);
     });
   }
@@ -130,5 +130,5 @@ function createPlan(graph: GraphDescriptor): OrchestrationPlan {
     queue.push(...nextQueue);
   }
 
-  return { stages };
+  return {stages};
 }

@@ -13,7 +13,7 @@ import type {
   OutputValues,
   NodeValue,
   NodeValuesQueuesMap,
-} from "@breadboard-ai/types";
+} from '@breadboard-ai/types';
 
 export class MachineEdgeState implements QueuedNodeValuesState {
   state: NodeValuesQueuesMap = new Map();
@@ -23,7 +23,7 @@ export class MachineEdgeState implements QueuedNodeValuesState {
     map: NodeValuesQueuesMap,
     node: NodeIdentifier,
     key: string,
-    value: NodeValue
+    value: NodeValue,
   ) {
     let queuesMap = map.get(node);
     if (!queuesMap) {
@@ -50,17 +50,17 @@ export class MachineEdgeState implements QueuedNodeValuesState {
     // Verify that all edges are from the same node.
     if (
       opportunites.filter(
-        (opportunity) => opportunity.from != opportunites[0].from
+        (opportunity) => opportunity.from != opportunites[0].from,
       ).length !== 0
     )
-      throw new Error("All opportunities must be from the same node");
+      throw new Error('All opportunities must be from the same node');
 
     opportunites.forEach((opportunity) => {
       const to = opportunity.to;
       const out = opportunity.out;
       const queuesMap = opportunity.constant ? this.constants : this.state;
       if (!out) return;
-      if (out === "*") {
+      if (out === '*') {
         for (const key in outputs) {
           const output = outputs[key];
           if (output != null && output != undefined)

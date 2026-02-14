@@ -10,25 +10,25 @@ import type {
   EditOperationContext,
   EditSpec,
   SingleEditResult,
-} from "@breadboard-ai/types";
-import { GraphDescriptorHandle } from "../../inspector/graph/graph-descriptor-handle.js";
-import { findEdgeIndex } from "../edge.js";
-import { error } from "./error.js";
+} from '@breadboard-ai/types';
+import {GraphDescriptorHandle} from '../../inspector/graph/graph-descriptor-handle.js';
+import {findEdgeIndex} from '../edge.js';
+import {error} from './error.js';
 
-export { ChangeEdgeMetadata };
+export {ChangeEdgeMetadata};
 
 class ChangeEdgeMetadata implements EditOperation {
   async do(
     spec: EditSpec,
-    context: EditOperationContext
+    context: EditOperationContext,
   ): Promise<SingleEditResult> {
-    if (spec.type !== "changeedgemetadata") {
+    if (spec.type !== 'changeedgemetadata') {
       return error(
-        `Invalid edit operation: expected "changeedgemetadata", got "${spec.type}".`
+        `Invalid edit operation: expected "changeedgemetadata", got "${spec.type}".`,
       );
     }
-    const { graphId, metadata, edge } = spec;
-    const { graph: mainGraph } = context;
+    const {graphId, metadata, edge} = spec;
+    const {graph: mainGraph} = context;
 
     const handle = GraphDescriptorHandle.create(mainGraph, graphId);
     if (!handle.success) {
@@ -39,7 +39,7 @@ class ChangeEdgeMetadata implements EditOperation {
     const index = findEdgeIndex(graph, edge);
     if (index < 0) {
       return error(
-        `Unable to find edge between "${edge.from}" and "${edge.to}`
+        `Unable to find edge between "${edge.from}" and "${edge.to}`,
       );
     }
     const existingEdge = graph.edges[index]!;

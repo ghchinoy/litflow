@@ -20,11 +20,11 @@ import type {
   NodeTypeIdentifier,
   OutputValues,
   Schema,
-} from "@breadboard-ai/types";
-import { PortStatus } from "@breadboard-ai/types";
-import { DEFAULT_SCHEMA, EdgeType } from "./schemas.js";
+} from '@breadboard-ai/types';
+import {PortStatus} from '@breadboard-ai/types';
+import {DEFAULT_SCHEMA, EdgeType} from './schemas.js';
 
-export { describerResultToPorts };
+export {describerResultToPorts};
 
 const title = (schema: Schema, key: string) => {
   return schema.properties?.[key]?.title || key;
@@ -34,7 +34,7 @@ const computePortStatus = (
   wired: boolean,
   expected: boolean,
   required: boolean,
-  wiredContainsStar: boolean
+  wiredContainsStar: boolean,
 ): PortStatus => {
   if (wired) {
     if (expected) return PortStatus.Connected;
@@ -52,14 +52,14 @@ export const collectPorts = (
   schema: Schema,
   addErrorPort: boolean,
   allowRequired: boolean,
-  values?: NodeConfiguration
+  values?: NodeConfiguration,
 ) => {
   let wiredContainsStar = false;
   // Get the list of all ports wired to this node.
   const wiredPortNames = edges.map((edge) => {
-    if (edge.out === "*") {
+    if (edge.out === '*') {
       wiredContainsStar = true;
-      return "*";
+      return '*';
     }
     return type === EdgeType.In ? edge.in : edge.out;
   });
@@ -69,9 +69,9 @@ export const collectPorts = (
   if (addErrorPort) {
     // Even if not specified in the schema, all non-built-in nodes always have
     // an optional `$error` port.
-    schemaPortNames.push("$error");
+    schemaPortNames.push('$error');
   }
-  const schemaContainsStar = schemaPortNames.includes("*");
+  const schemaContainsStar = schemaPortNames.includes('*');
   const requiredPortNames = schema.required || [];
   const valuePortNames = Object.keys(values || {});
   const portNames = [
@@ -79,21 +79,21 @@ export const collectPorts = (
       ...wiredPortNames,
       ...schemaPortNames,
       ...valuePortNames,
-      "*", // Always include the star port.
-      "", // Always include the control port.
+      '*', // Always include the star port.
+      '', // Always include the control port.
     ]),
   ];
   portNames.sort();
   return portNames
     .map((port) => {
-      const star = port === "*" || port === "";
+      const star = port === '*' || port === '';
       const configured = valuePortNames.includes(port);
       const wired = wiredPortNames.includes(port);
       const expected = schemaPortNames.includes(port) || star;
       const required = requiredPortNames.includes(port);
       const portSchema = schema.properties?.[port] || DEFAULT_SCHEMA;
       const kind = computeKind(type, portSchema);
-      if (portSchema.behavior?.includes("deprecated") && !wired) return null;
+      if (portSchema.behavior?.includes('deprecated') && !wired) return null;
       return {
         name: port,
         title: title(schema, port),
@@ -103,7 +103,7 @@ export const collectPorts = (
         get edges() {
           if (!wired) return [];
           return edges.filter((edge) => {
-            if (edge.out === "*" && star) return true;
+            if (edge.out === '*' && star) return true;
             return type === EdgeType.In ? edge.in === port : edge.out === port;
           });
         },
@@ -111,7 +111,7 @@ export const collectPorts = (
           wired || configured,
           !fixed || expected || schemaContainsStar,
           allowRequired && required,
-          wiredContainsStar
+          wiredContainsStar,
         ),
         schema: portSchema,
         type: new PortType(portSchema),
@@ -123,24 +123,24 @@ export const collectPorts = (
 
 function computeKind(
   type: EdgeType,
-  portSchema: Schema
-): "input" | "output" | "side" {
+  portSchema: Schema,
+): 'input' | 'output' | 'side' {
   const behaviors: BehaviorSchema[] =
-    (portSchema.type === "array"
+    (portSchema.type === 'array'
       ? behaviorFromArray(portSchema.items)
       : portSchema.behavior) || [];
-  if (type === EdgeType.Out) return "output";
-  const match: Set<BehaviorSchema> = new Set(["config", "board", "side"]);
+  if (type === EdgeType.Out) return 'output';
+  const match: Set<BehaviorSchema> = new Set(['config', 'board', 'side']);
   let count = 0;
   behaviors.forEach((behavior) => {
     if (match.has(behavior)) ++count;
   });
-  if (count == 3) return "side";
-  return "input";
+  if (count == 3) return 'side';
+  return 'input';
 }
 
 function behaviorFromArray(
-  items: Schema | Schema[] | undefined
+  items: Schema | Schema[] | undefined,
 ): BehaviorSchema[] {
   if (!items) return [];
   if (Array.isArray(items)) {
@@ -159,7 +159,7 @@ export class PortType implements InspectablePortType {
 
 const collectPortsForType = (
   schema: Schema,
-  kind: "input" | "output"
+  kind: 'input' | 'output',
 ): InspectablePort[] => {
   const portNames = Object.keys(schema.properties || {});
   const requiredPortNames = schema.required || [];
@@ -177,7 +177,7 @@ const collectPortsForType = (
         false,
         true,
         requiredPortNames.includes(port),
-        false
+        false,
       ),
       schema: portSchema,
       type: new PortType(portSchema),
@@ -192,7 +192,7 @@ const collectPortsForType = (
 function filterSidePorts(inputs: InspectablePortList) {
   const sidePorts: InspectablePort[] = [];
   const inputPorts = inputs.ports.filter((port) => {
-    if (port.kind === "side") {
+    if (port.kind === 'side') {
       sidePorts.push(port);
       return false;
     }
@@ -207,7 +207,7 @@ function describerResultToPorts(
   described: NodeDescriberResult,
   updating: boolean,
   inputValues?: InputValues,
-  outputValues?: OutputValues
+  outputValues?: OutputValues,
 ): InspectableNodePorts {
   const incoming = node.incoming();
   const outgoing = node.outgoing();
@@ -220,7 +220,7 @@ function describerResultToPorts(
       described.inputSchema,
       false,
       true,
-      { ...node.configuration(), ...inputValues }
+      {...node.configuration(), ...inputValues},
     ),
   };
   const side: InspectablePortList = {
@@ -228,7 +228,7 @@ function describerResultToPorts(
     ports: filterSidePorts(inputs),
   };
   const addErrorPort =
-    node.descriptor.type !== "input" && node.descriptor.type !== "output";
+    node.descriptor.type !== 'input' && node.descriptor.type !== 'output';
   const outputs: InspectablePortList = {
     fixed: described.outputSchema?.additionalProperties === false,
     ports: collectPorts(
@@ -237,10 +237,10 @@ function describerResultToPorts(
       described.outputSchema,
       addErrorPort,
       false,
-      outputValues
+      outputValues,
     ),
   };
-  return { inputs, outputs, side, updating };
+  return {inputs, outputs, side, updating};
 }
 
 const emptyPorts = (): InspectableNodePorts => ({
@@ -261,16 +261,16 @@ const emptyPorts = (): InspectableNodePorts => ({
 
 export const portsFromHandler = async (
   type: NodeTypeIdentifier,
-  handler: NodeHandler | undefined
+  handler: NodeHandler | undefined,
 ): Promise<InspectableNodePorts> => {
-  if (!handler || typeof handler === "function" || !handler.describe) {
+  if (!handler || typeof handler === 'function' || !handler.describe) {
     return emptyPorts();
   }
   try {
     const described = await handler.describe();
     const inputs = {
       fixed: described.inputSchema.additionalProperties === false,
-      ports: collectPortsForType(described.inputSchema, "input"),
+      ports: collectPortsForType(described.inputSchema, 'input'),
     };
     const side = {
       fixed: true,
@@ -280,7 +280,7 @@ export const portsFromHandler = async (
       inputs,
       outputs: {
         fixed: described.outputSchema.additionalProperties === false,
-        ports: collectPortsForType(described.outputSchema, "output"),
+        ports: collectPortsForType(described.outputSchema, 'output'),
       },
       side,
       updating: false,

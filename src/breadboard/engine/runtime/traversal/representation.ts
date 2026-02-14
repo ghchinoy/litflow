@@ -11,7 +11,7 @@ import {
   GraphRepresentation,
   NodeDescriptor,
   NodeIdentifier,
-} from "@breadboard-ai/types";
+} from '@breadboard-ai/types';
 
 export class GraphRepresentationImpl implements GraphRepresentation {
   start?: NodeIdentifier;
@@ -45,7 +45,7 @@ export class GraphRepresentationImpl implements GraphRepresentation {
 
   #findEntries(): NodeIdentifier[] {
     const entries = Array.from(this.nodes.keys()).filter((node) =>
-      this.#notInHeads(node)
+      this.#notInHeads(node),
     );
     // If entries is empty, return empty array
     if (entries.length === 0) return [];
@@ -69,7 +69,7 @@ export class GraphRepresentationImpl implements GraphRepresentation {
 
     // First, let's see if we can find the starting one
     const start = standalone.find(
-      (node) => this.nodes.get(node)!.metadata?.start
+      (node) => this.nodes.get(node)!.metadata?.start,
     );
     // If there's a standalone start node, let's return.
     if (start) return [start];

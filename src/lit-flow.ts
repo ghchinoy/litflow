@@ -1,7 +1,7 @@
-import { LitElement, css, svg } from 'lit';
-import { html, unsafeStatic } from 'lit/static-html.js';
-import { customElement, property, query, state } from 'lit/decorators.js';
-import { SignalWatcher } from '@lit-labs/signals';
+import {LitElement, css, svg} from 'lit';
+import {html, unsafeStatic} from 'lit/static-html.js';
+import {customElement, property, query, state} from 'lit/decorators.js';
+import {SignalWatcher} from '@lit-labs/signals';
 import {
   XYPanZoom,
   XYDrag,
@@ -20,8 +20,8 @@ import {
   getSmoothStepPath,
   getStraightPath,
 } from '@xyflow/system';
-import { createInitialState, type FlowState } from './store';
-import { m3Tokens } from './theme';
+import {createInitialState, type FlowState} from './store';
+import {m3Tokens} from './theme';
 import './lit-node';
 import './lit-edge';
 import dagre from 'dagre';
@@ -36,213 +36,223 @@ const boolConverter = {
 };
 
 interface LayoutNode extends NodeBase {
-  position: { x: number; y: number };
+  position: {x: number; y: number};
 }
 
 @customElement('lit-flow')
-export class LitFlow extends (SignalWatcher as <T extends Constructor<LitElement>>(base: T) => T)(LitElement) {
+export class LitFlow extends (
+  SignalWatcher as <T extends Constructor<LitElement>>(base: T) => T
+)(LitElement) {
   static styles = [
     m3Tokens,
     css`
-    :host {
-      display: block;
-      width: 100%;
-      height: 100%;
-      overflow: hidden;
-      position: relative;
-      background-color: var(--md-sys-color-background);
-      color: var(--md-sys-color-on-background);
-      font-family: var(--md-sys-typescale-body-medium-font);
-    }
+      :host {
+        display: block;
+        width: 100%;
+        height: 100%;
+        overflow: hidden;
+        position: relative;
+        background-color: var(--md-sys-color-background);
+        color: var(--md-sys-color-on-background);
+        font-family: var(--md-sys-typescale-body-medium-font);
+      }
 
-    .xyflow__renderer {
-      width: 100%;
-      height: 100%;
-      position: absolute;
-      top: 0;
-      left: 0;
-      outline: none;
-    }
+      .xyflow__renderer {
+        width: 100%;
+        height: 100%;
+        position: absolute;
+        top: 0;
+        left: 0;
+        outline: none;
+      }
 
-    .xyflow__renderer:focus-visible {
-      box-shadow: inset 0 0 0 2px var(--md-sys-color-primary);
-    }
+      .xyflow__renderer:focus-visible {
+        box-shadow: inset 0 0 0 2px var(--md-sys-color-primary);
+      }
 
-    .xyflow__renderer.has-grid {
-      background-image: radial-gradient(var(--md-sys-color-outline-variant) 1px, transparent 0);
-      background-size: 20px 20px;
-    }
+      .xyflow__renderer.has-grid {
+        background-image: radial-gradient(
+          var(--md-sys-color-outline-variant) 1px,
+          transparent 0
+        );
+        background-size: 20px 20px;
+      }
 
-    .xyflow__viewport {
-      transform-origin: 0 0;
-      width: 100%;
-      height: 100%;
-    }
+      .xyflow__viewport {
+        transform-origin: 0 0;
+        width: 100%;
+        height: 100%;
+      }
 
-    .xyflow__edges {
-      position: absolute;
-      width: 100%;
-      height: 100%;
-      pointer-events: none;
-      overflow: visible;
-    }
+      .xyflow__edges {
+        position: absolute;
+        width: 100%;
+        height: 100%;
+        pointer-events: none;
+        overflow: visible;
+      }
 
-    .xyflow__nodes {
-      position: absolute;
-      width: 100%;
-      height: 100%;
-      pointer-events: none;
-    }
+      .xyflow__nodes {
+        position: absolute;
+        width: 100%;
+        height: 100%;
+        pointer-events: none;
+      }
 
-    .xyflow__node {
-      position: absolute;
-      pointer-events: all;
-      cursor: grab;
-      user-select: none;
-      display: block;
-      background: var(--lit-flow-node-bg);
-      border: 1px solid var(--lit-flow-node-border);
-      padding: 12px;
-      border-radius: var(--md-sys-shape-corner-small);
-      min-width: 120px;
-      text-align: center;
-      box-shadow: var(--md-sys-elevation-1);
-      box-sizing: border-box;
-      color: var(--lit-flow-node-text);
-      font-size: var(--md-sys-typescale-body-medium-size);
-      transition: transform 0.4s ease-out, opacity 0.4s ease-in, box-shadow 0.2s ease-in-out, border-color 0.2s ease-in-out, border-width 0.1s ease-in-out;
-    }
+      .xyflow__node {
+        position: absolute;
+        pointer-events: all;
+        cursor: grab;
+        user-select: none;
+        display: block;
+        background: var(--lit-flow-node-bg);
+        border: 1px solid var(--lit-flow-node-border);
+        padding: 12px;
+        border-radius: var(--md-sys-shape-corner-small);
+        min-width: 120px;
+        text-align: center;
+        box-shadow: var(--md-sys-elevation-1);
+        box-sizing: border-box;
+        color: var(--lit-flow-node-text);
+        font-size: var(--md-sys-typescale-body-medium-size);
+        transition:
+          transform 0.4s ease-out,
+          opacity 0.4s ease-in,
+          box-shadow 0.2s ease-in-out,
+          border-color 0.2s ease-in-out,
+          border-width 0.1s ease-in-out;
+      }
 
-    .xyflow__node:active,
-    .xyflow__node.dragging {
-      transition: none !important;
-    }
+      .xyflow__node:active,
+      .xyflow__node.dragging {
+        transition: none !important;
+      }
 
-    .xyflow__node[type="group"] {
-      padding: 0;
-      background: none;
-      border: none;
-      box-shadow: none;
-      pointer-events: none;
-    }
+      .xyflow__node[type='group'] {
+        padding: 0;
+        background: none;
+        border: none;
+        box-shadow: none;
+        pointer-events: none;
+      }
 
-    .xyflow__node[type="group"] > * {
-      pointer-events: all;
-    }
+      .xyflow__node[type='group'] > * {
+        pointer-events: all;
+      }
 
-    /* Remove default styling for schema nodes which handle their own layout */
-    .xyflow__node[type="schema"],
-    .xyflow__node[type="gemini-prompt"],
-    .xyflow__node[type="gemini-image"] {
-      padding: 0;
-      border: none;
-      background: none;
-      box-shadow: none;
-    }
+      /* Remove default styling for schema nodes which handle their own layout */
+      .xyflow__node[type='schema'],
+      .xyflow__node[type='gemini-prompt'],
+      .xyflow__node[type='gemini-image'] {
+        padding: 0;
+        border: none;
+        background: none;
+        box-shadow: none;
+      }
 
-    .xyflow__node[selected] {
-      border-color: var(--lit-flow-node-selected-border);
-      border-width: 3px;
-      box-shadow: var(--md-sys-elevation-3);
-      margin: -2px; /* Offset the border width increase to prevent layout shift */
-    }
+      .xyflow__node[selected] {
+        border-color: var(--lit-flow-node-selected-border);
+        border-width: 3px;
+        box-shadow: var(--md-sys-elevation-3);
+        margin: -2px; /* Offset the border width increase to prevent layout shift */
+      }
 
-    .xyflow__node[type="input"] {
-      border-top: 4px solid var(--md-sys-color-primary);
-    }
+      .xyflow__node[type='input'] {
+        border-top: 4px solid var(--md-sys-color-primary);
+      }
 
-    .xyflow__node[type="output"] {
-      border-bottom: 4px solid var(--md-sys-color-secondary);
-    }
+      .xyflow__node[type='output'] {
+        border-bottom: 4px solid var(--md-sys-color-secondary);
+      }
 
-    .xyflow__node:active {
-      cursor: grabbing;
-    }
+      .xyflow__node:active {
+        cursor: grabbing;
+      }
 
-    .lit-flow__handle {
-      display: block;
-      position: absolute;
-      width: 10px;
-      height: 10px;
-      border-radius: 50%;
-      z-index: 10;
-      pointer-events: all;
-      cursor: pointer;
-      border: 2px solid var(--lit-flow-handle-outline);
-      background-clip: padding-box;
-      box-sizing: border-box;
-      transition: transform 0.1s ease-in-out;
-    }
+      .lit-flow__handle {
+        display: block;
+        position: absolute;
+        width: 10px;
+        height: 10px;
+        border-radius: 50%;
+        z-index: 10;
+        pointer-events: all;
+        cursor: pointer;
+        border: 2px solid var(--lit-flow-handle-outline);
+        background-clip: padding-box;
+        box-sizing: border-box;
+        transition: transform 0.1s ease-in-out;
+      }
 
-    .lit-flow__handle:hover {
-      transform: scale(1.2);
-    }
+      .lit-flow__handle:hover {
+        transform: scale(1.2);
+      }
 
-    .lit-flow__handle.source {
-      background-color: var(--lit-flow-handle-source);
-    }
+      .lit-flow__handle.source {
+        background-color: var(--lit-flow-handle-source);
+      }
 
-    .lit-flow__handle.target {
-      background-color: var(--lit-flow-handle-target);
-    }
+      .lit-flow__handle.target {
+        background-color: var(--lit-flow-handle-target);
+      }
 
-    .lit-flow__handle[data-handlepos="top"] {
-      top: -5px;
-      left: 50%;
-      transform: translateX(-50%);
-    }
+      .lit-flow__handle[data-handlepos='top'] {
+        top: -5px;
+        left: 50%;
+        transform: translateX(-50%);
+      }
 
-    .lit-flow__handle[data-handlepos="bottom"] {
-      bottom: -5px;
-      left: 50%;
-      transform: translateX(-50%);
-    }
+      .lit-flow__handle[data-handlepos='bottom'] {
+        bottom: -5px;
+        left: 50%;
+        transform: translateX(-50%);
+      }
 
-    .lit-flow__handle[data-handlepos="left"] {
-      left: -5px;
-      top: 50%;
-      transform: translateY(-50%);
-    }
+      .lit-flow__handle[data-handlepos='left'] {
+        left: -5px;
+        top: 50%;
+        transform: translateY(-50%);
+      }
 
-    .lit-flow__handle[data-handlepos="right"] {
-      right: -5px;
-      top: 50%;
-      transform: translateY(-50%);
-    }
+      .lit-flow__handle[data-handlepos='right'] {
+        right: -5px;
+        top: 50%;
+        transform: translateY(-50%);
+      }
 
-    .xyflow__connection-path {
-      fill: none;
-      stroke: var(--md-sys-color-outline);
-      stroke-width: 2;
-      stroke-dasharray: 5,5;
-      pointer-events: none;
-    }
+      .xyflow__connection-path {
+        fill: none;
+        stroke: var(--md-sys-color-outline);
+        stroke-width: 2;
+        stroke-dasharray: 5, 5;
+        pointer-events: none;
+      }
 
-    .xyflow__edge-label {
-      background: var(--md-sys-color-surface);
-      color: var(--md-sys-color-on-surface);
-      padding: 2px 6px;
-      border-radius: var(--md-sys-shape-corner-extra-small);
-      font-size: var(--md-sys-typescale-label-small-size);
-      font-family: var(--md-sys-typescale-body-medium-font);
-      border: 1px solid var(--md-sys-color-outline-variant);
-      white-space: nowrap;
-      pointer-events: all;
-      user-select: none;
-      box-shadow: var(--md-sys-elevation-1);
-    }
+      .xyflow__edge-label {
+        background: var(--md-sys-color-surface);
+        color: var(--md-sys-color-on-surface);
+        padding: 2px 6px;
+        border-radius: var(--md-sys-shape-corner-extra-small);
+        font-size: var(--md-sys-typescale-label-small-size);
+        font-family: var(--md-sys-typescale-body-medium-font);
+        border: 1px solid var(--md-sys-color-outline-variant);
+        white-space: nowrap;
+        pointer-events: all;
+        user-select: none;
+        box-shadow: var(--md-sys-elevation-1);
+      }
 
-    .xyflow__selection {
-      position: absolute;
-      top: 0;
-      left: 0;
-      background: var(--md-sys-color-primary-container);
-      border: 1px solid var(--md-sys-color-primary);
-      opacity: 0.4;
-      pointer-events: none;
-      z-index: 1000;
-    }
-  `
+      .xyflow__selection {
+        position: absolute;
+        top: 0;
+        left: 0;
+        background: var(--md-sys-color-primary-container);
+        border: 1px solid var(--md-sys-color-primary);
+        opacity: 0.4;
+        pointer-events: none;
+        z-index: 1000;
+      }
+    `,
   ];
 
   @query('.xyflow__renderer')
@@ -260,74 +270,134 @@ export class LitFlow extends (SignalWatcher as <T extends Constructor<LitElement
   @state()
   private _state: FlowState = createInitialState();
 
-  @property({ type: Object })
+  @property({type: Object})
   nodeTypes: Record<string, string> = {
     default: 'lit-node',
     input: 'lit-node',
     output: 'lit-node',
   };
 
-  @property({ type: Boolean, attribute: 'show-controls', reflect: true })
+  @property({type: Boolean, attribute: 'show-controls', reflect: true})
   showControls = false;
 
-  @property({ type: Boolean, attribute: 'show-minimap', reflect: true, converter: boolConverter })
+  @property({
+    type: Boolean,
+    attribute: 'show-minimap',
+    reflect: true,
+    converter: boolConverter,
+  })
   showMinimap = false;
 
-  @property({ type: Boolean, attribute: 'show-grid', reflect: true, converter: boolConverter })
+  @property({
+    type: Boolean,
+    attribute: 'show-grid',
+    reflect: true,
+    converter: boolConverter,
+  })
   showGrid = true;
 
-  @property({ type: Boolean, attribute: 'nodes-draggable', reflect: true, converter: boolConverter })
+  @property({
+    type: Boolean,
+    attribute: 'nodes-draggable',
+    reflect: true,
+    converter: boolConverter,
+  })
   nodesDraggable = true;
 
-  @property({ type: Boolean, attribute: 'nodes-connectable', reflect: true, converter: boolConverter })
+  @property({
+    type: Boolean,
+    attribute: 'nodes-connectable',
+    reflect: true,
+    converter: boolConverter,
+  })
   nodesConnectable = true;
 
-  @property({ type: Boolean, attribute: 'pan-on-drag', reflect: true, converter: boolConverter })
+  @property({
+    type: Boolean,
+    attribute: 'pan-on-drag',
+    reflect: true,
+    converter: boolConverter,
+  })
   panOnDrag = true;
 
-  @property({ type: Boolean, attribute: 'zoom-on-scroll', reflect: true, converter: boolConverter })
+  @property({
+    type: Boolean,
+    attribute: 'zoom-on-scroll',
+    reflect: true,
+    converter: boolConverter,
+  })
   zoomOnScroll = true;
 
-  @property({ type: Boolean, attribute: 'zoom-on-pinch', reflect: true, converter: boolConverter })
+  @property({
+    type: Boolean,
+    attribute: 'zoom-on-pinch',
+    reflect: true,
+    converter: boolConverter,
+  })
   zoomOnPinch = true;
 
-  @property({ type: Boolean, attribute: 'zoom-on-double-click', reflect: true, converter: boolConverter })
+  @property({
+    type: Boolean,
+    attribute: 'zoom-on-double-click',
+    reflect: true,
+    converter: boolConverter,
+  })
   zoomOnDoubleClick = true;
 
-  @property({ type: Boolean, attribute: 'prompt-on-drop', reflect: true, converter: boolConverter })
+  @property({
+    type: Boolean,
+    attribute: 'prompt-on-drop',
+    reflect: true,
+    converter: boolConverter,
+  })
   promptOnDrop = false;
 
-  @property({ type: String, attribute: 'selection-mode' })
+  @property({type: String, attribute: 'selection-mode'})
   selectionMode: 'pan' | 'select' = 'pan';
 
-  @property({ type: Boolean, attribute: 'layout-enabled', reflect: true, converter: boolConverter })
+  @property({
+    type: Boolean,
+    attribute: 'layout-enabled',
+    reflect: true,
+    converter: boolConverter,
+  })
   layoutEnabled = false;
 
-  @property({ type: Number, attribute: 'layout-padding' })
+  @property({type: Number, attribute: 'layout-padding'})
   layoutPadding = 40;
 
-  @property({ type: String, attribute: 'layout-strategy' })
+  @property({type: String, attribute: 'layout-strategy'})
   layoutStrategy: 'hierarchical' | 'organic' | 'tree' = 'hierarchical';
 
-  @property({ type: String, attribute: 'layout-direction' })
+  @property({type: String, attribute: 'layout-direction'})
   layoutDirection: 'LR' | 'TB' = 'LR';
 
-  @property({ type: Boolean, attribute: 'auto-fit', reflect: true, converter: boolConverter })
+  @property({
+    type: Boolean,
+    attribute: 'auto-fit',
+    reflect: true,
+    converter: boolConverter,
+  })
   autoFit = false;
 
-  @property({ type: String, attribute: 'focus-node' })
+  @property({type: String, attribute: 'focus-node'})
   focusNode: string | null = null;
 
-  @property({ type: String, attribute: 'focus-direction' })
+  @property({type: String, attribute: 'focus-direction'})
   focusDirection: 'downstream' | 'upstream' | 'both' = 'downstream';
 
   @state()
   private _isMeasuring = false;
 
   @state()
-  private _selectionRect: { x: number; y: number; width: number; height: number } | null = null;
+  private _selectionRect: {
+    x: number;
+    y: number;
+    width: number;
+    height: number;
+  } | null = null;
 
-  private _selectionStart: { x: number; y: number } | null = null;
+  private _selectionStart: {x: number; y: number} | null = null;
 
   @state()
   private _width = 0;
@@ -335,29 +405,36 @@ export class LitFlow extends (SignalWatcher as <T extends Constructor<LitElement
   @state()
   private _height = 0;
 
-  @property({ type: Array })
+  @property({type: Array})
   set nodes(nodes: NodeBase[]) {
     if (!Array.isArray(nodes)) return;
 
     // Filter out any null/undefined entries and ensure all nodes have a position
-    const validNodes = nodes.filter(n => n !== null && n !== undefined);
-    const nodesWithPosition = validNodes.map(node => ({
+    const validNodes = nodes.filter((n) => n !== null && n !== undefined);
+    const nodesWithPosition = validNodes.map((node) => ({
       ...node,
-      position: node.position || { x: 0, y: 0 }
+      position: node.position || {x: 0, y: 0},
     }));
 
     // If layout is enabled and any node is missing measurement, enter measuring mode
-    const needsMeasurement = this.layoutEnabled && nodesWithPosition.some(node => !node.measured || !node.measured.width);
-    
+    const needsMeasurement =
+      this.layoutEnabled &&
+      nodesWithPosition.some((node) => !node.measured || !node.measured.width);
+
     if (needsMeasurement) {
       this._isMeasuring = true;
     }
 
     this._state.nodes.set(nodesWithPosition);
-    adoptUserNodes(nodesWithPosition, this._state.nodeLookup, this._state.parentLookup, {
-      nodeOrigin: this._state.nodeOrigin,
-      nodeExtent: this._state.nodeExtent,
-    });
+    adoptUserNodes(
+      nodesWithPosition,
+      this._state.nodeLookup,
+      this._state.parentLookup,
+      {
+        nodeOrigin: this._state.nodeOrigin,
+        nodeExtent: this._state.nodeExtent,
+      },
+    );
     updateAbsolutePositions(this._state.nodeLookup, this._state.parentLookup, {
       nodeOrigin: this._state.nodeOrigin,
       nodeExtent: this._state.nodeExtent,
@@ -370,14 +447,16 @@ export class LitFlow extends (SignalWatcher as <T extends Constructor<LitElement
   }
 
   private _notifyChange() {
-    this.dispatchEvent(new CustomEvent('change', {
-      detail: {
-        nodes: this.nodes,
-        edges: this.edges,
-      },
-      bubbles: true,
-      composed: true,
-    }));
+    this.dispatchEvent(
+      new CustomEvent('change', {
+        detail: {
+          nodes: this.nodes,
+          edges: this.edges,
+        },
+        bubbles: true,
+        composed: true,
+      }),
+    );
   }
 
   private _discoverNodes() {
@@ -386,7 +465,10 @@ export class LitFlow extends (SignalWatcher as <T extends Constructor<LitElement
     const childNodes = Array.from(this.querySelectorAll('lit-node')) as any[];
     if (childNodes.length > 0) {
       const nodes: NodeBase[] = childNodes.map((el) => ({
-        id: el.id || el.getAttribute('id') || `node-${Math.random().toString(36).substr(2, 9)}`,
+        id:
+          el.id ||
+          el.getAttribute('id') ||
+          `node-${Math.random().toString(36).substr(2, 9)}`,
         type: el.type || el.getAttribute('type') || 'default',
         position: {
           x: parseFloat(el.getAttribute('position-x') || '0'),
@@ -405,89 +487,120 @@ export class LitFlow extends (SignalWatcher as <T extends Constructor<LitElement
     }
   }
 
-  private _performLayout(nodesToLayout: NodeBase[], edgesToLayout: any[]): LayoutNode[] {
+  private _performLayout(
+    nodesToLayout: NodeBase[],
+    edgesToLayout: any[],
+  ): LayoutNode[] {
     if (nodesToLayout.length === 0) return [];
-    console.log(`LitFlow: Performing layout using ${this.layoutStrategy}`, { 
-      nodes: nodesToLayout.length, 
+    console.log(`LitFlow: Performing layout using ${this.layoutStrategy}`, {
+      nodes: nodesToLayout.length,
       edges: edgesToLayout.length,
-      measuring: this._isMeasuring
+      measuring: this._isMeasuring,
     });
 
     if (this.layoutStrategy === 'tree') {
       try {
-        const stratifier = d3h.stratify()
+        const stratifier = d3h
+          .stratify()
           .id((d: any) => d.id)
           .parentId((d: any) => {
-            const edge = edgesToLayout.find(e => e.target === d.id);
+            const edge = edgesToLayout.find((e) => e.target === d.id);
             return edge ? edge.source : undefined;
           });
 
         const root = stratifier(nodesToLayout);
-        
+
         const isHorizontal = this.layoutDirection === 'LR';
         const verticalSpacing = this.layoutPadding * 2;
-        const crossSpacing = 250; 
-        
-        const treeLayout = d3h.tree().nodeSize(
-          isHorizontal ? [verticalSpacing, crossSpacing] : [crossSpacing, verticalSpacing]
-        );
-        
+        const crossSpacing = 250;
+
+        const treeLayout = d3h
+          .tree()
+          .nodeSize(
+            isHorizontal
+              ? [verticalSpacing, crossSpacing]
+              : [crossSpacing, verticalSpacing],
+          );
+
         treeLayout(root);
 
         const nodeMap = new Map();
-        root.descendants().forEach(d => {
+        root.descendants().forEach((d) => {
           if (isHorizontal) {
-            nodeMap.set(d.id, { x: d.y, y: d.x });
+            nodeMap.set(d.id, {x: d.y, y: d.x});
           } else {
-            nodeMap.set(d.id, { x: d.x, y: d.y });
+            nodeMap.set(d.id, {x: d.x, y: d.y});
           }
         });
 
-        return nodesToLayout.map(node => {
-          const pos = nodeMap.get(node.id) || { x: 0, y: 0 };
+        return nodesToLayout.map((node) => {
+          const pos = nodeMap.get(node.id) || {x: 0, y: 0};
           return {
             ...node,
-            position: pos
+            position: pos,
           } as LayoutNode;
         });
       } catch (e) {
-        console.warn('Tree layout failed (multiple parents or cycles detected). Falling back to hierarchical.', e);
+        console.warn(
+          'Tree layout failed (multiple parents or cycles detected). Falling back to hierarchical.',
+          e,
+        );
         // Fallback to dagre below
       }
     }
 
     if (this.layoutStrategy === 'organic') {
       // Organic Layout (D3-Force)
-      const simulationNodes = nodesToLayout.map(n => ({
+      const simulationNodes = nodesToLayout.map((n) => ({
         id: n.id,
         type: n.type,
         x: n.position?.x ?? 0,
         y: n.position?.y ?? 0,
         width: n.measured?.width || 150,
-        height: n.measured?.height || 50
+        height: n.measured?.height || 50,
       }));
 
       // Only include links where both source and target exist in the current set
-      const nodeIds = new Set(nodesToLayout.map(n => n.id));
+      const nodeIds = new Set(nodesToLayout.map((n) => n.id));
       const validLinks = edgesToLayout
-        .filter(e => nodeIds.has(e.source) && nodeIds.has(e.target))
-        .map(e => ({
+        .filter((e) => nodeIds.has(e.source) && nodeIds.has(e.target))
+        .map((e) => ({
           source: e.source,
-          target: e.target
+          target: e.target,
         }));
 
-      const simulation = d3.forceSimulation(simulationNodes as any)
-        .force('link', d3.forceLink(validLinks).id((d: any) => d.id).distance(this.layoutPadding * 4))
+      const simulation = d3
+        .forceSimulation(simulationNodes as any)
+        .force(
+          'link',
+          d3
+            .forceLink(validLinks)
+            .id((d: any) => d.id)
+            .distance(this.layoutPadding * 4),
+        )
         .force('charge', d3.forceManyBody().strength(-800))
-        .force('collide', d3.forceCollide().radius((d: any) => Math.max(d.width, d.height) / 2 + this.layoutPadding))
+        .force(
+          'collide',
+          d3
+            .forceCollide()
+            .radius(
+              (d: any) => Math.max(d.width, d.height) / 2 + this.layoutPadding,
+            ),
+        )
         .force('center', d3.forceCenter(400, 300))
-        // Add horizontal bias to prevent tangling: 
+        // Add horizontal bias to prevent tangling:
         // pull inputs to the left, outputs to the right, and others to the center
-        .force('x', d3.forceX().x((d: any) => {
-          if (d.type === 'input') return 100;
-          if (d.type === 'output') return 700;
-          return 400;
-        }).strength(0.1))
+        .force(
+          'x',
+          d3
+            .forceX()
+            .x((d: any) => {
+              if (d.type === 'input') return 100;
+              if (d.type === 'output') return 700;
+              return 400;
+            })
+            .strength(0.1),
+        )
         .stop();
 
       // Run simulation synchronously
@@ -498,15 +611,15 @@ export class LitFlow extends (SignalWatcher as <T extends Constructor<LitElement
         return {
           ...node,
           position: {
-            x: simNode.x - (simNode.width / 2),
-            y: simNode.y - (simNode.height / 2)
-          }
+            x: simNode.x - simNode.width / 2,
+            y: simNode.y - simNode.height / 2,
+          },
         } as LayoutNode;
       });
     }
 
     // Hierarchical Layout (Dagre) - Default
-    const g = new dagre.graphlib.Graph({ multigraph: true });
+    const g = new dagre.graphlib.Graph({multigraph: true});
     g.setGraph({});
 
     g.graph().rankdir = this.layoutDirection;
@@ -517,13 +630,15 @@ export class LitFlow extends (SignalWatcher as <T extends Constructor<LitElement
     nodesToLayout.forEach((node) => {
       const width = node.measured?.width || 150;
       const height = node.measured?.height || 50;
-      g.setNode(String(node.id), { label: node.id, width, height });
+      g.setNode(String(node.id), {label: node.id, width, height});
     });
 
     // CRITICAL STABILITY CHECK:
     // Only add edges if all nodes have been added to the graph.
-    const allNodesHaveDimensions = nodesToLayout.every(n => n.measured?.width && n.measured.width > 0);
-    
+    const allNodesHaveDimensions = nodesToLayout.every(
+      (n) => n.measured?.width && n.measured.width > 0,
+    );
+
     if (allNodesHaveDimensions && edgesToLayout.length > 0) {
       edgesToLayout.forEach((edge) => {
         const v = String(edge.source);
@@ -548,9 +663,9 @@ export class LitFlow extends (SignalWatcher as <T extends Constructor<LitElement
       const graphNode = g.node(String(node.id));
       // Fallback if dagre didn't position the node
       if (!graphNode || graphNode.x === undefined) {
-        return { ...node, position: node.position || { x: 0, y: 0 } } as LayoutNode;
+        return {...node, position: node.position || {x: 0, y: 0}} as LayoutNode;
       }
-      
+
       return {
         ...node,
         position: {
@@ -561,7 +676,7 @@ export class LitFlow extends (SignalWatcher as <T extends Constructor<LitElement
     });
   }
 
-  @property({ type: Array })
+  @property({type: Array})
   set edges(edges: any[]) {
     this._state.edges.set(edges);
     this._notifyChange();
@@ -571,8 +686,8 @@ export class LitFlow extends (SignalWatcher as <T extends Constructor<LitElement
     return this._state.edges.get();
   }
 
-  @property({ type: Object })
-  viewport: Viewport = { x: 0, y: 0, zoom: 1 };
+  @property({type: Object})
+  viewport: Viewport = {x: 0, y: 0, zoom: 1};
 
   connectedCallback() {
     super.connectedCallback();
@@ -608,7 +723,7 @@ export class LitFlow extends (SignalWatcher as <T extends Constructor<LitElement
         await (element as any).updateComplete;
       }
 
-      const { width, height } = element.getBoundingClientRect();
+      const {width, height} = element.getBoundingClientRect();
       const zoom = this._state.transform.get()[2];
       node.measured = {
         width: width / zoom,
@@ -653,10 +768,14 @@ export class LitFlow extends (SignalWatcher as <T extends Constructor<LitElement
       }
 
       // Update absolute positions without clearing the lookup
-      updateAbsolutePositions(this._state.nodeLookup, this._state.parentLookup, {
-        nodeOrigin: this._state.nodeOrigin,
-        nodeExtent: this._state.nodeExtent,
-      });
+      updateAbsolutePositions(
+        this._state.nodeLookup,
+        this._state.parentLookup,
+        {
+          nodeOrigin: this._state.nodeOrigin,
+          nodeExtent: this._state.nodeExtent,
+        },
+      );
 
       // Trigger update via signal
       this._state.nodes.set([...this.nodes]);
@@ -667,9 +786,9 @@ export class LitFlow extends (SignalWatcher as <T extends Constructor<LitElement
   private _selectNode(id: string, multi: boolean) {
     const newNodes = this.nodes.map((node) => {
       if (node.id === id) {
-        return { ...node, selected: !node.selected };
+        return {...node, selected: !node.selected};
       }
-      return multi ? node : { ...node, selected: false };
+      return multi ? node : {...node, selected: false};
     });
     this.nodes = newNodes;
   }
@@ -678,7 +797,7 @@ export class LitFlow extends (SignalWatcher as <T extends Constructor<LitElement
    * Projects a screen position (relative to the flow container) to canvas coordinates.
    * Useful for Drag & Drop and context menus.
    */
-  project(position: { x: number; y: number }): { x: number; y: number } {
+  project(position: {x: number; y: number}): {x: number; y: number} {
     const [tx, ty, zoom] = this._state.transform.get();
     return {
       x: (position.x - tx) / zoom,
@@ -694,7 +813,9 @@ export class LitFlow extends (SignalWatcher as <T extends Constructor<LitElement
   async fitView(padding = 50, duration = 400) {
     if (!this._panZoom || this.nodes.length === 0) return;
 
-    const visibleNodes = Array.from(this._state.nodeLookup.values()).filter(n => !n.hidden);
+    const visibleNodes = Array.from(this._state.nodeLookup.values()).filter(
+      (n) => !n.hidden,
+    );
     if (visibleNodes.length === 0) return;
 
     let minX = Infinity;
@@ -703,7 +824,7 @@ export class LitFlow extends (SignalWatcher as <T extends Constructor<LitElement
     let maxY = -Infinity;
 
     visibleNodes.forEach((node) => {
-      const { x, y } = node.internals.positionAbsolute;
+      const {x, y} = node.internals.positionAbsolute;
       const width = node.measured.width || 0;
       const height = node.measured.height || 0;
 
@@ -722,14 +843,14 @@ export class LitFlow extends (SignalWatcher as <T extends Constructor<LitElement
 
     const zoomX = (containerWidth - padding * 2) / graphWidth;
     const zoomY = (containerHeight - padding * 2) / graphHeight;
-    
+
     // Smart Zoom: Only zoom out if it doesn't fit at 1:1. Never zoom in past 1:1.
     const zoom = Math.min(zoomX, zoomY, 1);
 
     const x = (containerWidth - graphWidth * zoom) / 2 - minX * zoom;
     const y = (containerHeight - graphHeight * zoom) / 2 - minY * zoom;
 
-    await this._panZoom.setViewport({ x, y, zoom }, { duration });
+    await this._panZoom.setViewport({x, y, zoom}, {duration});
   }
 
   /**
@@ -737,7 +858,10 @@ export class LitFlow extends (SignalWatcher as <T extends Constructor<LitElement
    * @param nodeId The ID of the node to focus on.
    * @param direction The direction of the traversal ('downstream', 'upstream', or 'both').
    */
-  isolateSubgraph(nodeId: string, direction: 'downstream' | 'upstream' | 'both' = 'downstream') {
+  isolateSubgraph(
+    nodeId: string,
+    direction: 'downstream' | 'upstream' | 'both' = 'downstream',
+  ) {
     const allNodes = this._state.nodes.get();
     const allEdges = this._state.edges.get();
     const nodesToKeep = new Set<string>();
@@ -750,7 +874,7 @@ export class LitFlow extends (SignalWatcher as <T extends Constructor<LitElement
       const currentId = queue[head++];
 
       if (direction === 'downstream' || direction === 'both') {
-        allEdges.forEach(edge => {
+        allEdges.forEach((edge) => {
           if (edge.source === currentId && !nodesToKeep.has(edge.target)) {
             nodesToKeep.add(edge.target);
             queue.push(edge.target);
@@ -759,7 +883,7 @@ export class LitFlow extends (SignalWatcher as <T extends Constructor<LitElement
       }
 
       if (direction === 'upstream' || direction === 'both') {
-        allEdges.forEach(edge => {
+        allEdges.forEach((edge) => {
           if (edge.target === currentId && !nodesToKeep.has(edge.source)) {
             nodesToKeep.add(edge.source);
             queue.push(edge.source);
@@ -768,12 +892,12 @@ export class LitFlow extends (SignalWatcher as <T extends Constructor<LitElement
       }
     }
 
-    this.nodes = allNodes.map(node => ({
+    this.nodes = allNodes.map((node) => ({
       ...node,
       hidden: !nodesToKeep.has(node.id),
     }));
 
-    this.edges = allEdges.map(edge => ({
+    this.edges = allEdges.map((edge) => ({
       ...edge,
       hidden: !(nodesToKeep.has(edge.source) && nodesToKeep.has(edge.target)),
     }));
@@ -786,8 +910,8 @@ export class LitFlow extends (SignalWatcher as <T extends Constructor<LitElement
    * Clears any subgraph isolation, showing all nodes and edges.
    */
   clearIsolation() {
-    this.nodes = this.nodes.map(node => ({ ...node, hidden: false }));
-    this.edges = this.edges.map(edge => ({ ...edge, hidden: false }));
+    this.nodes = this.nodes.map((node) => ({...node, hidden: false}));
+    this.edges = this.edges.map((edge) => ({...edge, hidden: false}));
     setTimeout(() => this.fitView(), 100);
   }
 
@@ -820,7 +944,11 @@ export class LitFlow extends (SignalWatcher as <T extends Constructor<LitElement
       this._resizeObserver?.observe(this._renderer);
 
       // Add capture listener for selection to intercept before D3
-      this._renderer.addEventListener('pointerdown', (e) => this._onPointerDown(e), { capture: true });
+      this._renderer.addEventListener(
+        'pointerdown',
+        (e) => this._onPointerDown(e),
+        {capture: true},
+      );
 
       this._panZoom = XYPanZoom({
         domNode: this._renderer,
@@ -829,8 +957,8 @@ export class LitFlow extends (SignalWatcher as <T extends Constructor<LitElement
         translateExtent: this._state.nodeExtent,
         viewport: this.viewport,
         onDraggingChange: () => {},
-        onPanZoom: (_, { x, y, zoom }) => {
-          this.viewport = { x, y, zoom };
+        onPanZoom: (_, {x, y, zoom}) => {
+          this.viewport = {x, y, zoom};
           this._state.transform.set([x, y, zoom]);
           if (this._viewport) {
             this._viewport.style.transform = `translate(${x}px,${y}px) scale(${zoom})`;
@@ -844,16 +972,20 @@ export class LitFlow extends (SignalWatcher as <T extends Constructor<LitElement
   }
 
   updated(changedProperties: Map<string, any>) {
-    if (changedProperties.has('nodes') || changedProperties.has('nodesDraggable')) {
+    if (
+      changedProperties.has('nodes') ||
+      changedProperties.has('nodesDraggable')
+    ) {
       this._setupDrags();
     }
 
-    if (this._panZoom && (
-      changedProperties.has('panOnDrag') ||
-      changedProperties.has('zoomOnScroll') ||
-      changedProperties.has('zoomOnPinch') ||
-      changedProperties.has('zoomOnDoubleClick')
-    )) {
+    if (
+      this._panZoom &&
+      (changedProperties.has('panOnDrag') ||
+        changedProperties.has('zoomOnScroll') ||
+        changedProperties.has('zoomOnPinch') ||
+        changedProperties.has('zoomOnDoubleClick'))
+    ) {
       this._updatePanZoom();
     }
 
@@ -862,19 +994,23 @@ export class LitFlow extends (SignalWatcher as <T extends Constructor<LitElement
       // Use double rAF to ensure browser has painted and ResizeObserver has updated
       requestAnimationFrame(() => {
         requestAnimationFrame(() => {
-          const allMeasured = this.nodes.every(n => n.measured?.width && n.measured.width > 0);
+          const allMeasured = this.nodes.every(
+            (n) => n.measured?.width && n.measured.width > 0,
+          );
           if (allMeasured) {
             this._isMeasuring = false;
             const newNodes = this._performLayout(this.nodes, this.edges);
-            this.nodes = newNodes; 
-            
+            this.nodes = newNodes;
+
             if (this.autoFit) {
               setTimeout(() => this.fitView(), 50);
             }
-            
-            this.dispatchEvent(new CustomEvent('layout-complete', {
-              detail: { strategy: this.layoutStrategy }
-            }));
+
+            this.dispatchEvent(
+              new CustomEvent('layout-complete', {
+                detail: {strategy: this.layoutStrategy},
+              }),
+            );
           }
         });
       });
@@ -882,27 +1018,34 @@ export class LitFlow extends (SignalWatcher as <T extends Constructor<LitElement
     }
 
     // Trigger layout if layout properties change (and we aren't already measuring)
-    if (!this._isMeasuring && this.layoutEnabled && (
-      changedProperties.has('layoutEnabled') ||
-      changedProperties.has('layoutPadding') ||
-      changedProperties.has('layoutStrategy') ||
-      changedProperties.has('layoutDirection')
-    )) {
+    if (
+      !this._isMeasuring &&
+      this.layoutEnabled &&
+      (changedProperties.has('layoutEnabled') ||
+        changedProperties.has('layoutPadding') ||
+        changedProperties.has('layoutStrategy') ||
+        changedProperties.has('layoutDirection'))
+    ) {
       const newNodes = this._performLayout(this.nodes, this.edges);
       this.nodes = newNodes;
-      
+
       if (this.autoFit) {
         setTimeout(() => this.fitView(), 50);
       }
 
       // If strategy or direction changed, handles moved. Force re-measurement of all nodes.
-      if (changedProperties.has('layoutStrategy') || changedProperties.has('layoutDirection')) {
+      if (
+        changedProperties.has('layoutStrategy') ||
+        changedProperties.has('layoutDirection')
+      ) {
         const nodes = this.shadowRoot?.querySelectorAll('.xyflow__node');
         if (nodes) {
           (async () => {
             const promises = Array.from(nodes).map((el) => {
               const id = (el as HTMLElement).dataset.id;
-              return id ? this._updateNodeDimensions(id, el as HTMLElement) : Promise.resolve();
+              return id
+                ? this._updateNodeDimensions(id, el as HTMLElement)
+                : Promise.resolve();
             });
             await Promise.all(promises);
             // After all handles are measured, trigger an update to re-render edges with new handle positions
@@ -911,19 +1054,31 @@ export class LitFlow extends (SignalWatcher as <T extends Constructor<LitElement
         }
       }
 
-      this.dispatchEvent(new CustomEvent('layout-complete', {
-        detail: { strategy: this.layoutStrategy, direction: this.layoutDirection }
-      }));
+      this.dispatchEvent(
+        new CustomEvent('layout-complete', {
+          detail: {
+            strategy: this.layoutStrategy,
+            direction: this.layoutDirection,
+          },
+        }),
+      );
     }
 
     // Handle Auto-Fit on graph changes
-    if (this.autoFit && !this._isMeasuring && (changedProperties.has('nodes') || changedProperties.has('edges'))) {
+    if (
+      this.autoFit &&
+      !this._isMeasuring &&
+      (changedProperties.has('nodes') || changedProperties.has('edges'))
+    ) {
       // Use a small delay to ensure rendering is stable
       setTimeout(() => this.fitView(), 100);
     }
 
     // Reactive Subgraph Isolation
-    if (changedProperties.has('focusNode') || changedProperties.has('focusDirection')) {
+    if (
+      changedProperties.has('focusNode') ||
+      changedProperties.has('focusDirection')
+    ) {
       if (this.focusNode) {
         this.isolateSubgraph(this.focusNode, this.focusDirection);
       } else if (changedProperties.get('focusNode')) {
@@ -942,7 +1097,7 @@ export class LitFlow extends (SignalWatcher as <T extends Constructor<LitElement
       if (id) {
         currentIds.add(id);
         this._resizeObserver?.observe(el);
-        
+
         // Add click listener for selection
         (el as HTMLElement).onclick = (e) => {
           e.stopPropagation();
@@ -950,7 +1105,9 @@ export class LitFlow extends (SignalWatcher as <T extends Constructor<LitElement
         };
 
         // Update cursor based on draggability
-        (el as HTMLElement).style.cursor = this.nodesDraggable ? 'grab' : 'default';
+        (el as HTMLElement).style.cursor = this.nodesDraggable
+          ? 'grab'
+          : 'default';
 
         if (!this.nodesDraggable) {
           this._drags.delete(id);
@@ -966,7 +1123,7 @@ export class LitFlow extends (SignalWatcher as <T extends Constructor<LitElement
               edges: this._state.edges.get(),
               transform: this._state.transform.get(),
               panBy: async (delta) => {
-                const { panZoom, nodeExtent } = this._state;
+                const {panZoom, nodeExtent} = this._state;
                 const transform = this._state.transform.get();
                 if (!panZoom) return false;
                 const nextViewport = await panZoom.setViewportConstrained(
@@ -975,8 +1132,11 @@ export class LitFlow extends (SignalWatcher as <T extends Constructor<LitElement
                     y: transform[1] + delta.y,
                     zoom: transform[2],
                   },
-                  [[0, 0], [this.offsetWidth, this.offsetHeight]],
-                  nodeExtent
+                  [
+                    [0, 0],
+                    [this.offsetWidth, this.offsetHeight],
+                  ],
+                  nodeExtent,
                 );
                 return !!nextViewport;
               },
@@ -985,12 +1145,15 @@ export class LitFlow extends (SignalWatcher as <T extends Constructor<LitElement
                   const node = this._state.nodeLookup.get(id);
                   if (node) {
                     node.position = item.position;
-                    node.internals.positionAbsolute = item.internals.positionAbsolute;
+                    node.internals.positionAbsolute =
+                      item.internals.positionAbsolute;
                     const userNode = this.nodes.find((n) => n.id === id);
                     if (userNode) userNode.position = item.position;
 
                     // Performance: Directly update DOM transform to eliminate lag vs edges
-                    const el = this.shadowRoot?.querySelector(`.xyflow__node[data-id="${id}"]`) as HTMLElement;
+                    const el = this.shadowRoot?.querySelector(
+                      `.xyflow__node[data-id="${id}"]`,
+                    ) as HTMLElement;
                     if (el) {
                       el.style.transform = `translate(${item.position.x}px, ${item.position.y}px)`;
                     }
@@ -998,10 +1161,14 @@ export class LitFlow extends (SignalWatcher as <T extends Constructor<LitElement
                 });
 
                 // Recalculate all absolute positions to ensure children follow parents
-                updateAbsolutePositions(this._state.nodeLookup, this._state.parentLookup, {
-                  nodeOrigin: this._state.nodeOrigin,
-                  nodeExtent: this._state.nodeExtent,
-                });
+                updateAbsolutePositions(
+                  this._state.nodeLookup,
+                  this._state.parentLookup,
+                  {
+                    nodeOrigin: this._state.nodeOrigin,
+                    nodeExtent: this._state.nodeExtent,
+                  },
+                );
 
                 // Trigger update via signal (asynchronously)
                 this._state.nodes.set([...this.nodes]);
@@ -1034,38 +1201,50 @@ export class LitFlow extends (SignalWatcher as <T extends Constructor<LitElement
     if (!sourceNode || !targetNode) return null;
 
     // Check if either node is hidden in the user-facing nodes array
-    const userSource = this.nodes.find(n => n.id === edge.source);
-    const userTarget = this.nodes.find(n => n.id === edge.target);
+    const userSource = this.nodes.find((n) => n.id === edge.source);
+    const userTarget = this.nodes.find((n) => n.id === edge.target);
     if (userSource?.hidden || userTarget?.hidden) return null;
 
     const sourceHandle = (sourceNode.internals.handleBounds?.source || []).find(
-      (h: any) => h.id === (edge.sourceHandle || null)
-    ) || sourceNode.internals.handleBounds?.source?.[0] || { 
-      id: null, 
-      type: 'source', 
-      nodeId: edge.source, 
-      position: Position.Bottom, 
-      x: (sourceNode.measured.width || 0) / 2, 
-      y: sourceNode.measured.height || 0, 
-      width: 1, 
-      height: 1 
-    };
+      (h: any) => h.id === (edge.sourceHandle || null),
+    ) ||
+      sourceNode.internals.handleBounds?.source?.[0] || {
+        id: null,
+        type: 'source',
+        nodeId: edge.source,
+        position: Position.Bottom,
+        x: (sourceNode.measured.width || 0) / 2,
+        y: sourceNode.measured.height || 0,
+        width: 1,
+        height: 1,
+      };
 
     const targetHandle = (targetNode.internals.handleBounds?.target || []).find(
-      (h: any) => h.id === (edge.targetHandle || null)
-    ) || targetNode.internals.handleBounds?.target?.[0] || { 
-      id: null, 
-      type: 'target', 
-      nodeId: edge.target, 
-      position: Position.Top, 
-      x: (targetNode.measured.width || 0) / 2, 
-      y: 0, 
-      width: 1, 
-      height: 1 
-    };
+      (h: any) => h.id === (edge.targetHandle || null),
+    ) ||
+      targetNode.internals.handleBounds?.target?.[0] || {
+        id: null,
+        type: 'target',
+        nodeId: edge.target,
+        position: Position.Top,
+        x: (targetNode.measured.width || 0) / 2,
+        y: 0,
+        width: 1,
+        height: 1,
+      };
 
-    const sPos = getHandlePosition(sourceNode, sourceHandle, sourceHandle.position, true);
-    const tPos = getHandlePosition(targetNode, targetHandle, targetHandle.position, true);
+    const sPos = getHandlePosition(
+      sourceNode,
+      sourceHandle,
+      sourceHandle.position,
+      true,
+    );
+    const tPos = getHandlePosition(
+      targetNode,
+      targetHandle,
+      targetHandle.position,
+      true,
+    );
 
     let path = '';
     let labelX = 0;
@@ -1088,7 +1267,10 @@ export class LitFlow extends (SignalWatcher as <T extends Constructor<LitElement
         [path, labelX, labelY] = getSmoothStepPath(pathParams);
         break;
       case 'step':
-        [path, labelX, labelY] = getSmoothStepPath({ ...pathParams, borderRadius: 0 });
+        [path, labelX, labelY] = getSmoothStepPath({
+          ...pathParams,
+          borderRadius: 0,
+        });
         break;
       case 'bezier':
       default:
@@ -1117,8 +1299,9 @@ export class LitFlow extends (SignalWatcher as <T extends Constructor<LitElement
           marker-start="${markerStartId ? `url(#${markerStartId})` : ''}"
           style="pointer-events: none; transition: stroke 0.2s ease-in-out, stroke-width 0.2s ease-in-out;"
         />
-        ${edge.label 
-          ? svg`
+        ${
+          edge.label
+            ? svg`
             <foreignObject
               width="100"
               height="30"
@@ -1130,23 +1313,28 @@ export class LitFlow extends (SignalWatcher as <T extends Constructor<LitElement
                 <div class="xyflow__edge-label">${edge.label}</div>
               </div>
             </foreignObject>
-          ` 
-          : ''}
+          `
+            : ''
+        }
       </g>
     `;
   }
 
   private _isPaneClick(target: EventTarget | null): boolean {
-    if (!(target instanceof HTMLElement || target instanceof SVGElement)) return false;
-    
+    if (!(target instanceof HTMLElement || target instanceof SVGElement))
+      return false;
+
     // If it's the renderer itself, it's a pane click
     if (target === this._renderer) return true;
-    
+
     // If it's the viewport or the edges SVG, it's a pane click
-    if (target.classList.contains('xyflow__viewport') || 
-        target.classList.contains('xyflow__edges') ||
-        target.classList.contains('xyflow__nodes')) return true;
-        
+    if (
+      target.classList.contains('xyflow__viewport') ||
+      target.classList.contains('xyflow__edges') ||
+      target.classList.contains('xyflow__nodes')
+    )
+      return true;
+
     return false;
   }
 
@@ -1155,19 +1343,28 @@ export class LitFlow extends (SignalWatcher as <T extends Constructor<LitElement
     const isSelectionAction = e.shiftKey || this.selectionMode === 'select';
 
     if (isPaneClick && isSelectionAction) {
-      console.log('LitFlow: Selection started', { x: e.clientX, y: e.clientY, shift: e.shiftKey });
+      console.log('LitFlow: Selection started', {
+        x: e.clientX,
+        y: e.clientY,
+        shift: e.shiftKey,
+      });
       const rect = this._renderer!.getBoundingClientRect();
       this._selectionStart = {
         x: e.clientX - rect.left,
         y: e.clientY - rect.top,
       };
-      this._selectionRect = { x: this._selectionStart.x, y: this._selectionStart.y, width: 0, height: 0 };
-      
+      this._selectionRect = {
+        x: this._selectionStart.x,
+        y: this._selectionStart.y,
+        width: 0,
+        height: 0,
+      };
+
       // Disable panning while selecting
       this._updatePanZoom(true);
-      
+
       this._renderer!.setPointerCapture(e.pointerId);
-      
+
       // Prevent D3 from starting a pan
       e.stopImmediatePropagation();
     }
@@ -1178,13 +1375,13 @@ export class LitFlow extends (SignalWatcher as <T extends Constructor<LitElement
       const rect = this._renderer.getBoundingClientRect();
       const currentX = e.clientX - rect.left;
       const currentY = e.clientY - rect.top;
-      
+
       const x = Math.min(this._selectionStart.x, currentX);
       const y = Math.min(this._selectionStart.y, currentY);
       const width = Math.abs(this._selectionStart.x - currentX);
       const height = Math.abs(this._selectionStart.y - currentY);
-      
-      this._selectionRect = { x, y, width, height };
+
+      this._selectionRect = {x, y, width, height};
 
       // Live selection
       this._performSelection(e.shiftKey);
@@ -1196,13 +1393,13 @@ export class LitFlow extends (SignalWatcher as <T extends Constructor<LitElement
       console.log('LitFlow: Selection ended', this._selectionRect);
       // Final selection (already updated live, but good to ensure final state)
       this._performSelection(e.shiftKey);
-      
+
       this._selectionStart = null;
       this._selectionRect = null;
-      
+
       // Re-enable panning
       this._updatePanZoom(false);
-      
+
       if (this._renderer) {
         this._renderer.releasePointerCapture(e.pointerId);
       }
@@ -1212,10 +1409,13 @@ export class LitFlow extends (SignalWatcher as <T extends Constructor<LitElement
   private _performSelection(multi: boolean) {
     if (!this._selectionRect) return;
 
-    const start = this.project({ x: this._selectionRect.x, y: this._selectionRect.y });
-    const end = this.project({ 
-      x: this._selectionRect.x + this._selectionRect.width, 
-      y: this._selectionRect.y + this._selectionRect.height 
+    const start = this.project({
+      x: this._selectionRect.x,
+      y: this._selectionRect.y,
+    });
+    const end = this.project({
+      x: this._selectionRect.x + this._selectionRect.width,
+      y: this._selectionRect.y + this._selectionRect.height,
     });
 
     const selectionBox = {
@@ -1226,7 +1426,7 @@ export class LitFlow extends (SignalWatcher as <T extends Constructor<LitElement
     };
 
     let nodesChanged = false;
-    const newNodes = this.nodes.map(node => {
+    const newNodes = this.nodes.map((node) => {
       const internalNode = this._state.nodeLookup.get(node.id);
       if (!internalNode) return node;
 
@@ -1234,17 +1434,17 @@ export class LitFlow extends (SignalWatcher as <T extends Constructor<LitElement
       const width = internalNode.measured.width || 0;
       const height = internalNode.measured.height || 0;
 
-      const isInside = 
+      const isInside =
         pos.x >= selectionBox.x &&
         pos.y >= selectionBox.y &&
         pos.x + width <= selectionBox.x + selectionBox.width &&
         pos.y + height <= selectionBox.y + selectionBox.height;
 
       const nextSelected = isInside || (multi && node.selected);
-      
+
       if (nextSelected !== !!node.selected) {
         nodesChanged = true;
-        return { ...node, selected: nextSelected };
+        return {...node, selected: nextSelected};
       }
       return node;
     });
@@ -1255,18 +1455,18 @@ export class LitFlow extends (SignalWatcher as <T extends Constructor<LitElement
 
     // Select edges
     let edgesChanged = false;
-    const nodeSelectionMap = new Map(newNodes.map(n => [n.id, !!n.selected]));
-    
-    const newEdges = this.edges.map(edge => {
+    const nodeSelectionMap = new Map(newNodes.map((n) => [n.id, !!n.selected]));
+
+    const newEdges = this.edges.map((edge) => {
       const sourceSelected = nodeSelectionMap.get(edge.source);
       const targetSelected = nodeSelectionMap.get(edge.target);
-      
+
       const isInside = sourceSelected && targetSelected;
       const nextSelected = isInside || (multi && edge.selected);
-      
+
       if (nextSelected !== !!edge.selected) {
         edgesChanged = true;
-        return { ...edge, selected: nextSelected };
+        return {...edge, selected: nextSelected};
       }
       return edge;
     });
@@ -1276,17 +1476,19 @@ export class LitFlow extends (SignalWatcher as <T extends Constructor<LitElement
     }
 
     if (nodesChanged || edgesChanged) {
-      this.dispatchEvent(new CustomEvent('selection-change', {
-        detail: { 
-          nodes: this.nodes.filter(n => n.selected),
-          edges: this.edges.filter(e => e.selected)
-        }
-      }));
+      this.dispatchEvent(
+        new CustomEvent('selection-change', {
+          detail: {
+            nodes: this.nodes.filter((n) => n.selected),
+            edges: this.edges.filter((e) => e.selected),
+          },
+        }),
+      );
     }
   }
 
   private _onHandlePointerDown(e: CustomEvent) {
-    const { event, handleId, nodeId, type, handleDomNode } = e.detail;
+    const {event, handleId, nodeId, type, handleDomNode} = e.detail;
     const isTarget = type === 'target';
 
     // Prevent starting a new connection if one is already in progress or if connectable is false
@@ -1344,22 +1546,24 @@ export class LitFlow extends (SignalWatcher as <T extends Constructor<LitElement
         this._state.connectionInProgress.set(null);
       },
       onConnect: (connection) => {
-        this.dispatchEvent(new CustomEvent('connect', {
-          detail: connection
-        }));
+        this.dispatchEvent(
+          new CustomEvent('connect', {
+            detail: connection,
+          }),
+        );
         // Default behavior: add the edge
         const id = `e-${connection.source}${connection.sourceHandle || ''}-${connection.target}${connection.targetHandle || ''}`;
-        this.edges = [...this.edges, { ...connection, id }];
+        this.edges = [...this.edges, {...connection, id}];
       },
       connectionRadius: 20,
     });
   }
 
   private _onNodeResizeStart(e: CustomEvent) {
-    const { nodeId, event } = e.detail;
+    const {nodeId, event} = e.detail;
     const startX = event.clientX;
     const startY = event.clientY;
-    
+
     const node = this._state.nodeLookup.get(nodeId);
     if (!node) return;
 
@@ -1370,15 +1574,15 @@ export class LitFlow extends (SignalWatcher as <T extends Constructor<LitElement
     const onPointerMove = (moveEvent: PointerEvent) => {
       const deltaX = (moveEvent.clientX - startX) / zoom;
       const deltaY = (moveEvent.clientY - startY) / zoom;
-      
+
       const newWidth = Math.max(50, startWidth + deltaX);
       const newHeight = Math.max(30, startHeight + deltaY);
 
       // Update node dimensions
-      node.measured = { width: newWidth, height: newHeight };
-      
+      node.measured = {width: newWidth, height: newHeight};
+
       // Sync back to user node
-      const userNode = this.nodes.find(n => n.id === nodeId) as any;
+      const userNode = this.nodes.find((n) => n.id === nodeId) as any;
       if (userNode) {
         userNode.width = newWidth;
         userNode.height = newHeight;
@@ -1388,10 +1592,14 @@ export class LitFlow extends (SignalWatcher as <T extends Constructor<LitElement
       }
 
       // Update absolute positions and signal
-      updateAbsolutePositions(this._state.nodeLookup, this._state.parentLookup, {
-        nodeOrigin: this._state.nodeOrigin,
-        nodeExtent: this._state.nodeExtent,
-      });
+      updateAbsolutePositions(
+        this._state.nodeLookup,
+        this._state.parentLookup,
+        {
+          nodeOrigin: this._state.nodeOrigin,
+          nodeExtent: this._state.nodeExtent,
+        },
+      );
       this._state.nodes.set([...this.nodes]);
       this._notifyChange();
     };
@@ -1399,10 +1607,16 @@ export class LitFlow extends (SignalWatcher as <T extends Constructor<LitElement
     const onPointerUp = () => {
       window.removeEventListener('pointermove', onPointerMove);
       window.removeEventListener('pointerup', onPointerUp);
-      
-      this.dispatchEvent(new CustomEvent('node-resize-end', {
-        detail: { nodeId, width: node.measured.width, height: node.measured.height }
-      }));
+
+      this.dispatchEvent(
+        new CustomEvent('node-resize-end', {
+          detail: {
+            nodeId,
+            width: node.measured.width,
+            height: node.measured.height,
+          },
+        }),
+      );
     };
 
     window.addEventListener('pointermove', onPointerMove);
@@ -1444,14 +1658,16 @@ export class LitFlow extends (SignalWatcher as <T extends Constructor<LitElement
       id: `node_${Date.now()}`,
       type,
       position,
-      data: { label },
+      data: {label},
     };
 
     this.nodes = [...this.nodes, newNode];
-    
-    this.dispatchEvent(new CustomEvent('node-drop', {
-      detail: { node: newNode, event: e }
-    }));
+
+    this.dispatchEvent(
+      new CustomEvent('node-drop', {
+        detail: {node: newNode, event: e},
+      }),
+    );
   }
 
   private _renderConnectionLine(conn: any) {
@@ -1480,39 +1696,50 @@ export class LitFlow extends (SignalWatcher as <T extends Constructor<LitElement
 
   private _onKeyDown(e: KeyboardEvent) {
     // Don't handle if we are in an input field
-    if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement || (e.target as HTMLElement).isContentEditable) {
+    if (
+      e.target instanceof HTMLInputElement ||
+      e.target instanceof HTMLTextAreaElement ||
+      (e.target as HTMLElement).isContentEditable
+    ) {
       return;
     }
 
     if (e.key === 'Delete' || e.key === 'Backspace') {
-      const selectedNodes = this.nodes.filter(n => n.selected);
-      const selectedEdges = this.edges.filter(e => e.selected);
+      const selectedNodes = this.nodes.filter((n) => n.selected);
+      const selectedEdges = this.edges.filter((e) => e.selected);
 
       if (selectedNodes.length > 0 || selectedEdges.length > 0) {
-        const nodeIdsToRemove = new Set(selectedNodes.map(n => n.id));
-        const edgeIdsToRemove = new Set(selectedEdges.map(e => e.id));
+        const nodeIdsToRemove = new Set(selectedNodes.map((n) => n.id));
+        const edgeIdsToRemove = new Set(selectedEdges.map((e) => e.id));
 
         // Also remove edges connected to removed nodes
-        this.edges.forEach(edge => {
-          if (nodeIdsToRemove.has(edge.source) || nodeIdsToRemove.has(edge.target)) {
+        this.edges.forEach((edge) => {
+          if (
+            nodeIdsToRemove.has(edge.source) ||
+            nodeIdsToRemove.has(edge.target)
+          ) {
             edgeIdsToRemove.add(edge.id);
           }
         });
 
-        this.nodes = this.nodes.filter(n => !nodeIdsToRemove.has(n.id));
-        this.edges = this.edges.filter(e => !edgeIdsToRemove.has(e.id));
+        this.nodes = this.nodes.filter((n) => !nodeIdsToRemove.has(n.id));
+        this.edges = this.edges.filter((e) => !edgeIdsToRemove.has(e.id));
 
-        this.dispatchEvent(new CustomEvent('nodes-delete', {
-          detail: { nodes: selectedNodes }
-        }));
-        this.dispatchEvent(new CustomEvent('edges-delete', {
-          detail: { edges: selectedEdges }
-        }));
+        this.dispatchEvent(
+          new CustomEvent('nodes-delete', {
+            detail: {nodes: selectedNodes},
+          }),
+        );
+        this.dispatchEvent(
+          new CustomEvent('edges-delete', {
+            detail: {edges: selectedEdges},
+          }),
+        );
       }
     }
 
     if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.key)) {
-      const selectedNodes = this.nodes.filter(n => n.selected);
+      const selectedNodes = this.nodes.filter((n) => n.selected);
       if (selectedNodes.length > 0) {
         e.preventDefault();
         const step = e.shiftKey ? 10 : 1;
@@ -1521,14 +1748,14 @@ export class LitFlow extends (SignalWatcher as <T extends Constructor<LitElement
           y: e.key === 'ArrowUp' ? -step : e.key === 'ArrowDown' ? step : 0,
         };
 
-        this.nodes = this.nodes.map(node => {
+        this.nodes = this.nodes.map((node) => {
           if (node.selected) {
             return {
               ...node,
               position: {
                 x: node.position.x + delta.x,
                 y: node.position.y + delta.y,
-              }
+              },
             };
           }
           return node;
@@ -1542,7 +1769,7 @@ export class LitFlow extends (SignalWatcher as <T extends Constructor<LitElement
     const connectionInProgress = this._state.connectionInProgress.get();
 
     return html`
-      <div 
+      <div
         class="xyflow__renderer ${this.showGrid ? 'has-grid' : ''}"
         tabindex="0"
         @keydown="${this._onKeyDown}"
@@ -1552,41 +1779,65 @@ export class LitFlow extends (SignalWatcher as <T extends Constructor<LitElement
         @pointerup="${this._onPointerUp}"
         @click="${(e: MouseEvent) => {
           if (this._isPaneClick(e.target)) {
-            this.nodes = this.nodes.map(n => ({ ...n, selected: false }));
-            this.edges = this.edges.map(e => ({ ...e, selected: false }));
+            this.nodes = this.nodes.map((n) => ({...n, selected: false}));
+            this.edges = this.edges.map((e) => ({...e, selected: false}));
           }
         }}"
       >
         <div
           class="xyflow__reveal-container"
-          style="width: 100%; height: 100%; transition: opacity 0.4s ease-in-out, transform 0.4s ease-out; opacity: ${this._isMeasuring ? '0' : '1'}; transform: ${this._isMeasuring ? 'scale(0.98)' : 'scale(1)'};"
+          style="width: 100%; height: 100%; transition: opacity 0.4s ease-in-out, transform 0.4s ease-out; opacity: ${this
+            ._isMeasuring
+            ? '0'
+            : '1'}; transform: ${this._isMeasuring
+            ? 'scale(0.98)'
+            : 'scale(1)'};"
         >
-          <div class="xyflow__viewport"
+          <div
+            class="xyflow__viewport"
             style="transform: translate(${transform[0]}px, ${transform[1]}px) scale(${transform[2]})"
           >
-          <div class="xyflow__nodes" @handle-pointer-down="${this._onHandlePointerDown}" @node-resize-start="${this._onNodeResizeStart}">
-            ${this.nodes.map((node) => {
-              if (node.hidden) return null;
-              const internalNode = this._state.nodeLookup.get(node.id);
-              const pos = internalNode?.internals.positionAbsolute || node.position || { x: 0, y: 0 };
-              const tagName = this.nodeTypes[node.type || 'default'] || this.nodeTypes.default;
-              const tag = unsafeStatic(tagName);
+            <div
+              class="xyflow__nodes"
+              @handle-pointer-down="${this._onHandlePointerDown}"
+              @node-resize-start="${this._onNodeResizeStart}"
+            >
+              ${this.nodes.map((node) => {
+                if (node.hidden) return null;
+                const internalNode = this._state.nodeLookup.get(node.id);
+                const pos = internalNode?.internals.positionAbsolute ||
+                  node.position || {x: 0, y: 0};
+                const tagName =
+                  this.nodeTypes[node.type || 'default'] ||
+                  this.nodeTypes.default;
+                const tag = unsafeStatic(tagName);
 
-              const style = (node as any).style || {};
-              const styleString = Object.entries(style)
-                .map(([k, v]) => `${k.replace(/([A-Z])/g, '-$1').toLowerCase()}: ${typeof v === 'number' ? `${v}px` : v}`)
-                .join('; ');
+                const style = (node as any).style || {};
+                const styleString = Object.entries(style)
+                  .map(
+                    ([k, v]) =>
+                      `${k.replace(/([A-Z])/g, '-$1').toLowerCase()}: ${typeof v === 'number' ? `${v}px` : v}`,
+                  )
+                  .join('; ');
 
-              const width = (node as any).width || style.width;
-              const height = (node as any).height || style.height;
-              const widthStyle = width ? `width: ${typeof width === 'number' ? `${width}px` : width};` : '';
-              const heightStyle = height ? `height: ${typeof height === 'number' ? `${height}px` : height};` : '';
-              const zIndex = (node as any).zIndex ? `z-index: ${(node as any).zIndex};` : '';
+                const width = (node as any).width || style.width;
+                const height = (node as any).height || style.height;
+                const widthStyle = width
+                  ? `width: ${typeof width === 'number' ? `${width}px` : width};`
+                  : '';
+                const heightStyle = height
+                  ? `height: ${typeof height === 'number' ? `${height}px` : height};`
+                  : '';
+                const zIndex = (node as any).zIndex
+                  ? `z-index: ${(node as any).zIndex};`
+                  : '';
 
-              const autoOrientation = (this.layoutDirection === 'LR') ? 'horizontal' : 'vertical';
-              const orientation = (node as any).orientation || autoOrientation;
+                const autoOrientation =
+                  this.layoutDirection === 'LR' ? 'horizontal' : 'vertical';
+                const orientation =
+                  (node as any).orientation || autoOrientation;
 
-              return html`
+                return html`
                 <${tag}
                   class="xyflow__node"
                   data-id="${node.id}"
@@ -1602,84 +1853,102 @@ export class LitFlow extends (SignalWatcher as <T extends Constructor<LitElement
                 >
                 </${tag}>
               `;
-            })}
+              })}
+            </div>
+            <svg class="xyflow__edges">
+              <defs>
+                <marker
+                  id="lit-flow__arrow"
+                  viewBox="0 0 10 10"
+                  refX="9"
+                  refY="5"
+                  markerWidth="6"
+                  markerHeight="6"
+                  orient="auto-start-reverse"
+                >
+                  <path
+                    d="M 0 0 L 10 5 L 0 10 z"
+                    fill="var(--md-sys-color-outline-variant)"
+                  />
+                </marker>
+                <marker
+                  id="lit-flow__arrowclosed"
+                  viewBox="0 0 10 10"
+                  refX="9"
+                  refY="5"
+                  markerWidth="6"
+                  markerHeight="6"
+                  orient="auto-start-reverse"
+                >
+                  <path
+                    d="M 0 0 L 10 5 L 0 10 z"
+                    fill="var(--md-sys-color-outline-variant)"
+                  />
+                </marker>
+                <marker
+                  id="lit-flow__arrow-selected"
+                  viewBox="0 0 10 10"
+                  refX="9"
+                  refY="5"
+                  markerWidth="6"
+                  markerHeight="6"
+                  orient="auto-start-reverse"
+                >
+                  <path
+                    d="M 0 0 L 10 5 L 0 10 z"
+                    fill="var(--md-sys-color-primary)"
+                  />
+                </marker>
+                <marker
+                  id="lit-flow__arrowclosed-selected"
+                  viewBox="0 0 10 10"
+                  refX="9"
+                  refY="5"
+                  markerWidth="6"
+                  markerHeight="6"
+                  orient="auto-start-reverse"
+                >
+                  <path
+                    d="M 0 0 L 10 5 L 0 10 z"
+                    fill="var(--md-sys-color-primary)"
+                  />
+                </marker>
+              </defs>
+              ${this.edges.map((edge) => this._renderEdge(edge))}
+              ${this._renderConnectionLine(connectionInProgress)}
+            </svg>
           </div>
-          <svg class="xyflow__edges">
-            <defs>
-              <marker
-                id="lit-flow__arrow"
-                viewBox="0 0 10 10"
-                refX="9"
-                refY="5"
-                markerWidth="6"
-                markerHeight="6"
-                orient="auto-start-reverse"
-              >
-                <path d="M 0 0 L 10 5 L 0 10 z" fill="var(--md-sys-color-outline-variant)" />
-              </marker>
-              <marker
-                id="lit-flow__arrowclosed"
-                viewBox="0 0 10 10"
-                refX="9"
-                refY="5"
-                markerWidth="6"
-                markerHeight="6"
-                orient="auto-start-reverse"
-              >
-                <path d="M 0 0 L 10 5 L 0 10 z" fill="var(--md-sys-color-outline-variant)" />
-              </marker>
-              <marker
-                id="lit-flow__arrow-selected"
-                viewBox="0 0 10 10"
-                refX="9"
-                refY="5"
-                markerWidth="6"
-                markerHeight="6"
-                orient="auto-start-reverse"
-              >
-                <path d="M 0 0 L 10 5 L 0 10 z" fill="var(--md-sys-color-primary)" />
-              </marker>
-              <marker
-                id="lit-flow__arrowclosed-selected"
-                viewBox="0 0 10 10"
-                refX="9"
-                refY="5"
-                markerWidth="6"
-                markerHeight="6"
-                orient="auto-start-reverse"
-              >
-                <path d="M 0 0 L 10 5 L 0 10 z" fill="var(--md-sys-color-primary)" />
-              </marker>
-            </defs>
-            ${this.edges.map((edge) => this._renderEdge(edge))}
-            ${this._renderConnectionLine(connectionInProgress)}
-          </svg>
+          ${this._selectionRect
+            ? html`
+                <div
+                  class="xyflow__selection"
+                  style="transform: translate(${this._selectionRect.x}px, ${this
+                    ._selectionRect.y}px); width: ${this._selectionRect
+                    .width}px; height: ${this._selectionRect.height}px;"
+                ></div>
+              `
+            : ''}
         </div>
-        ${this._selectionRect 
-          ? html`
-            <div 
-              class="xyflow__selection" 
-              style="transform: translate(${this._selectionRect.x}px, ${this._selectionRect.y}px); width: ${this._selectionRect.width}px; height: ${this._selectionRect.height}px;"
-            ></div>
-          ` 
-          : ''}
-      </div>
-      ${this.showControls
-        ? html`<lit-controls .panZoom="${this._panZoom}" @fit-view="${() => this.fitView()}"></lit-controls>`
-        : ''}
-      ${this.showMinimap
-        ? html`
-            <lit-minimap
+        ${this.showControls
+          ? html`<lit-controls
               .panZoom="${this._panZoom}"
-              .nodeLookup="${this._state.nodeLookup}"
-              .transform="${this._state.transform.get()}"
-              .translateExtent="${this._state.nodeExtent}"
-              .width="${this._width}"
-              .height="${this._height}"
-            ></lit-minimap>
-          `
-        : ''}
-      <slot style="display: none;"></slot>
+              @fit-view="${() => this.fitView()}"
+            ></lit-controls>`
+          : ''}
+        ${this.showMinimap
+          ? html`
+              <lit-minimap
+                .panZoom="${this._panZoom}"
+                .nodeLookup="${this._state.nodeLookup}"
+                .transform="${this._state.transform.get()}"
+                .translateExtent="${this._state.nodeExtent}"
+                .width="${this._width}"
+                .height="${this._height}"
+              ></lit-minimap>
+            `
+          : ''}
+        <slot style="display: none;"></slot>
+      </div>
     `;
   }
 }

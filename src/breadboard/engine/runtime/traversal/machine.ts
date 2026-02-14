@@ -10,11 +10,11 @@ import type {
   TraversalResult,
   NodeIdentifier,
   GraphRepresentation,
-} from "@breadboard-ai/types";
-import { TraversalMachineIterator } from "./iterator.js";
-import { MachineResult } from "./result.js";
-import { MachineEdgeState } from "./state.js";
-import { GraphRepresentationImpl } from "./representation.js";
+} from '@breadboard-ai/types';
+import {TraversalMachineIterator} from './iterator.js';
+import {MachineResult} from './result.js';
+import {MachineEdgeState} from './state.js';
+import {GraphRepresentationImpl} from './representation.js';
 
 export class TraversalMachine implements AsyncIterable<TraversalResult> {
   graph: GraphRepresentation;
@@ -23,7 +23,7 @@ export class TraversalMachine implements AsyncIterable<TraversalResult> {
   constructor(
     descriptor: GraphDescriptor,
     result?: TraversalResult,
-    start?: NodeIdentifier
+    start?: NodeIdentifier,
   ) {
     this.graph = new GraphRepresentationImpl(descriptor, start);
     this.previousResult = result;
@@ -37,21 +37,21 @@ export class TraversalMachine implements AsyncIterable<TraversalResult> {
     if (this.previousResult)
       return new TraversalMachineIterator(this.graph, this.previousResult);
 
-    const { entries } = this.graph;
-    if (entries.length === 0) throw new Error("No entry node found in graph.");
+    const {entries} = this.graph;
+    if (entries.length === 0) throw new Error('No entry node found in graph.');
     // Create fake edges to represent entry points.
     const opportunities = entries.map((entry) => ({
-      from: "$entry",
+      from: '$entry',
       to: entry,
     }));
     const entryResult = new MachineResult(
-      { id: "$empty", type: "$empty" },
+      {id: '$empty', type: '$empty'},
       {},
       [],
-      { from: "$entry", to: entries[0] },
+      {from: '$entry', to: entries[0]},
       opportunities,
       [],
-      new MachineEdgeState()
+      new MachineEdgeState(),
     );
     return new TraversalMachineIterator(this.graph, entryResult);
   }

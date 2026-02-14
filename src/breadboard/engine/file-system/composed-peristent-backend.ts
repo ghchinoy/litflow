@@ -12,13 +12,13 @@ import {
   LLMContent,
   Outcome,
   PersistentBackend,
-} from "@breadboard-ai/types";
-import { err, ok } from "@breadboard-ai/utils";
+} from '@breadboard-ai/types';
+import {err, ok} from '@breadboard-ai/utils';
 
-export { composeFileSystemBackends };
+export {composeFileSystemBackends};
 
 function composeFileSystemBackends(
-  backends: Map<string, PersistentBackend>
+  backends: Map<string, PersistentBackend>,
 ): PersistentBackend {
   return new ComposedPersistentBackend(backends);
 }
@@ -32,14 +32,14 @@ function composeFileSystemBackends(
  */
 class ComposedPersistentBackend implements PersistentBackend {
   constructor(
-    public readonly backends: ReadonlyMap<string, PersistentBackend>
+    public readonly backends: ReadonlyMap<string, PersistentBackend>,
   ) {}
 
   #getBackend(path: FileSystemPath): Outcome<PersistentBackend> {
-    const [, root, volume] = path.split("/");
-    if (root !== "mnt") {
+    const [, root, volume] = path.split('/');
+    if (root !== 'mnt') {
       return err(
-        `Invalid path "${path}": All paths in mounted backends must start with "/mnt"`
+        `Invalid path "${path}": All paths in mounted backends must start with "/mnt"`,
       );
     }
     const backend = this.backends.get(volume);
@@ -51,7 +51,7 @@ class ComposedPersistentBackend implements PersistentBackend {
 
   async query(
     graphUrl: string,
-    path: FileSystemPath
+    path: FileSystemPath,
   ): Promise<FileSystemQueryResult> {
     const backend = this.#getBackend(path);
     if (!ok(backend)) return backend;
@@ -61,7 +61,7 @@ class ComposedPersistentBackend implements PersistentBackend {
   async read(
     graphUrl: string,
     path: FileSystemPath,
-    inflate: boolean
+    inflate: boolean,
   ): Promise<Outcome<LLMContent[]>> {
     const backend = this.#getBackend(path);
     if (!ok(backend)) return backend;
@@ -71,7 +71,7 @@ class ComposedPersistentBackend implements PersistentBackend {
   async write(
     graphUrl: string,
     path: FileSystemPath,
-    data: LLMContent[]
+    data: LLMContent[],
   ): Promise<FileSystemWriteResult> {
     const backend = this.#getBackend(path);
     if (!ok(backend)) return backend;
@@ -81,7 +81,7 @@ class ComposedPersistentBackend implements PersistentBackend {
   async append(
     graphUrl: string,
     path: FileSystemPath,
-    data: LLMContent[]
+    data: LLMContent[],
   ): Promise<FileSystemWriteResult> {
     const backend = this.#getBackend(path);
     if (!ok(backend)) return backend;
@@ -91,7 +91,7 @@ class ComposedPersistentBackend implements PersistentBackend {
   async delete(
     graphUrl: string,
     path: FileSystemPath,
-    all: boolean
+    all: boolean,
   ): Promise<FileSystemWriteResult> {
     const backend = this.#getBackend(path);
     if (!ok(backend)) return backend;
@@ -101,7 +101,7 @@ class ComposedPersistentBackend implements PersistentBackend {
   async copy(
     graphUrl: string,
     source: FileSystemPath,
-    destination: FileSystemPath
+    destination: FileSystemPath,
   ): Promise<FileSystemWriteResult> {
     const sourceBackend = this.#getBackend(source);
     if (!ok(sourceBackend)) return sourceBackend;
@@ -110,7 +110,7 @@ class ComposedPersistentBackend implements PersistentBackend {
     if (!ok(destinationBackend)) return destinationBackend;
 
     if (sourceBackend !== destinationBackend) {
-      return err(`Unable to copy between different backends`);
+      return err('Unable to copy between different backends');
     }
     return sourceBackend.copy(graphUrl, source, destination);
   }
@@ -118,7 +118,7 @@ class ComposedPersistentBackend implements PersistentBackend {
   async move(
     graphUrl: string,
     source: FileSystemPath,
-    destination: FileSystemPath
+    destination: FileSystemPath,
   ): Promise<FileSystemWriteResult> {
     const sourceBackend = this.#getBackend(source);
     if (!ok(sourceBackend)) return sourceBackend;
@@ -127,7 +127,7 @@ class ComposedPersistentBackend implements PersistentBackend {
     if (!ok(destinationBackend)) return destinationBackend;
 
     if (sourceBackend !== destinationBackend) {
-      return err(`Unable to copy between different backends`);
+      return err('Unable to copy between different backends');
     }
     return sourceBackend.move(graphUrl, source, destination);
   }

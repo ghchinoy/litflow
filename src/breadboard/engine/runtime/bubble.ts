@@ -15,19 +15,19 @@ import type {
   RunArguments,
   Schema,
   TraversalResult,
-} from "@breadboard-ai/types";
-import { InputStageResult, OutputStageResult, RunResult } from "./run.js";
+} from '@breadboard-ai/types';
+import {InputStageResult, OutputStageResult, RunResult} from './run.js';
 
 export const createErrorMessage = (
   inputName: string | string[],
   metadata: GraphInlineMetadata = {},
-  required: boolean
+  required: boolean,
 ): string => {
   const boardTitle = metadata.title ?? metadata?.url;
-  const inputNames = typeof inputName === "string" ? [inputName] : inputName;
-  const requiredText = required ? "required " : "";
-  return `Missing ${requiredText}input ${inputNames.map((name) => `"${name}"`).join(", ")}${
-    boardTitle ? ` for board "${boardTitle}".` : "."
+  const inputNames = typeof inputName === 'string' ? [inputName] : inputName;
+  const requiredText = required ? 'required ' : '';
+  return `Missing ${requiredText}input ${inputNames.map((name) => `"${name}"`).join(', ')}${
+    boardTitle ? ` for board "${boardTitle}".` : '.'
   }`;
 };
 
@@ -36,7 +36,7 @@ export const bubbleUpInputsIfNeeded = async (
   context: NodeHandlerContext,
   descriptor: NodeDescriptor,
   result: TraversalResult,
-  path: number[]
+  path: number[],
 ): Promise<void> => {
   // If we have no way to bubble up inputs, we just return and not
   // enforce required inputs.
@@ -45,14 +45,14 @@ export const bubbleUpInputsIfNeeded = async (
   const outputs = result.outputs ?? {};
   const reader = new InputSchemaReader(outputs, result.inputs, path);
   result.outputs = await reader.read(
-    createBubbleHandler(metadata, context, descriptor)
+    createBubbleHandler(metadata, context, descriptor),
   );
 };
 
 export const createBubbleHandler = (
   metadata: GraphInlineMetadata,
   context: NodeHandlerContext,
-  descriptor: NodeDescriptor
+  descriptor: NodeDescriptor,
 ) => {
   return (async (propertiesSchema, path) => {
     const entries = Object.entries(propertiesSchema.properties || {});
@@ -66,7 +66,7 @@ export const createBubbleHandler = (
         throw new Error(createErrorMessage(name, metadata, required));
       }
       if (schema.default !== undefined) {
-        if ("type" in schema && schema.type !== "string") {
+        if ('type' in schema && schema.type !== 'string') {
           defaultOutputs[name] = JSON.parse(schema.default);
         } else {
           defaultOutputs[name] = schema.default;
@@ -86,7 +86,7 @@ export const createBubbleHandler = (
     const outputs = await context.requestInput?.(
       inputRequestSchema,
       descriptor,
-      path
+      path,
     );
     // If the run was aborted, let's bail
     if (context?.signal?.aborted) {
@@ -98,17 +98,17 @@ export const createBubbleHandler = (
         createErrorMessage(
           propertiesToRequest.map(([name]) => name),
           metadata,
-          false
-        )
+          false,
+        ),
       );
     }
-    return { ...defaultOutputs, ...outputs };
+    return {...defaultOutputs, ...outputs};
   }) satisfies InputSchemaHandler;
 };
 
 export type InputSchemaHandler = (
   schema: Schema,
-  path: number[]
+  path: number[],
 ) => Promise<OutputValues>;
 
 export class InputSchemaReader {
@@ -119,7 +119,7 @@ export class InputSchemaReader {
   constructor(
     currentOutputs: OutputValues,
     inputs: InputValues,
-    path: number[]
+    path: number[],
   ) {
     this.#currentOutputs = currentOutputs;
     this.#inputs = inputs;
@@ -127,7 +127,7 @@ export class InputSchemaReader {
   }
 
   async read(handler: InputSchemaHandler): Promise<OutputValues> {
-    if (!("schema" in this.#inputs)) return this.#currentOutputs;
+    if (!('schema' in this.#inputs)) return this.#currentOutputs;
 
     const schema = this.#inputs.schema as Schema;
 
@@ -144,7 +144,7 @@ export class InputSchemaReader {
 
     const newOutputs = willAsk ? await handler(unfulfilled, this.#path) : {};
 
-    return { ...this.#currentOutputs, ...newOutputs };
+    return {...this.#currentOutputs, ...newOutputs};
   }
 }
 
@@ -153,15 +153,15 @@ export class RequestedInputsManager {
   #cache: Map<string, NodeValue> = new Map();
 
   constructor(args: RunArguments) {
-    const { inputs, ...context } = args;
+    const {inputs, ...context} = args;
     this.#context = context;
     this.#cache = new Map(inputs ? Object.entries(inputs) : []);
   }
 
   createHandler(
     next: (result: RunResult) => Promise<void>,
-    result: TraversalResult
-  ): NodeHandlerContext["requestInput"] {
+    result: TraversalResult,
+  ): NodeHandlerContext['requestInput'] {
     return async (schema: Schema, node: NodeDescriptor, path: number[]) => {
       // Retrieve all cached values
       const propertiesToRequest = Object.entries(schema.properties || {});
@@ -179,16 +179,16 @@ export class RequestedInputsManager {
 
       const configuration = node.configuration?.schema
         ? {
-            configuration: { schema: node.configuration.schema },
+            configuration: {schema: node.configuration.schema},
           }
         : {};
-      const descriptor = { id: node.id, type: node.type, ...configuration };
+      const descriptor = {id: node.id, type: node.type, ...configuration};
       const requestInputResult = {
         ...result,
         descriptor,
         inputs: {
           schema: {
-            type: "object",
+            type: 'object',
             properties: Object.fromEntries(uncachedProperties),
           } satisfies Schema,
         },
@@ -200,7 +200,7 @@ export class RequestedInputsManager {
         ? Object.fromEntries(
             Object.entries(requestedProperties).filter(([name]) => {
               return !(name in outputs);
-            })
+            }),
           )
         : requestedProperties;
       if (Object.keys(remainingProperties).length === 0) {
@@ -209,9 +209,9 @@ export class RequestedInputsManager {
       // Bubble up: request outer context to request input
       const bubbledOutputs: OutputValues =
         (await this.#context.requestInput?.(
-          { properties: remainingProperties },
+          {properties: remainingProperties},
           descriptor,
-          path
+          path,
         )) || {};
       // Cache all non-transient properties.
       for (const [name, propertySchema] of uncachedProperties) {
@@ -222,24 +222,24 @@ export class RequestedInputsManager {
           }
         }
       }
-      return { ...outputs, ...bubbledOutputs };
+      return {...outputs, ...bubbledOutputs};
     };
   }
 }
 
 function isTransient(schema: Schema): boolean {
-  return schema.behavior?.includes("transient") ?? false;
+  return schema.behavior?.includes('transient') ?? false;
 }
 
 export const bubbleUpOutputsIfNeeded = async (
   outputs: OutputValues,
   descriptor: NodeDescriptor,
   context: NodeHandlerContext,
-  path: number[]
+  path: number[],
 ): Promise<boolean> => {
   if (!context.provideOutput) return false;
   const schema = descriptor.configuration?.schema as Schema;
-  const shouldBubble = schema?.behavior?.includes("bubble");
+  const shouldBubble = schema?.behavior?.includes('bubble');
   if (!shouldBubble) return false;
 
   await context.provideOutput(outputs, descriptor, path);
@@ -249,7 +249,7 @@ export const bubbleUpOutputsIfNeeded = async (
 export const createOutputProvider = (
   next: (result: RunResult) => Promise<void>,
   result: TraversalResult,
-  context: NodeHandlerContext
+  context: NodeHandlerContext,
 ) => {
   if (context.provideOutput) {
     return context.provideOutput;
@@ -257,7 +257,7 @@ export const createOutputProvider = (
   return async (
     outputs: OutputValues,
     descriptor: NodeDescriptor,
-    path: number[]
+    path: number[],
   ) => {
     const provideOutputResult = {
       ...result,

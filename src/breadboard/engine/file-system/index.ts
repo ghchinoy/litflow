@@ -5,7 +5,7 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import type { LLMContent } from "@breadboard-ai/types";
+import type {LLMContent} from '@breadboard-ai/types';
 import type {
   FileSystem,
   FileSystemFile,
@@ -26,25 +26,25 @@ import type {
   CreateRunFileSystemArgs,
   CreateModuleFileSystemArgs,
   FileSystemWriteStreamArguments,
-} from "@breadboard-ai/types";
-import { Path } from "./path.js";
-import { noStreams } from "./utils.js";
-import { PersistentFile } from "./persistent-file.js";
-import { InMemoryBlobStore } from "./in-memory-blob-store.js";
-import { transformBlobs } from "./blob-transform.js";
-import { baseURLFromString } from "../loader/loader.js";
-import { ReadableStreamFile } from "./readable-stream-file.js";
-import { err, ok } from "@breadboard-ai/utils";
+} from '@breadboard-ai/types';
+import {Path} from './path.js';
+import {noStreams} from './utils.js';
+import {PersistentFile} from './persistent-file.js';
+import {InMemoryBlobStore} from './in-memory-blob-store.js';
+import {transformBlobs} from './blob-transform.js';
+import {baseURLFromString} from '../loader/loader.js';
+import {ReadableStreamFile} from './readable-stream-file.js';
+import {err, ok} from '@breadboard-ai/utils';
 
-export { FileSystemImpl, createFileSystem };
+export {FileSystemImpl, createFileSystem};
 
 function createFileSystem(
   args: Omit<
     OuterFileSystems,
-    "graphUrl" | "blobs" | "session" | "run" | "assets"
-  >
+    'graphUrl' | 'blobs' | 'session' | 'run' | 'assets'
+  >,
 ): FileSystem {
-  return new FileSystemImpl({ ...args, graphUrl: "" });
+  return new FileSystemImpl({...args, graphUrl: ''});
 }
 
 class StreamFile implements FileSystemFile {
@@ -53,7 +53,7 @@ class StreamFile implements FileSystemFile {
   writer: WritableStreamDefaultWriter<LLMContent[]> | null;
 
   constructor() {
-    const { writable, readable } = new TransformStream<
+    const {writable, readable} = new TransformStream<
       LLMContent[],
       LLMContent[]
     >();
@@ -63,16 +63,16 @@ class StreamFile implements FileSystemFile {
 
   async read(
     _inflate: boolean,
-    start: number = 0
+    start: number = 0,
   ): Promise<FileSystemReadResult> {
     if (start !== 0) {
-      return err(`Reading partial streams is not supported.`);
+      return err('Reading partial streams is not supported.');
     }
 
     const reader = this.readable.getReader();
     try {
-      const { value, done } = await reader.read();
-      return { data: value, done };
+      const {value, done} = await reader.read();
+      return {data: value, done};
     } catch (e) {
       return err(`Unable to read stream: ${(e as Error).message}`);
     } finally {
@@ -83,10 +83,10 @@ class StreamFile implements FileSystemFile {
   async append(
     data: LLMContent[],
     done: boolean,
-    receipt = false
+    receipt = false,
   ): Promise<Outcome<void>> {
     if (!this.writer) {
-      return err(`Unable to write to a closed stream`);
+      return err('Unable to write to a closed stream');
     }
     if (done) {
       this.writer.close();
@@ -111,11 +111,11 @@ class StreamFile implements FileSystemFile {
     // create a tee: A an B
     // reassign the original stream to A
     // return B
-    return err("Copy/move of stream files is not yet implemented");
+    return err('Copy/move of stream files is not yet implemented');
   }
 
   queryEntry(path: FileSystemPath): FileSystemQueryEntry {
-    return { path, length: 0, stream: true };
+    return {path, length: 0, stream: true};
   }
 }
 
@@ -124,7 +124,7 @@ class SimpleFile implements FileSystemFile {
 
   async read(
     _inflate: boolean,
-    start: number = 0
+    start: number = 0,
   ): Promise<FileSystemReadResult> {
     if (start >= this.data.length) {
       return err(`Length of file is lesser than start "${start}"`);
@@ -150,7 +150,7 @@ class SimpleFile implements FileSystemFile {
   }
 
   queryEntry(path: FileSystemPath): FileSystemQueryEntry {
-    return { path, length: this.data.length, stream: false };
+    return {path, length: this.data.length, stream: false};
   }
 
   static fromEntry(entry: FileSystemEntry): SimpleFile {
@@ -158,10 +158,10 @@ class SimpleFile implements FileSystemFile {
   }
 
   static fromEntries(
-    entries: FileSystemEntry[]
+    entries: FileSystemEntry[],
   ): Map<FileSystemPath, SimpleFile> {
     return new Map(
-      entries.map((entry) => [entry.path, SimpleFile.fromEntry(entry)])
+      entries.map((entry) => [entry.path, SimpleFile.fromEntry(entry)]),
     );
   }
 }
@@ -188,11 +188,11 @@ class FileSystemImpl implements FileSystem {
   constructor(outer: Partial<OuterFileSystems>) {
     this.#graphUrl = getMainGraphUrl(outer.graphUrl);
     if (!outer.local) {
-      throw new Error("Must supply persistent backend for file system to work");
+      throw new Error('Must supply persistent backend for file system to work');
     }
     if (!outer.mnt) {
       throw new Error(
-        "Must supply `mnt` persistent backend for file system to work"
+        'Must supply `mnt` persistent backend for file system to work',
       );
     }
     this.#mnt = outer.mnt;
@@ -269,9 +269,9 @@ class FileSystemImpl implements FileSystem {
     }
 
     if (!parsedPath.persistent) {
-      if ("done" in result) {
+      if ('done' in result) {
         // Handle end of stream.
-        const { done } = result;
+        const {done} = result;
         if (done) {
           // We are done with the stream, delete the file.
           this.#deleteFile(path);
@@ -284,7 +284,7 @@ class FileSystemImpl implements FileSystem {
         if (!ok(inflating)) {
           return inflating;
         }
-        return { data: inflating, last: result.last };
+        return {data: inflating, last: result.last};
       }
     } else {
       return file.read(inflate, start);
@@ -293,7 +293,7 @@ class FileSystemImpl implements FileSystem {
   }
 
   async write(args: FileSystemWriteArguments): Promise<FileSystemWriteResult> {
-    const { path } = args;
+    const {path} = args;
     // 1) Let's do path validation
     const parsedPath = Path.create(path);
     if (!ok(parsedPath)) {
@@ -304,15 +304,15 @@ class FileSystemImpl implements FileSystem {
     }
 
     // 2) Handle copy/move case
-    if ("source" in args) {
-      const { source, move } = args;
+    if ('source' in args) {
+      const {source, move} = args;
       const sourcePath = Path.create(source);
       if (!ok(sourcePath)) {
         return sourcePath;
       }
 
       if (parsedPath.mounted) {
-        return err(`Copying/moving files to mounted is not yet implemented`);
+        return err('Copying/moving files to mounted is not yet implemented');
       }
 
       if (parsedPath.persistent) {
@@ -327,7 +327,7 @@ class FileSystemImpl implements FileSystem {
             const copying = await this.#local.copy(
               this.#graphUrl,
               source,
-              path
+              path,
             );
             if (!ok(copying)) {
               return copying;
@@ -337,7 +337,7 @@ class FileSystemImpl implements FileSystem {
         } else if (sourcePath.mounted) {
           // b) Mounted to persistent
           return err(
-            `Copying/moving files from mounted to persistent is not yet implemented`
+            'Copying/moving files from mounted to persistent is not yet implemented',
           );
         } else {
           // c) Ephemeral -> Persistent
@@ -352,7 +352,7 @@ class FileSystemImpl implements FileSystem {
           const writing = await this.#local.write(
             this.#graphUrl,
             path,
-            file.data
+            file.data,
           );
           if (!ok(writing)) {
             return writing;
@@ -369,7 +369,7 @@ class FileSystemImpl implements FileSystem {
         const sourceFile = new PersistentFile(
           this.#graphUrl,
           source,
-          this.#local
+          this.#local,
         );
         const sourceContents = await sourceFile.read(false);
         if (!ok(sourceContents)) {
@@ -389,7 +389,7 @@ class FileSystemImpl implements FileSystem {
 
       if (sourcePath.mounted) {
         return err(
-          `Copying/moving files from mounted to persistent is not yet implemented`
+          'Copying/moving files from mounted to persistent is not yet implemented',
         );
       }
 
@@ -418,16 +418,16 @@ class FileSystemImpl implements FileSystem {
     }
 
     // 3) Handle stream case
-    if ("stream" in args && args.stream) {
+    if ('stream' in args && args.stream) {
       if (parsedPath.persistent) {
         return err(
-          `Creating streams in "${parsedPath.root}" is not yet supported`
+          `Creating streams in "${parsedPath.root}" is not yet supported`,
         );
       }
 
       if (parsedPath.mounted) {
         return err(
-          `Creating streams in "${parsedPath.root}" is not yet supported`
+          `Creating streams in "${parsedPath.root}" is not yet supported`,
         );
       }
 
@@ -437,7 +437,7 @@ class FileSystemImpl implements FileSystem {
       }
 
       let file = map.get(path);
-      const { done } = args;
+      const {done} = args;
       if (done) {
         if (!file) {
           return err(`Can't close stream on a non-existent file "${path}"`);
@@ -449,7 +449,7 @@ class FileSystemImpl implements FileSystem {
           file = new StreamFile();
           map.set(path, file);
         }
-        const { receipt, data } = args;
+        const {receipt, data} = args;
         const deflated = await transformBlobs(path, data, [
           this.#blobs.deflator(),
         ]);
@@ -461,7 +461,7 @@ class FileSystemImpl implements FileSystem {
     }
 
     // 4) Handle delete case
-    if ("delete" in args) {
+    if ('delete' in args) {
       if (parsedPath.dir) {
         await this.#deleteDir(path);
       } else {
@@ -474,7 +474,7 @@ class FileSystemImpl implements FileSystem {
       return err(`Can't write data to a directory: "${path}"`);
     }
 
-    const { data, append } = args;
+    const {data, append} = args;
 
     // 5) Handle append case
     if (append) {
@@ -526,19 +526,19 @@ class FileSystemImpl implements FileSystem {
   }
 
   #getFileMap(parsedPath: Path): Outcome<FileMap> {
-    const { root } = parsedPath;
+    const {root} = parsedPath;
     switch (root) {
-      case "local":
+      case 'local':
         return err(`Querying "${parsedPath.root}" is not yet implemented.`);
-      case "env":
+      case 'env':
         return this.#env;
-      case "assets":
+      case 'assets':
         return this.#assets;
-      case "session":
+      case 'session':
         return this.#session;
-      case "run":
+      case 'run':
         return this.#run;
-      case "tmp":
+      case 'tmp':
         return this.#tmp;
       default:
         return err(`Unknown root "${root}"`);
@@ -611,7 +611,7 @@ class FileSystemImpl implements FileSystem {
     if (!parsedPath.writable) {
       return err(`Can't write streams to path "${path}"`);
     }
-    if (parsedPath.root === "local") {
+    if (parsedPath.root === 'local') {
       return err(`Can't write streams to "/${parsedPath.root}/*"`);
     }
 
@@ -636,7 +636,7 @@ class FileSystemImpl implements FileSystem {
       await Promise.all(
         [...map.values()].map((file) => {
           return file.delete();
-        })
+        }),
       );
     }
 
@@ -659,7 +659,7 @@ class FileSystemImpl implements FileSystem {
   }
 
   createModuleFileSystem(args: CreateModuleFileSystemArgs): FileSystem {
-    const { graphUrl, env } = args;
+    const {graphUrl, env} = args;
     return new FileSystemImpl({
       graphUrl,
       local: this.#local,
@@ -673,7 +673,7 @@ class FileSystemImpl implements FileSystem {
   }
 
   updateRunFileSystem(args: CreateRunFileSystemArgs): FileSystem {
-    const { graphUrl, env, assets } = args;
+    const {graphUrl, env, assets} = args;
     return new FileSystemImpl({
       graphUrl,
       local: this.#local,
@@ -687,7 +687,7 @@ class FileSystemImpl implements FileSystem {
   }
 
   createRunFileSystem(args: CreateRunFileSystemArgs): FileSystem {
-    const { graphUrl, env, assets } = args;
+    const {graphUrl, env, assets} = args;
     return new FileSystemImpl({
       graphUrl,
       local: this.#local,
@@ -713,11 +713,11 @@ function mapToEntries(map: FileMap): FileSystemEntry[] {
  * @param url
  */
 function getMainGraphUrl(url: string | undefined): string {
-  if (!url) return "";
+  if (!url) return '';
 
   try {
-    return baseURLFromString(url)?.href || "";
+    return baseURLFromString(url)?.href || '';
   } catch {
-    return "";
+    return '';
   }
 }

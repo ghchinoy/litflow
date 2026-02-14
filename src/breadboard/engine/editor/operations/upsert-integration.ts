@@ -10,24 +10,24 @@ import type {
   EditOperationContext,
   EditSpec,
   SingleEditResult,
-} from "@breadboard-ai/types";
+} from '@breadboard-ai/types';
 
-export { UpsertInteration };
+export {UpsertInteration};
 
 class UpsertInteration implements EditOperation {
   async do(
     spec: EditSpec,
-    context: EditOperationContext
+    context: EditOperationContext,
   ): Promise<SingleEditResult> {
-    if (spec.type !== "upsertintegration") {
+    if (spec.type !== 'upsertintegration') {
       throw new Error(
-        `Editor API integrity error: expected type "upsertintegration", received "${spec.type}" instead.`
+        `Editor API integrity error: expected type "upsertintegration", received "${spec.type}" instead.`,
       );
     }
 
-    const { id, integration } = spec;
+    const {id, integration} = spec;
 
-    const { graph } = context;
+    const {graph} = context;
 
     graph.integrations ??= {};
     graph.integrations[id] = integration;

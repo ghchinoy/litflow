@@ -10,16 +10,16 @@ import type {
   EditOperationContext,
   EditSpec,
   SingleEditResult,
-} from "@breadboard-ai/types";
+} from '@breadboard-ai/types';
 
 export class ReplaceGraph implements EditOperation {
   async do(
     edit: EditSpec,
-    context: EditOperationContext
+    context: EditOperationContext,
   ): Promise<SingleEditResult> {
-    if (edit.type !== "replacegraph") {
+    if (edit.type !== 'replacegraph') {
       throw new Error(
-        `Editor API integrity error: expected type "replacegraph", received "${edit.type}" instead.`
+        `Editor API integrity error: expected type "replacegraph", received "${edit.type}" instead.`,
       );
     }
 

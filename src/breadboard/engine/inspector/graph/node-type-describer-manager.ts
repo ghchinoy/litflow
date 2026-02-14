@@ -14,20 +14,20 @@ import type {
   NodeDescriberResult,
   NodeHandler,
   NodeTypeIdentifier,
-} from "@breadboard-ai/types";
-import { createLoader } from "../../loader/index.js";
-import { SENTINEL_BASE_URL } from "../../loader/loader.js";
-import { getHandler } from "../../runtime/legacy.js";
-import { contextFromMutableGraphStore } from "../graph-store.js";
-import { UpdateEvent } from "./event.js";
-import { emptyResult, NodeDescriberManager } from "./node-describer-manager.js";
-import { describeInput, describeOutput } from "./schemas.js";
+} from '@breadboard-ai/types';
+import {createLoader} from '../../loader/index.js';
+import {SENTINEL_BASE_URL} from '../../loader/loader.js';
+import {getHandler} from '../../runtime/legacy.js';
+import {contextFromMutableGraphStore} from '../graph-store.js';
+import {UpdateEvent} from './event.js';
+import {emptyResult, NodeDescriberManager} from './node-describer-manager.js';
+import {describeInput, describeOutput} from './schemas.js';
 import {
   assetsFromGraphDescriptor,
   envFromGraphDescriptor,
-} from "../../../data/file-system.js";
+} from '../../../data/file-system.js';
 
-export { NodeTypeDescriberManager };
+export {NodeTypeDescriberManager};
 
 const PLACEHOLDER_ID = crypto.randomUUID();
 
@@ -42,7 +42,7 @@ class NodeTypeDescriberManager implements DescribeResultTypeCacheArgs {
 
   updated(): void {
     this.store.dispatchEvent(
-      new UpdateEvent(PLACEHOLDER_ID, "", "", [], false)
+      new UpdateEvent(PLACEHOLDER_ID, '', '', [], false),
     );
   }
 
@@ -53,10 +53,10 @@ class NodeTypeDescriberManager implements DescribeResultTypeCacheArgs {
   async getLatestDescription(type: NodeTypeIdentifier) {
     // The schema of an input or an output is defined by their
     // configuration schema or their incoming/outgoing edges.
-    if (type === "input") {
+    if (type === 'input') {
       return describeInput({});
     }
-    if (type === "output") {
+    if (type === 'output') {
       return describeOutput({});
     }
 
@@ -85,7 +85,7 @@ class NodeTypeDescriberManager implements DescribeResultTypeCacheArgs {
         env: envFromGraphDescriptor(this.store.fileSystem.env()),
         assets: assetsFromGraphDescriptor(),
       }),
-      wires: { incoming: {}, outgoing: {} },
+      wires: {incoming: {}, outgoing: {}},
       asType: true,
       flags: this.store.flags,
     };
@@ -94,7 +94,7 @@ class NodeTypeDescriberManager implements DescribeResultTypeCacheArgs {
         undefined,
         asWired.inputSchema,
         asWired.outputSchema,
-        context
+        context,
       );
     } catch (e) {
       console.warn(`Error describing node type ${type}`, e);
@@ -103,18 +103,18 @@ class NodeTypeDescriberManager implements DescribeResultTypeCacheArgs {
   }
 
   async #getDescriber(
-    type: NodeTypeIdentifier
+    type: NodeTypeIdentifier,
   ): Promise<NodeDescriberFunction | undefined> {
     let handler: NodeHandler | undefined;
     try {
       handler = await getHandler(
         type,
-        contextFromMutableGraphStore(this.store)
+        contextFromMutableGraphStore(this.store),
       );
     } catch (e) {
       console.warn(`Error getting describer for node type ${type}`, e);
     }
-    if (!handler || !("describe" in handler) || !handler.describe) {
+    if (!handler || !('describe' in handler) || !handler.describe) {
       return undefined;
     }
     return handler.describe;

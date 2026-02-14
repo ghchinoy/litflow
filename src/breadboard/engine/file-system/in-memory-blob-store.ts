@@ -10,10 +10,10 @@ import type {
   FileSystemBlobTransform,
   FileSystemPath,
   Outcome,
-} from "@breadboard-ai/types";
-import { toInlineDataPart, toStoredDataPart } from "../../data/common.js";
+} from '@breadboard-ai/types';
+import {toInlineDataPart, toStoredDataPart} from '../../data/common.js';
 
-export { InMemoryBlobStore };
+export {InMemoryBlobStore};
 
 class InMemoryBlobStore implements FileSystemBlobStore {
   handles: Map<FileSystemPath, string[]> = new Map();
@@ -23,7 +23,7 @@ class InMemoryBlobStore implements FileSystemBlobStore {
   constructor() {
     this.#inflator = {
       transform: async (_, part) => {
-        if ("storedData" in part) {
+        if ('storedData' in part) {
           return toInlineDataPart(part);
         }
         return part;
@@ -31,7 +31,7 @@ class InMemoryBlobStore implements FileSystemBlobStore {
     };
     this.#deflator = {
       transform: async (path, part) => {
-        if ("inlineData" in part) {
+        if ('inlineData' in part) {
           const stored = await toStoredDataPart(part);
           this.#registerHandle(path, stored.storedData.handle);
           return stored;

@@ -5,7 +5,7 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import { GraphRepresentationImpl } from "../../runtime/legacy.js";
+import {GraphRepresentationImpl} from '../../runtime/legacy.js';
 import type {
   AffectedNode,
   GraphDescriptor,
@@ -23,22 +23,22 @@ import type {
   ModuleIdentifier,
   MutableGraph,
   MutableGraphStore,
-} from "@breadboard-ai/types";
-import { isImperativeGraph, toDeclarativeGraph } from "@breadboard-ai/utils";
-import { DescribeResultCache } from "./describe-cache.js";
-import { EdgeCache } from "./edge-cache.js";
-import { Edge } from "./edge.js";
-import { UpdateEvent } from "./event.js";
-import { GraphCache } from "./graph-cache.js";
-import { Graph } from "./graph.js";
-import { KitCache } from "./kits.js";
-import { ModuleCache } from "./module.js";
-import { NodeCache } from "./node-cache.js";
-import { NodeDescriberManager } from "./node-describer-manager.js";
-import { Node } from "./node.js";
-import { PortCache } from "./port-cache.js";
+} from '@breadboard-ai/types';
+import {isImperativeGraph, toDeclarativeGraph} from '@breadboard-ai/utils';
+import {DescribeResultCache} from './describe-cache.js';
+import {EdgeCache} from './edge-cache.js';
+import {Edge} from './edge.js';
+import {UpdateEvent} from './event.js';
+import {GraphCache} from './graph-cache.js';
+import {Graph} from './graph.js';
+import {KitCache} from './kits.js';
+import {ModuleCache} from './module.js';
+import {NodeCache} from './node-cache.js';
+import {NodeDescriberManager} from './node-describer-manager.js';
+import {Node} from './node.js';
+import {PortCache} from './port-cache.js';
 
-export { MutableGraphImpl };
+export {MutableGraphImpl};
 
 class MutableGraphImpl implements MutableGraph {
   readonly store: MutableGraphStore;
@@ -67,7 +67,7 @@ class MutableGraphImpl implements MutableGraph {
     visualOnly: boolean,
     affectedNodes: AffectedNode[],
     affectedModules: ModuleIdentifier[],
-    topologyChange: boolean
+    topologyChange: boolean,
   ): void {
     // TODO: Handle this a better way?
     for (const id of affectedModules) {
@@ -79,7 +79,7 @@ class MutableGraphImpl implements MutableGraph {
       this.modules.add(id, graph.modules[id]);
 
       // Find any nodes configured to use this module and clear its describer.
-      const runModulesNodes = this.nodes.byType("runModule", "");
+      const runModulesNodes = this.nodes.byType('runModule', '');
       for (const node of runModulesNodes) {
         if (
           node.configuration().$module &&
@@ -88,7 +88,7 @@ class MutableGraphImpl implements MutableGraph {
         ) {
           affectedNodes.push({
             id: node.descriptor.id,
-            graphId: "",
+            graphId: '',
           });
           visualOnly = false;
         }
@@ -99,7 +99,7 @@ class MutableGraphImpl implements MutableGraph {
     if (!visualOnly) {
       this.describe.update(affectedNodes);
       this.store.dispatchEvent(
-        new UpdateEvent(this.id, "", "", [], topologyChange)
+        new UpdateEvent(this.id, '', '', [], topologyChange),
       );
     }
     this.representation = new GraphRepresentationImpl(graph);
@@ -128,13 +128,13 @@ class MutableGraphImpl implements MutableGraph {
       const graph = graphId ? this.graphs.get(graphId) : this;
       if (!graph) {
         throw new Error(
-          `Inspect API Integrity error: unable to find subgraph "${graphId}"`
+          `Inspect API Integrity error: unable to find subgraph "${graphId}"`,
         );
       }
       return new Node(descriptor, this, graphId);
     });
     this.edges = new EdgeCache(
-      (edge, graphId) => new Edge(this, edge, graphId)
+      (edge, graphId) => new Edge(this, edge, graphId),
     );
     this.modules = new ModuleCache();
     this.describe = new DescribeResultCache(new NodeDescriberManager(this));

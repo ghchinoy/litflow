@@ -11,12 +11,12 @@ import {
   GraphIdentifier,
   InspectableEdge,
   InspectableEdgeCache,
-} from "@breadboard-ai/types";
-import { Edge, unfixUpStarEdge } from "./edge.js";
+} from '@breadboard-ai/types';
+import {Edge, unfixUpStarEdge} from './edge.js';
 
 type EdgeFactory = (
   edge: EdgeDescriptor,
-  graphId: GraphIdentifier
+  graphId: GraphIdentifier,
 ) => InspectableEdge;
 
 export class EdgeCache implements InspectableEdgeCache {
@@ -31,12 +31,12 @@ export class EdgeCache implements InspectableEdgeCache {
     // Initialize the edge map from the graph. This is only done once, and all
     // following updates are performed incrementally.
     const mainGraphEdges = new Map(
-      graph.edges.map((edge) => [edge, this.#factory(edge, "")])
+      graph.edges.map((edge) => [edge, this.#factory(edge, '')]),
     );
-    this.#map.set("", mainGraphEdges);
+    this.#map.set('', mainGraphEdges);
     Object.entries(graph.graphs || {}).forEach(([graphId, graph]) => {
       const subGraphEdges = new Map(
-        graph.edges.map((edge) => [edge, this.#factory(edge, graphId)])
+        graph.edges.map((edge) => [edge, this.#factory(edge, graphId)]),
       );
       this.#map.set(graphId, subGraphEdges);
     });
@@ -44,7 +44,7 @@ export class EdgeCache implements InspectableEdgeCache {
 
   get(
     edge: EdgeDescriptor,
-    graphId: GraphIdentifier
+    graphId: GraphIdentifier,
   ): InspectableEdge | undefined {
     return this.#map.get(graphId)?.get(edge);
   }
@@ -62,7 +62,7 @@ export class EdgeCache implements InspectableEdgeCache {
   add(edge: EdgeDescriptor, graphId: GraphIdentifier) {
     console.assert(
       !this.#map.get(graphId)?.has(edge),
-      "Edge already exists when adding."
+      'Edge already exists when adding.',
     );
     let graphEdges = this.#map.get(graphId);
     if (!graphEdges) {
@@ -75,7 +75,7 @@ export class EdgeCache implements InspectableEdgeCache {
   remove(edge: EdgeDescriptor, graphId: GraphIdentifier) {
     console.assert(
       this.#map.get(graphId)?.has(edge),
-      "Edge not found when removing."
+      'Edge not found when removing.',
     );
     const inspectableEdge = this.#map.get(graphId)?.get(edge);
     this.#map.get(graphId)?.delete(edge);

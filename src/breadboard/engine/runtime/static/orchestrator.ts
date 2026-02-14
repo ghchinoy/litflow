@@ -19,11 +19,11 @@ import {
   OrchestratorState,
   OrchestratorCallbacks,
   OrchestratorNodeState,
-} from "@breadboard-ai/types";
-import { err, ok } from "@breadboard-ai/utils";
-import { Signal } from "signal-polyfill";
+} from '@breadboard-ai/types';
+import {err, ok} from '@breadboard-ai/utils';
+import {Signal} from 'signal-polyfill';
 
-export { Orchestrator };
+export {Orchestrator};
 
 type NodeInternalState = {
   readonly plan: PlanNodeInfo;
@@ -36,27 +36,27 @@ type NodeInternalState = {
 type InternalOrchestratorState = Map<NodeIdentifier, NodeInternalState>;
 
 const STATES_WITH_OUTPUTS: ReadonlySet<NodeLifecycleState> = new Set([
-  "succeeded",
-  "failed",
+  'succeeded',
+  'failed',
 ]);
 
 const TERMINAL_STATES: ReadonlySet<NodeLifecycleState> = new Set([
-  "succeeded",
-  "failed",
-  "skipped",
-  "interrupted",
+  'succeeded',
+  'failed',
+  'skipped',
+  'interrupted',
 ]);
 
 /**
  * States where a node is currently doing something.
  */
 const IN_PROGRESS_STATES: ReadonlySet<NodeLifecycleState> = new Set([
-  "working",
-  "waiting",
+  'working',
+  'waiting',
 ]);
 
 const PROCESSING_STATES: ReadonlySet<NodeLifecycleState> = new Set([
-  "ready",
+  'ready',
   ...IN_PROGRESS_STATES,
 ]);
 
@@ -64,9 +64,9 @@ const PROCESSING_STATES: ReadonlySet<NodeLifecycleState> = new Set([
  * States from which a node can become "working" again.
  */
 const WORKABLE_STATES: ReadonlySet<NodeLifecycleState> = new Set([
-  "succeeded",
-  "failed",
-  "interrupted",
+  'succeeded',
+  'failed',
+  'interrupted',
   ...PROCESSING_STATES,
 ]);
 
@@ -74,13 +74,13 @@ const WORKABLE_STATES: ReadonlySet<NodeLifecycleState> = new Set([
  * States from which a node can be restarted.
  */
 const RESTARTABLE_STATES: ReadonlySet<NodeLifecycleState> = new Set([
-  "ready",
-  "succeeded",
-  "failed",
-  "interrupted",
+  'ready',
+  'succeeded',
+  'failed',
+  'interrupted',
 ]);
 
-type StageAdvancementResult = "done" | "more";
+type StageAdvancementResult = 'done' | 'more';
 
 /**
  * The Orchestrator acts as the state machine for running a graph.
@@ -103,7 +103,7 @@ type StageAdvancementResult = "done" | "more";
 class Orchestrator {
   readonly #state: InternalOrchestratorState = new Map();
   #currentStage: number = 0;
-  #progress: OrchestratorProgress = "initial";
+  #progress: OrchestratorProgress = 'initial';
 
   /**
    * A signal to manage changes to the orchestrator state, so that this
@@ -113,7 +113,7 @@ class Orchestrator {
 
   constructor(
     public readonly plan: OrchestrationPlan,
-    public readonly callbacks: OrchestratorCallbacks
+    public readonly callbacks: OrchestratorCallbacks,
   ) {
     this.reset();
   }
@@ -135,20 +135,20 @@ class Orchestrator {
 
   get allWorking() {
     return Array.from(this.fullState().entries()).filter(([, nodeState]) => {
-      return nodeState.state === "working";
+      return nodeState.state === 'working';
     });
   }
 
   get allWaiting() {
     return Array.from(this.fullState().entries()).filter(([, nodeState]) => {
-      return nodeState.state === "waiting";
+      return nodeState.state === 'waiting';
     });
   }
 
   get failed() {
     this.#changed.get();
     return Array.from(this.#state.values()).some((nodeState) => {
-      return nodeState.state === "failed" || nodeState.state === "interrupted";
+      return nodeState.state === 'failed' || nodeState.state === 'interrupted';
     });
   }
 
@@ -178,12 +178,12 @@ class Orchestrator {
         stage.forEach((plan: PlanNodeInfo) => {
           const nodeState = orchestratorState.get(plan.node.id);
           const inputs = firstStage ? nodeState?.inputs || {} : null;
-          const existingState = nodeState?.state || "inactive";
+          const existingState = nodeState?.state || 'inactive';
           let state: NodeLifecycleState;
           if (IN_PROGRESS_STATES.has(existingState)) {
             state = existingState;
           } else {
-            state = firstStage ? "ready" : "inactive";
+            state = firstStage ? 'ready' : 'inactive';
           }
           orchestratorState.set(plan.node.id, {
             stage: starting + index,
@@ -200,7 +200,7 @@ class Orchestrator {
       return err((e as Error).message);
     }
     this.#currentStage = starting;
-    this.#progress = starting == 0 ? "initial" : "advanced";
+    this.#progress = starting == 0 ? 'initial' : 'advanced';
   }
 
   restartAtCurrentStage(): Outcome<void> {
@@ -225,7 +225,7 @@ class Orchestrator {
     }
     if (!RESTARTABLE_STATES.has(state.state)) {
       return err(
-        `Unable to restart at a node "${id}": node state is "${state.state}"`
+        `Unable to restart at a node "${id}": node state is "${state.state}"`,
       );
     }
     const stage = state.stage;
@@ -266,66 +266,66 @@ class Orchestrator {
     if (!newState) {
       return err(`Unable to restart at node "${id}": node not found`);
     }
-    this.#updateNodeState(newState, "ready", false);
+    this.#updateNodeState(newState, 'ready', false);
 
     // Finally, let's bring the stage back to the one where the starting node
     // is. Providing outputs will advance the stages and we may actually end up
     // in some future state. Let's roll that back and get back to ours.
     this.#currentStage = stage;
-    this.#progress = stage == 0 ? "initial" : "advanced";
+    this.#progress = stage == 0 ? 'initial' : 'advanced';
   }
 
   setWorking(id: NodeIdentifier): Outcome<void> {
     const state = this.#state.get(id);
-    if (state?.state === "working") return;
+    if (state?.state === 'working') return;
 
     if (!state) {
       return err(`Unable to set node "${id}" to working: node not found`);
     }
     if (!WORKABLE_STATES.has(state.state)) {
       return err(
-        `Unable to set node "${id}" to working: not in workable state`
+        `Unable to set node "${id}" to working: not in workable state`,
       );
     }
     this.#changed.set({});
-    this.#updateNodeState(state, "working", true);
+    this.#updateNodeState(state, 'working', true);
   }
 
   setWaiting(id: NodeIdentifier): Outcome<void> {
     const state = this.#state.get(id);
-    if (state?.state === "waiting") return;
+    if (state?.state === 'waiting') return;
 
     if (!state) {
       return err(`Unable to set node "${id}" to waiting: node not found`);
     }
     if (!WORKABLE_STATES.has(state.state)) {
       return err(
-        `Unable to set node "${id}" to waiting: not in workable state`
+        `Unable to set node "${id}" to waiting: not in workable state`,
       );
     }
     this.#changed.set({});
-    this.#updateNodeState(state, "waiting", true);
+    this.#updateNodeState(state, 'waiting', true);
   }
 
   setInterrupted(id: NodeIdentifier): Outcome<void> {
     const state = this.#state.get(id);
-    if (state?.state === "interrupted") return;
+    if (state?.state === 'interrupted') return;
 
     if (!state) {
       return err(`Unable to set node "${id}" to interrupted: node not found`);
     }
     if (!IN_PROGRESS_STATES.has(state.state)) {
       return err(
-        `Unable to set node "${id}" to interrupted: not working or waiting`
+        `Unable to set node "${id}" to interrupted: not working or waiting`,
       );
     }
     this.#changed.set({});
-    this.#updateNodeState(state, "interrupted", true);
+    this.#updateNodeState(state, 'interrupted', true);
     this.#propagateSkip(state);
   }
 
   #createOrchestratorNodeState(
-    internal: NodeInternalState
+    internal: NodeInternalState,
   ): OrchestratorNodeState {
     return {
       node: internal.plan.node,
@@ -342,7 +342,7 @@ class Orchestrator {
       Array.from(this.#state.entries()).map(([id, internal]) => [
         id,
         this.#createOrchestratorNodeState(internal),
-      ])
+      ]),
     );
   }
 
@@ -355,8 +355,8 @@ class Orchestrator {
     this.#changed.get();
     return new Map(
       Array.from(this.#state.entries()).map(([id, internal]) => {
-        return [id, { node: internal.plan.node, state: internal.state }];
-      })
+        return [id, {node: internal.plan.node, state: internal.state}];
+      }),
     );
   }
 
@@ -371,7 +371,7 @@ class Orchestrator {
       return err(`Unknown node id "${id}"`);
     }
     if (!state.inputs) {
-      return err(`Node has no inputs`);
+      return err('Node has no inputs');
     }
     return {
       node: state.plan.node,
@@ -395,11 +395,11 @@ class Orchestrator {
         const state = this.#state.get(plan.node.id);
         if (!state) {
           throw new Error(
-            `While getting current tasks, node "${plan.node.id}" was not found`
+            `While getting current tasks, node "${plan.node.id}" was not found`,
           );
         }
-        if (state.state === "ready") {
-          tasks.push({ node: plan.node, inputs: state.inputs! });
+        if (state.state === 'ready') {
+          tasks.push({node: plan.node, inputs: state.inputs!});
         }
       });
       return tasks;
@@ -422,12 +422,12 @@ class Orchestrator {
           const target = this.#state.get(id);
           if (!target) {
             throw new Error(
-              `While trying to propagate skip downstream, failed to retrieve target state`
+              'While trying to propagate skip downstream, failed to retrieve target state',
             );
           }
           if (!TERMINAL_STATES.has(target.state)) {
             queue.push(target);
-            this.#updateNodeState(target, "skipped", false);
+            this.#updateNodeState(target, 'skipped', false);
           }
           visited.add(id);
         });
@@ -439,20 +439,20 @@ class Orchestrator {
         changed = false;
         this.#state.forEach((state) => {
           if (TERMINAL_STATES.has(state.state)) return;
-          if (state.state === "working" || state.state === "waiting") return;
+          if (state.state === 'working' || state.state === 'waiting') return;
           if (state.plan.downstream.length === 0) return;
 
           const allTerminal = state.plan.downstream.every((dep) => {
             const target = this.#state.get(dep.to);
             if (!target) {
               throw new Error(
-                `While trying to settle state, failed to retrieve target state`
+                'While trying to settle state, failed to retrieve target state',
               );
             }
             return TERMINAL_STATES.has(target.state);
           });
           if (allTerminal) {
-            this.#updateNodeState(state, "skipped", false);
+            this.#updateNodeState(state, 'skipped', false);
             changed = true;
           }
         });
@@ -469,7 +469,7 @@ class Orchestrator {
     const currentStage = this.plan.stages[this.#currentStage];
     if (!currentStage) {
       return err(
-        `While trying to advance stage, failed to retrieve current stage`
+        'While trying to advance stage, failed to retrieve current stage',
       );
     }
 
@@ -483,19 +483,19 @@ class Orchestrator {
         hasWaiting = true;
         return false;
       }
-      return state !== "ready";
+      return state !== 'ready';
     });
     // Nope, still work to do.
     if (!complete) {
-      this.#progress = "working";
-      return hasWaiting ? "done" : "more";
+      this.#progress = 'working';
+      return hasWaiting ? 'done' : 'more';
     }
 
     try {
       const nextStageIndex = this.#currentStage + 1;
       if (nextStageIndex > this.plan.stages.length - 1) {
-        this.#progress = "finished";
-        return "done";
+        this.#progress = 'finished';
+        return 'done';
       }
 
       const stage = this.plan.stages[nextStageIndex];
@@ -503,7 +503,7 @@ class Orchestrator {
         const state = this.#state.get(info.node.id);
         if (!state) {
           throw new Error(
-            `While trying to advance stage, failed to retrieve current state`
+            'While trying to advance stage, failed to retrieve current state',
           );
         }
         const inputs: InputValues = {};
@@ -514,24 +514,24 @@ class Orchestrator {
           const from = this.#state.get(dep.from);
           if (!from) {
             throw new Error(
-              `While trying to advance stage, failed to retrieve upstream state`
+              'While trying to advance stage, failed to retrieve upstream state',
             );
           }
-          if (from.state === "inactive") {
+          if (from.state === 'inactive') {
             throw new Error(
-              `While trying to advance stage, found node ${from.plan.node.id} with unresolved dependencies`
+              `While trying to advance stage, found node ${from.plan.node.id} with unresolved dependencies`,
             );
           }
-          if (from.state === "ready") {
+          if (from.state === 'ready') {
             throw new Error(
-              `While trying to advance stage, found node ${from.plan.node.id} what was not yet invoked`
+              `While trying to advance stage, found node ${from.plan.node.id} what was not yet invoked`,
             );
           }
-          if (from.state === "skipped" || from.state === "failed") {
+          if (from.state === 'skipped' || from.state === 'failed') {
             upstreamSkipped = true;
             return;
           }
-          const input = from.outputs?.[dep.out || ""];
+          const input = from.outputs?.[dep.out || ''];
           if (input && dep.in) {
             inputs[dep.in] = input;
           }
@@ -542,19 +542,19 @@ class Orchestrator {
         ) {
           // Either we were already skipped upstream or Some inputs were
           // missing, so we're going to mark this node as Skipped.
-          this.#updateNodeState(state, "skipped", false);
+          this.#updateNodeState(state, 'skipped', false);
           const propagating = this.#propagateSkip(state);
           if (!ok(propagating)) return propagating;
         } else {
-          this.#updateNodeState(state, "ready", false);
+          this.#updateNodeState(state, 'ready', false);
           state.inputs = inputs;
         }
       });
       this.#currentStage = nextStageIndex;
 
       // Propagate outputs from the current stage as inputs for the next stage.
-      this.#progress = "advanced";
-      return "more";
+      this.#progress = 'advanced';
+      return 'more';
     } catch (e) {
       return err((e as Error).message);
     }
@@ -563,7 +563,7 @@ class Orchestrator {
   #updateNodeState(
     node: NodeInternalState,
     state: NodeLifecycleState,
-    changedByConsumer: boolean
+    changedByConsumer: boolean,
   ) {
     node.state = state;
     this.callbacks.stateChanged?.(state, node.plan);
@@ -572,7 +572,7 @@ class Orchestrator {
       this.callbacks.stateChangedbyOrchestrator?.(
         id,
         state,
-        node.outputs?.["$error"]
+        node.outputs?.['$error'],
       );
     }
   }
@@ -600,7 +600,7 @@ class Orchestrator {
           // there are no similarities in plan. In this case, we make the
           // first node as "interrupted", so that it doesn't trigger
           // continuation of a run if we're in the middle of one.
-          newNodeState.state = "interrupted";
+          newNodeState.state = 'interrupted';
         }
         break;
       }
@@ -613,34 +613,34 @@ class Orchestrator {
    */
   provideOutputs(
     id: NodeIdentifier,
-    outputs: OutputValues
+    outputs: OutputValues,
   ): Outcome<OrchestratorProgress> {
     this.#changed.set({});
     const state = this.#state.get(id);
     if (!state) {
       return err(
-        `While providing outputs, couldn't get state for node "${id}"`
+        `While providing outputs, couldn't get state for node "${id}"`,
       );
     }
     let earlierStage = false;
     if (state.stage < this.#currentStage) {
       earlierStage = true;
     } else if (state.stage > this.#currentStage) {
-      return err(`Can't provide outputs to later stages`);
+      return err("Can't provide outputs to later stages");
     }
-    if (state.state === "waiting") {
-      return err(`Can't provide outputs while the node is waiting for input`);
+    if (state.state === 'waiting') {
+      return err("Can't provide outputs while the node is waiting for input");
     }
     // Update state of the node.
     state.outputs = outputs;
-    if ("$error" in outputs) {
-      this.#updateNodeState(state, "failed", false);
+    if ('$error' in outputs) {
+      this.#updateNodeState(state, 'failed', false);
       if (earlierStage) return this.#progress;
 
       const propagating = this.#propagateSkip(state);
       if (!ok(propagating)) return propagating;
     } else {
-      this.#updateNodeState(state, "succeeded", false);
+      this.#updateNodeState(state, 'succeeded', false);
       if (earlierStage) {
         // Jump back to the node's stage, so that we propagate
         // from it.
@@ -652,7 +652,7 @@ class Orchestrator {
     for (;;) {
       progress = this.#tryAdvancingStage();
       if (!ok(progress)) return progress;
-      if (progress === "done") break;
+      if (progress === 'done') break;
 
       const hasWork = this.currentTasks();
       if (!ok(hasWork)) return hasWork;

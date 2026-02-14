@@ -5,8 +5,8 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import { createLoader } from "../../loader/index.js";
-import { getHandler, invokeMainDescriber } from "../../runtime/legacy.js";
+import {createLoader} from '../../loader/index.js';
+import {getHandler, invokeMainDescriber} from '../../runtime/legacy.js';
 import type {
   DescribeResultCacheArgs,
   GraphIdentifier,
@@ -19,28 +19,28 @@ import type {
   NodeIdentifier,
   NodeTypeDescriberOptions,
   NodeTypeIdentifier,
-} from "@breadboard-ai/types";
-import { SchemaDiffer } from "@breadboard-ai/utils";
-import { contextFromMutableGraph } from "../graph-store.js";
-import { UpdateEvent } from "./event.js";
-import { GraphDescriptorHandle } from "./graph-descriptor-handle.js";
+} from '@breadboard-ai/types';
+import {SchemaDiffer} from '@breadboard-ai/utils';
+import {contextFromMutableGraph} from '../graph-store.js';
+import {UpdateEvent} from './event.js';
+import {GraphDescriptorHandle} from './graph-descriptor-handle.js';
 import {
   describeInput,
   describeOutput,
   edgesToSchema,
   EdgeType,
-} from "./schemas.js";
+} from './schemas.js';
 import {
   assetsFromGraphDescriptor,
   envFromGraphDescriptor,
-} from "../../../data/file-system.js";
+} from '../../../data/file-system.js';
 
-export { emptyResult, NodeDescriberManager };
+export {emptyResult, NodeDescriberManager};
 
 function emptyResult(): NodeDescriberResult {
   return {
-    inputSchema: { type: "object" },
-    outputSchema: { type: "object" },
+    inputSchema: {type: 'object'},
+    outputSchema: {type: 'object'},
   };
 }
 
@@ -49,7 +49,7 @@ class NodeDescriberManager implements DescribeResultCacheArgs {
 
   initial(
     graphId: GraphIdentifier,
-    nodeId: NodeIdentifier
+    nodeId: NodeIdentifier,
   ): NodeDescriberResult {
     const node = this.mutable.nodes.get(nodeId, graphId);
     if (!node) {
@@ -60,7 +60,7 @@ class NodeDescriberManager implements DescribeResultCacheArgs {
 
   async latest(
     graphId: GraphIdentifier,
-    nodeId: NodeIdentifier
+    nodeId: NodeIdentifier,
   ): Promise<NodeDescriberResult> {
     const node = this.mutable.nodes.get(nodeId, graphId);
     if (!node) {
@@ -72,25 +72,25 @@ class NodeDescriberManager implements DescribeResultCacheArgs {
       {
         incoming: node.incoming(),
         outgoing: node.outgoing(),
-        inputs: { ...node.configuration() },
-      }
+        inputs: {...node.configuration()},
+      },
     );
     return result;
   }
 
   willUpdate(
     previous: NodeDescriberResult,
-    current: NodeDescriberResult
+    current: NodeDescriberResult,
   ): void {
     const inputsDiffer = new SchemaDiffer(
       previous.inputSchema,
-      current.inputSchema
+      current.inputSchema,
     );
     inputsDiffer.computeDiff();
 
     const outputsDiffer = new SchemaDiffer(
       previous.outputSchema,
-      current.outputSchema
+      current.outputSchema,
     );
     outputsDiffer.computeDiff();
 
@@ -105,12 +105,12 @@ class NodeDescriberManager implements DescribeResultCacheArgs {
 
   updated(graphId: GraphIdentifier, nodeId: NodeIdentifier): void {
     this.mutable.store.dispatchEvent(
-      new UpdateEvent(this.mutable.id, graphId, nodeId, [], false)
+      new UpdateEvent(this.mutable.id, graphId, nodeId, [], false),
     );
   }
 
   async #getDescriber(
-    type: NodeTypeIdentifier
+    type: NodeTypeIdentifier,
   ): Promise<NodeDescriberFunction | undefined> {
     let handler: NodeHandler | undefined;
     try {
@@ -118,7 +118,7 @@ class NodeDescriberManager implements DescribeResultCacheArgs {
     } catch (e) {
       console.warn(`Error getting describer for node type ${type}`, e);
     }
-    if (!handler || !("describe" in handler) || !handler.describe) {
+    if (!handler || !('describe' in handler) || !handler.describe) {
       return undefined;
     }
     return handler.describe;
@@ -127,11 +127,11 @@ class NodeDescriberManager implements DescribeResultCacheArgs {
   async getLatestDescription(
     type: NodeTypeIdentifier,
     graphId: GraphIdentifier,
-    options: NodeTypeDescriberOptions = {}
+    options: NodeTypeDescriberOptions = {},
   ) {
     const gettingHandle = GraphDescriptorHandle.create(
       this.mutable.graph,
-      graphId
+      graphId,
     );
     if (!gettingHandle.success) {
       throw new Error(gettingHandle.error);
@@ -139,11 +139,11 @@ class NodeDescriberManager implements DescribeResultCacheArgs {
     const handle = gettingHandle.result;
     // The schema of an input or an output is defined by their
     // configuration schema or their incoming/outgoing edges.
-    if (type === "input") {
+    if (type === 'input') {
       if (handle.main()) {
         if (!this.mutable.store.sandbox) {
           throw new Error(
-            "Sandbox not supplied, won't be able to describe this graph correctly"
+            "Sandbox not supplied, won't be able to describe this graph correctly",
           );
         }
         const result = await invokeMainDescriber(
@@ -152,7 +152,7 @@ class NodeDescriberManager implements DescribeResultCacheArgs {
           handle.graph(),
           options.inputs!,
           {},
-          {}
+          {},
         );
         if (result)
           return describeInput({
@@ -166,11 +166,11 @@ class NodeDescriberManager implements DescribeResultCacheArgs {
       }
       return describeInput(options);
     }
-    if (type === "output") {
+    if (type === 'output') {
       if (handle.main()) {
         if (!this.mutable.store.sandbox) {
           throw new Error(
-            "Sandbox not supplied, won't be able to describe this graph correctly"
+            "Sandbox not supplied, won't be able to describe this graph correctly",
           );
         }
         const result = await invokeMainDescriber(
@@ -179,7 +179,7 @@ class NodeDescriberManager implements DescribeResultCacheArgs {
           handle.graph(),
           options.inputs!,
           {},
-          {}
+          {},
         );
         if (result)
           return describeOutput({
@@ -198,7 +198,7 @@ class NodeDescriberManager implements DescribeResultCacheArgs {
     const describer = await this.#getDescriber(type);
     const asWired = NodeDescriberManager.asWired(
       options.incoming,
-      options.outgoing
+      options.outgoing,
     );
     if (!describer) {
       return asWired;
@@ -214,7 +214,7 @@ class NodeDescriberManager implements DescribeResultCacheArgs {
         graphUrl: handle.outerGraph().url!,
         env: envFromGraphDescriptor(
           this.mutable.store.fileSystem.env(),
-          handle.outerGraph()
+          handle.outerGraph(),
         ),
         assets: assetsFromGraphDescriptor(handle.outerGraph()),
       }),
@@ -228,7 +228,7 @@ class NodeDescriberManager implements DescribeResultCacheArgs {
                 describe: async () => (await edge.outPort()).type.schema,
               },
             },
-          ])
+          ]),
         ),
         outgoing: Object.fromEntries(
           (options?.outgoing ?? []).map((edge) => [
@@ -238,7 +238,7 @@ class NodeDescriberManager implements DescribeResultCacheArgs {
                 describe: async () => (await edge.inPort()).type.schema,
               },
             },
-          ])
+          ]),
         ),
       },
       asType: !!options?.asType,
@@ -251,7 +251,7 @@ class NodeDescriberManager implements DescribeResultCacheArgs {
         options?.inputs || undefined,
         asWired.inputSchema,
         asWired.outputSchema,
-        context
+        context,
       );
     } catch (e) {
       console.warn(`Error describing node type ${type}`, e);
@@ -261,7 +261,7 @@ class NodeDescriberManager implements DescribeResultCacheArgs {
 
   static asWired(
     incoming: InspectableEdge[] = [],
-    outgoing: InspectableEdge[] = []
+    outgoing: InspectableEdge[] = [],
   ) {
     return {
       inputSchema: edgesToSchema(EdgeType.In, incoming),

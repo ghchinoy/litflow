@@ -1,4 +1,4 @@
-import { signal } from '@lit-labs/signals';
+import {signal} from '@lit-labs/signals';
 import {
   type NodeBase,
   type EdgeBase,

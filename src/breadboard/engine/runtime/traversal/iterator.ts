@@ -10,13 +10,11 @@ import type {
   ErrorCapability,
   GraphRepresentation,
   TraversalResult,
-} from "@breadboard-ai/types";
-import { Traversal } from "./index.js";
-import { MachineResult } from "./result.js";
+} from '@breadboard-ai/types';
+import {Traversal} from './index.js';
+import {MachineResult} from './result.js';
 
-export class TraversalMachineIterator
-  implements AsyncIterator<TraversalResult>
-{
+export class TraversalMachineIterator implements AsyncIterator<TraversalResult> {
   graph: GraphRepresentation;
   #current: TraversalResult;
 
@@ -28,26 +26,26 @@ export class TraversalMachineIterator
   async next(): Promise<IteratorResult<TraversalResult>> {
     // If there are no missing inputs, let's consume the outputs
     if (!this.#current.skip) {
-      const { inputs, descriptor } = this.#current;
-      let { outputs, newOpportunities } = this.#current;
+      const {inputs, descriptor} = this.#current;
+      let {outputs, newOpportunities} = this.#current;
 
       // Mark inputs as used, i.e. shift inputs queues.
       this.#current.state.useInputs(descriptor.id, this.#current.inputs);
 
       if (outputs && outputs.$error) {
         const $error = (
-          typeof outputs.$error === "string"
-            ? { error: new Error(outputs.$error) }
+          typeof outputs.$error === 'string'
+            ? {error: new Error(outputs.$error)}
             : outputs.$error
         ) as ErrorCapability;
         outputs.$error = {
           descriptor,
           ...($error as object),
-          ...("metadata" in outputs ? { metadata: outputs.metadata } : {}),
-          inputs: { ...inputs, ...$error.inputs },
+          ...('metadata' in outputs ? {metadata: outputs.metadata} : {}),
+          inputs: {...inputs, ...$error.inputs},
         };
         newOpportunities = newOpportunities.filter(
-          (edge) => edge.out === "$error"
+          (edge) => edge.out === '$error',
         );
       }
 
@@ -62,16 +60,16 @@ export class TraversalMachineIterator
           // If the node threw an exception and it wasn't routed via $error,
           // throw it again. This will cause the traversal to stop.
           throw new Error(
-            "Uncaught exception in node handler. Catch by wiring up the $error output.",
+            'Uncaught exception in node handler. Catch by wiring up the $error output.',
             {
               cause: outputs.$error,
-            }
+            },
           );
         } else {
           console.warn(
-            "Error in node handler, passing to the wired $error output.",
+            'Error in node handler, passing to the wired $error output.',
             outputs.$error,
-            newOpportunities
+            newOpportunities,
           );
         }
       }
@@ -79,14 +77,14 @@ export class TraversalMachineIterator
 
     // If there are no more opportunities and none are pending, we're done.
     if (this.#current.opportunities.length === 0)
-      return { done: true, value: null };
+      return {done: true, value: null};
 
     // Now, we're ready to start the next iteration.
 
     // Otherwise, let's pop the next opportunity from the queue.
     const opportunity = this.#current.opportunities.shift() as Edge;
 
-    const { heads, nodes, tails } = this.graph;
+    const {heads, nodes, tails} = this.graph;
 
     const toNode = opportunity.to;
     const currentDescriptor = nodes.get(toNode);
@@ -99,7 +97,7 @@ export class TraversalMachineIterator
       incomingEdges,
       inputs,
       currentDescriptor,
-      this.graph.start
+      this.graph.start,
     );
 
     const newOpportunities = tails.get(toNode) || [];
@@ -117,8 +115,8 @@ export class TraversalMachineIterator
       opportunity,
       this.#current.opportunities,
       newOpportunities,
-      this.#current.state
+      this.#current.state,
     );
-    return { done: false, value: this.#current };
+    return {done: false, value: this.#current};
   }
 }

@@ -16,20 +16,20 @@ import type {
   NodeDescriptor,
   NodeMetadata,
   OutputValues,
-} from "@breadboard-ai/types";
-import { describerResultToPorts } from "./ports.js";
-import { describeInput, describeOutput } from "./schemas.js";
+} from '@breadboard-ai/types';
+import {describerResultToPorts} from './ports.js';
+import {describeInput, describeOutput} from './schemas.js';
 
-export { VirtualNode };
+export {VirtualNode};
 
-type VirtualNodeType = "invoke" | "output" | "unknown";
+type VirtualNodeType = 'invoke' | 'output' | 'unknown';
 
 function discernType(id: string): VirtualNodeType {
-  const [type] = id.split("-");
-  if (["invoke", "output"].includes(type)) {
+  const [type] = id.split('-');
+  if (['invoke', 'output'].includes(type)) {
     return type as VirtualNodeType;
   }
-  return "unknown";
+  return 'unknown';
 }
 
 /**
@@ -46,7 +46,7 @@ class VirtualNode implements InspectableNode {
   descriptor: NodeDescriptor;
 
   constructor(descriptor: Partial<NodeDescriptor>) {
-    const { id = "", type, metadata } = descriptor;
+    const {id = '', type, metadata} = descriptor;
     this.#type = (type as VirtualNodeType) || discernType(id);
     this.descriptor = {
       id,
@@ -85,25 +85,25 @@ class VirtualNode implements InspectableNode {
   }
 
   #ports(inputs?: InputValues, outputs?: InputValues): InspectableNodePorts {
-    const { type, configuration } = this.descriptor;
-    if (type === "output") {
+    const {type, configuration} = this.descriptor;
+    if (type === 'output') {
       return describerResultToPorts(
         this,
         describeOutput({
-          inputs: { ...configuration, ...inputs },
-        }),
-        false,
-        inputs
-      );
-    } else if (type === "input") {
-      return describerResultToPorts(
-        this,
-        describeInput({
-          inputs: { ...configuration, ...inputs },
+          inputs: {...configuration, ...inputs},
         }),
         false,
         inputs,
-        outputs
+      );
+    } else if (type === 'input') {
+      return describerResultToPorts(
+        this,
+        describeInput({
+          inputs: {...configuration, ...inputs},
+        }),
+        false,
+        inputs,
+        outputs,
       );
     } else {
       return {
@@ -153,7 +153,7 @@ class VirtualNode implements InspectableNode {
   }
 
   currentDescribe(): NodeDescriberResult {
-    return { inputSchema: {}, outputSchema: {} };
+    return {inputSchema: {}, outputSchema: {}};
   }
 
   configuration(): NodeConfiguration {
@@ -166,14 +166,14 @@ class VirtualNode implements InspectableNode {
 
   async ports(
     inputs?: InputValues,
-    outputs?: OutputValues
+    outputs?: OutputValues,
   ): Promise<InspectableNodePorts> {
     return this.#ports(inputs, outputs);
   }
 
   currentPorts(
     inputs?: InputValues,
-    outputs?: OutputValues
+    outputs?: OutputValues,
   ): InspectableNodePorts {
     return this.#ports(inputs, outputs);
   }

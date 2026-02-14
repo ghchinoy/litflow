@@ -5,11 +5,11 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import type { EditableEdgeSpec, GraphDescriptor } from "@breadboard-ai/types";
+import type {EditableEdgeSpec, GraphDescriptor} from '@breadboard-ai/types';
 
 export const findEdgeIndex = (
   graph: GraphDescriptor,
-  spec: EditableEdgeSpec
+  spec: EditableEdgeSpec,
 ) => {
   return graph.edges.findIndex((edge) => {
     return edgesEqual(spec, edge);

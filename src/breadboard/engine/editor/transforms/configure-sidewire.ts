@@ -11,28 +11,28 @@ import type {
   EditTransformResult,
   GraphIdentifier,
   NodeIdentifier,
-} from "@breadboard-ai/types";
-import { errorNoInspect } from "../operations/error.js";
+} from '@breadboard-ai/types';
+import {errorNoInspect} from '../operations/error.js';
 
-export { ConfigureSidewireTransform };
+export {ConfigureSidewireTransform};
 
 class ConfigureSidewireTransform implements EditTransform {
   constructor(
     public readonly nodeId: NodeIdentifier,
     public readonly sidewirePortName: string,
     public readonly sourceGraphId: GraphIdentifier,
-    public readonly subwiredSubgraphId: GraphIdentifier
+    public readonly subwiredSubgraphId: GraphIdentifier,
   ) {}
 
   async apply(context: EditOperationContext): Promise<EditTransformResult> {
     if (!this.subwiredSubgraphId) {
       return {
         success: false,
-        error: "Subwires may only be created to subgraphs",
+        error: 'Subwires may only be created to subgraphs',
       };
     }
 
-    const { mutable, apply } = context;
+    const {mutable, apply} = context;
     const inspector = mutable.graphs.get(this.sourceGraphId);
     if (!inspector) {
       return errorNoInspect(this.sourceGraphId);
@@ -45,7 +45,7 @@ class ConfigureSidewireTransform implements EditTransform {
       };
     }
 
-    const { graph } = context;
+    const {graph} = context;
     if (!graph.graphs?.[this.subwiredSubgraphId]) {
       return {
         success: false,
@@ -56,18 +56,18 @@ class ConfigureSidewireTransform implements EditTransform {
     const configuring = await apply(
       [
         {
-          type: "changeconfiguration",
+          type: 'changeconfiguration',
           id: this.nodeId,
           graphId: this.sourceGraphId,
-          configuration: { [this.sidewirePortName]: this.subwiredSubgraphId },
+          configuration: {[this.sidewirePortName]: this.subwiredSubgraphId},
         },
       ],
-      "Configuring side wire"
+      'Configuring side wire',
     );
     if (!configuring.success) {
       return configuring;
     }
 
-    return { success: true };
+    return {success: true};
   }
 }

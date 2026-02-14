@@ -11,10 +11,10 @@ import {
   InspectableDescriberResultTypeCache,
   NodeDescriberResult,
   NodeTypeIdentifier,
-} from "@breadboard-ai/types";
-import { SnapshotUpdater } from "@breadboard-ai/utils";
+} from '@breadboard-ai/types';
+import {SnapshotUpdater} from '@breadboard-ai/utils';
 
-export { DescribeResultTypeCache };
+export {DescribeResultTypeCache};
 
 type MapItem = SnapshotUpdater<NodeDescriberResult>;
 

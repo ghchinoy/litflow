@@ -10,7 +10,7 @@ import {
   invokeDescriber,
   invokeGraph,
   invokeMainDescriber,
-} from "../../runtime/legacy.js";
+} from '../../runtime/legacy.js';
 import type {
   GraphDescriber,
   GraphIdentifier,
@@ -23,7 +23,7 @@ import type {
   NodeTypeIdentifier,
   Outcome,
   Schema,
-} from "@breadboard-ai/types";
+} from '@breadboard-ai/types';
 import {
   combineSchemas,
   emptyDescriberResult,
@@ -31,13 +31,13 @@ import {
   filterEmptyValues,
   ok,
   removeProperty,
-} from "@breadboard-ai/utils";
-import { getModuleId, isModule } from "../utils.js";
-import { ExportsDescriber } from "./exports-describer.js";
-import { GraphDescriptorHandle } from "./graph-descriptor-handle.js";
-import { describeInput, describeOutput } from "./schemas.js";
+} from '@breadboard-ai/utils';
+import {getModuleId, isModule} from '../utils.js';
+import {ExportsDescriber} from './exports-describer.js';
+import {GraphDescriptorHandle} from './graph-descriptor-handle.js';
+import {describeInput, describeOutput} from './schemas.js';
 
-export { GraphDescriberManager };
+export {GraphDescriberManager};
 
 /**
  * Contains all machinery that allows
@@ -48,7 +48,7 @@ class GraphDescriberManager implements GraphDescriber {
 
   private constructor(
     public readonly handle: GraphDescriptorHandle,
-    public readonly mutable: MutableGraph
+    public readonly mutable: MutableGraph,
   ) {
     this.exports = new ExportsDescriber(mutable, (graphId, mutable) => {
       if (isModule(graphId)) {
@@ -65,7 +65,7 @@ class GraphDescriberManager implements GraphDescriber {
   async #describeWithStaticAnalysis(): Promise<NodeDescriberResult> {
     const inputSchemas = (
       await Promise.all(
-        this.#nodesByType("input")
+        this.#nodesByType('input')
           .filter((n) => n.isEntry())
           .map((input) =>
             describeInput({
@@ -73,14 +73,14 @@ class GraphDescriberManager implements GraphDescriber {
               incoming: input.incoming(),
               outgoing: input.outgoing(),
               asType: true,
-            })
-          )
+            }),
+          ),
       )
     ).map((result) => result.outputSchema);
 
     const outputSchemas = (
       await Promise.all(
-        this.#nodesByType("output")
+        this.#nodesByType('output')
           .filter((n) => n.isExit())
           .map((output) =>
             describeOutput({
@@ -88,27 +88,27 @@ class GraphDescriberManager implements GraphDescriber {
               incoming: output.incoming(),
               outgoing: output.outgoing(),
               asType: true,
-            })
-          )
+            }),
+          ),
       )
     )
       .map((result) =>
-        result.inputSchema.behavior?.includes("bubble")
+        result.inputSchema.behavior?.includes('bubble')
           ? null
-          : result.inputSchema
+          : result.inputSchema,
       )
       .filter(Boolean) as Schema[];
 
     const inputSchema = combineSchemas(inputSchemas, (result, schema) => {
       if (schema.additionalProperties !== false) {
         result.additionalProperties = true;
-      } else if (!("additionalProperties" in result)) {
+      } else if (!('additionalProperties' in result)) {
         result.additionalProperties = false;
       }
     });
     const outputSchema = removeProperty(
       combineSchemas(outputSchemas),
-      "schema"
+      'schema',
     );
 
     const adjustedResults = this.#presumeContextInOut({
@@ -134,7 +134,7 @@ class GraphDescriberManager implements GraphDescriber {
    * participate as normal steps in the graph.
    */
   #presumeContextInOut(result: NodeDescriberResult): NodeDescriberResult {
-    const { inputSchema, outputSchema } = result;
+    const {inputSchema, outputSchema} = result;
     if (
       !inputSchema.properties &&
       !outputSchema.properties &&
@@ -145,16 +145,16 @@ class GraphDescriberManager implements GraphDescriber {
         inputSchema: {
           properties: {
             context: {
-              type: "array",
-              items: { type: "object", behavior: ["llm-content"] },
+              type: 'array',
+              items: {type: 'object', behavior: ['llm-content']},
             },
           },
         },
         outputSchema: {
           properties: {
             context: {
-              type: "array",
-              items: { type: "object", behavior: ["llm-content"] },
+              type: 'array',
+              items: {type: 'object', behavior: ['llm-content']},
             },
           },
         },
@@ -165,7 +165,7 @@ class GraphDescriberManager implements GraphDescriber {
 
   async #tryDescribingWithCustomDescriber(
     inputs: InputValues,
-    context?: NodeDescriberContext
+    context?: NodeDescriberContext,
   ): Promise<Outcome<NodeDescriberResult>> {
     const customDescriber =
       this.handle.graph().metadata?.describer ||
@@ -173,16 +173,16 @@ class GraphDescriberManager implements GraphDescriber {
         ? `module:${this.handle.graph().main}`
         : undefined);
     if (!customDescriber) {
-      return err("Unable to find custom describer");
+      return err('Unable to find custom describer');
     }
     // invoke graph
     try {
-      const { sandbox } = this.mutable.store;
-      if (sandbox && customDescriber.startsWith("module:")) {
-        const { inputSchema, outputSchema } =
+      const {sandbox} = this.mutable.store;
+      if (sandbox && customDescriber.startsWith('module:')) {
+        const {inputSchema, outputSchema} =
           await this.#describeWithStaticAnalysis();
 
-        const moduleId = customDescriber.slice("module:".length);
+        const moduleId = customDescriber.slice('module:'.length);
 
         let result;
         if (this.handle.main() === moduleId) {
@@ -194,7 +194,7 @@ class GraphDescriberManager implements GraphDescriber {
             inputSchema,
             outputSchema,
             new CapabilitiesManagerImpl(context),
-            context?.asType || false
+            context?.asType || false,
           );
         } else {
           result = await invokeDescriber(
@@ -206,14 +206,14 @@ class GraphDescriberManager implements GraphDescriber {
             inputSchema,
             outputSchema,
             new CapabilitiesManagerImpl(context),
-            context?.asType || false
+            context?.asType || false,
           );
         }
         if (result) {
           return result;
         }
         if (result === false) {
-          return err("Custom describer could not provide results.");
+          return err('Custom describer could not provide results.');
         }
       }
       const base = this.handle.url();
@@ -231,7 +231,7 @@ class GraphDescriberManager implements GraphDescriber {
         console.warn(error);
         return err(error);
       }
-      const { inputSchema: $inputSchema, outputSchema: $outputSchema } =
+      const {inputSchema: $inputSchema, outputSchema: $outputSchema} =
         await this.#describeWithStaticAnalysis();
       // Remove the artifacts of the describer from the input/output schemas.
       // TODO: The right fix here is for static describer to not include
@@ -240,26 +240,26 @@ class GraphDescriberManager implements GraphDescriber {
       // delete $outputSchema.properties?.outputSchema;
       const result = (await invokeGraph(
         loadResult,
-        { ...inputs, $inputSchema, $outputSchema },
+        {...inputs, $inputSchema, $outputSchema},
         {
           base,
           kits: [...this.mutable.store.kits],
           loader,
-        }
+        },
       )) as NodeDescriberResult;
-      if ("$error" in result) {
-        const message = `Error while invoking graph's custom describer`;
+      if ('$error' in result) {
+        const message = "Error while invoking graph's custom describer";
         console.warn(message, result.$error);
         return err(`${message}: ${JSON.stringify(result.$error)}`);
       }
       if (!result.inputSchema || !result.outputSchema) {
-        const message = `Custom describer did not return input/output schemas`;
+        const message = 'Custom describer did not return input/output schemas';
         console.warn(message, result);
         return err(`${message}: ${JSON.stringify(result)}`);
       }
       return result;
     } catch (e) {
-      const message = `Error while invoking graph's custom describer`;
+      const message = "Error while invoking graph's custom describer";
       console.warn(message, e);
       return err(`${message}: ${JSON.stringify(e)}`);
     }
@@ -269,18 +269,18 @@ class GraphDescriberManager implements GraphDescriber {
     inputs?: InputValues,
     _inputSchema?: Schema,
     _outputSchema?: Schema,
-    context?: NodeDescriberContext
+    context?: NodeDescriberContext,
   ): Promise<NodeDescriberResult> {
     const result = await this.#tryDescribingWithCustomDescriber(
       inputs || {},
-      context
+      context,
     );
     if (ok(result)) {
       return result;
     }
     const staticResult = await this.#describeWithStaticAnalysis();
     const graph = this.handle.graph();
-    const metadata: Omit<NodeDescriberResult, "inputSchema" | "outputSchema"> =
+    const metadata: Omit<NodeDescriberResult, 'inputSchema' | 'outputSchema'> =
       filterEmptyValues({
         title: graph.title,
         description: graph.description,
@@ -298,7 +298,7 @@ class GraphDescriberManager implements GraphDescriber {
 
   static create(
     graphId: GraphIdentifier,
-    cache: MutableGraph
+    cache: MutableGraph,
   ): Outcome<GraphDescriberManager> {
     const handle = GraphDescriptorHandle.create(cache.graph, graphId);
     if (!handle.success) {
@@ -311,14 +311,14 @@ class GraphDescriberManager implements GraphDescriber {
 class ModuleDescriber implements GraphDescriber {
   constructor(
     public readonly mutable: MutableGraph,
-    public readonly moduleId: ModuleIdentifier
+    public readonly moduleId: ModuleIdentifier,
   ) {}
 
   async describe(
     inputs?: InputValues,
     inputSchema?: Schema,
     outputSchema?: Schema,
-    context?: NodeDescriberContext
+    context?: NodeDescriberContext,
   ): Promise<NodeDescriberResult> {
     const result = await invokeDescriber(
       context || {},
@@ -329,7 +329,7 @@ class ModuleDescriber implements GraphDescriber {
       inputSchema,
       outputSchema,
       new CapabilitiesManagerImpl(context),
-      context?.asType || false
+      context?.asType || false,
     );
     if (!result) return emptyDescriberResult();
 

@@ -12,12 +12,12 @@ import type {
   InspectableGraph,
   ModuleIdentifier,
   SingleEditResult,
-} from "@breadboard-ai/types";
+} from '@breadboard-ai/types';
 
 export class ChangeModule implements EditOperation {
   async can(
     id: ModuleIdentifier,
-    inspector: InspectableGraph
+    inspector: InspectableGraph,
   ): Promise<SingleEditResult> {
     const exists = !!inspector.moduleById(id);
     if (!exists) {
@@ -36,16 +36,16 @@ export class ChangeModule implements EditOperation {
 
   async do(
     spec: EditSpec,
-    context: EditOperationContext
+    context: EditOperationContext,
   ): Promise<SingleEditResult> {
-    if (spec.type !== "changemodule") {
+    if (spec.type !== 'changemodule') {
       throw new Error(
-        `Editor API integrity error: expected type "changemodule", received "${spec.type}" instead.`
+        `Editor API integrity error: expected type "changemodule", received "${spec.type}" instead.`,
       );
     }
     const id = spec.id;
-    const { graph, mutable } = context;
-    const inspector = mutable.graphs.get("")!;
+    const {graph, mutable} = context;
+    const inspector = mutable.graphs.get('')!;
     const can = await this.can(id, inspector);
     if (!can.success) {
       return can;

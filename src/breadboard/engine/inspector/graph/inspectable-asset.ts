@@ -11,9 +11,9 @@ import type {
   AssetType,
   InspectableAsset,
   LLMContent,
-} from "@breadboard-ai/types";
+} from '@breadboard-ai/types';
 
-export { InspectableAssetImpl };
+export {InspectableAssetImpl};
 
 class InspectableAssetImpl implements InspectableAsset {
   readonly title: string;
@@ -26,9 +26,9 @@ class InspectableAssetImpl implements InspectableAsset {
 
   constructor(path: AssetPath, asset: Asset) {
     this.title = asset.metadata?.title || path;
-    this.description = asset.metadata?.description || "";
-    this.type = asset.metadata?.type || "content";
-    this.subType = asset.metadata?.subType || "";
+    this.description = asset.metadata?.description || '';
+    this.type = asset.metadata?.type || 'content';
+    this.subType = asset.metadata?.subType || '';
     this.data = asset.data as LLMContent[];
     this.visual = (asset?.metadata?.visual as Record<string, unknown>) || {};
     this.managed = asset.metadata?.managed ?? false;

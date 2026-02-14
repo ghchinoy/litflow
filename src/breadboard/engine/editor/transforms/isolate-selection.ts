@@ -12,11 +12,11 @@ import type {
   GraphIdentifier,
   NodeIdentifier,
   RemoveEdgeSpec,
-} from "@breadboard-ai/types";
-import { errorNoInspect } from "../operations/error.js";
-import { computeSelection } from "../selection.js";
+} from '@breadboard-ai/types';
+import {errorNoInspect} from '../operations/error.js';
+import {computeSelection} from '../selection.js';
 
-export { IsolateSelectionTransform };
+export {IsolateSelectionTransform};
 
 class IsolateSelectionTransform implements EditTransform {
   #nodes: NodeIdentifier[];
@@ -28,7 +28,7 @@ class IsolateSelectionTransform implements EditTransform {
   }
 
   async apply(context: EditOperationContext): Promise<EditTransformResult> {
-    const { mutable } = context;
+    const {mutable} = context;
     const inspector = mutable.graphs.get(this.#graphId);
     if (!inspector) {
       return errorNoInspect(this.#graphId);
@@ -37,18 +37,18 @@ class IsolateSelectionTransform implements EditTransform {
     if (!selection.success) {
       return selection;
     }
-    const { dangling } = selection;
+    const {dangling} = selection;
     const edits: RemoveEdgeSpec[] = dangling.map((edge) => ({
-      type: "removeedge",
+      type: 'removeedge',
       edge,
       graphId: this.#graphId,
     }));
 
-    const result = await context.apply(edits, "Isolating Selection");
+    const result = await context.apply(edits, 'Isolating Selection');
     if (!result.success) {
       return result;
     }
 
-    return { success: true };
+    return {success: true};
   }
 }

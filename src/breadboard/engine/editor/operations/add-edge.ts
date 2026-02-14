@@ -12,21 +12,21 @@ import type {
   EditableEdgeSpec,
   InspectableGraph,
   SingleEditResult,
-} from "@breadboard-ai/types";
-import { GraphIdentifier } from "@breadboard-ai/types";
+} from '@breadboard-ai/types';
+import {GraphIdentifier} from '@breadboard-ai/types';
 import {
   fixUpStarEdge,
   fixupConstantEdge,
   unfixUpStarEdge,
-} from "../../inspector/graph/edge.js";
-import { GraphDescriptorHandle } from "../../inspector/graph/graph-descriptor-handle.js";
-import { errorNoInspect } from "./error.js";
+} from '../../inspector/graph/edge.js';
+import {GraphDescriptorHandle} from '../../inspector/graph/graph-descriptor-handle.js';
+import {errorNoInspect} from './error.js';
 
 export class AddEdge implements EditOperation {
   async can(
     edge: EditableEdgeSpec,
     inspector: InspectableGraph,
-    graphId: GraphIdentifier
+    graphId: GraphIdentifier,
   ): Promise<SingleEditResult> {
     edge = unfixUpStarEdge(edge);
     if (inspector.hasEdge(edge)) {
@@ -51,17 +51,19 @@ export class AddEdge implements EditOperation {
     }
 
     let error: string | null = null;
-    if (edge.out === "*" && edge.in !== "*") {
-      error = `A "*" output port cannot be connected to a named or control input port`;
-    } else if (edge.out === "" && edge.in !== "") {
-      error = `A control input port cannot be connected to a named or "*" output part`;
-    } else if (edge.in === "*" && edge.out !== "*") {
-      error = `A named input port cannot be connected to a "*" output port`;
-    } else if (edge.in === "" && edge.out !== "") {
-      error = `A named input port cannot be connected to a control output port`;
+    if (edge.out === '*' && edge.in !== '*') {
+      error =
+        'A "*" output port cannot be connected to a named or control input port';
+    } else if (edge.out === '' && edge.in !== '') {
+      error =
+        'A control input port cannot be connected to a named or "*" output part';
+    } else if (edge.in === '*' && edge.out !== '*') {
+      error = 'A named input port cannot be connected to a "*" output port';
+    } else if (edge.in === '' && edge.out !== '') {
+      error = 'A named input port cannot be connected to a control output port';
     }
     if (error) {
-      return { success: false, error };
+      return {success: false, error};
     }
 
     const fromPorts = (await from.ports()).outputs;
@@ -89,8 +91,8 @@ export class AddEdge implements EditOperation {
     return {
       success: true,
       affectedNodes: [
-        { id: edge.from, graphId },
-        { id: edge.to, graphId },
+        {id: edge.from, graphId},
+        {id: edge.to, graphId},
       ],
       affectedModules: [],
       affectedGraphs: [graphId],
@@ -100,17 +102,17 @@ export class AddEdge implements EditOperation {
 
   async do(
     spec: EditSpec,
-    context: EditOperationContext
+    context: EditOperationContext,
   ): Promise<SingleEditResult> {
-    if (spec.type !== "addedge") {
+    if (spec.type !== 'addedge') {
       throw new Error(
-        `Editor API integrity error: expected type "addedge", received "${spec.type}" instead.`
+        `Editor API integrity error: expected type "addedge", received "${spec.type}" instead.`,
       );
     }
     let edge = spec.edge;
-    const { graphId } = spec;
+    const {graphId} = spec;
 
-    const { graph, mutable } = context;
+    const {graph, mutable} = context;
     const inspector = mutable.graphs.get(graphId);
     if (!inspector) {
       return errorNoInspect(graphId);
@@ -131,8 +133,8 @@ export class AddEdge implements EditOperation {
     return {
       success: true,
       affectedNodes: [
-        { id: edge.from, graphId },
-        { id: edge.to, graphId },
+        {id: edge.from, graphId},
+        {id: edge.to, graphId},
       ],
       affectedModules: [],
       affectedGraphs: [graphId],

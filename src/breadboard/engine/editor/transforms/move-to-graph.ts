@@ -15,12 +15,12 @@ import type {
   NodeIdentifier,
   RemoveEdgeSpec,
   RemoveNodeSpec,
-} from "@breadboard-ai/types";
-import { errorNoInspect } from "../operations/error.js";
-import { computeSelection } from "../selection.js";
-import { IsolateSelectionTransform } from "./isolate-selection.js";
+} from '@breadboard-ai/types';
+import {errorNoInspect} from '../operations/error.js';
+import {computeSelection} from '../selection.js';
+import {IsolateSelectionTransform} from './isolate-selection.js';
 
-export { MoveToGraphTransform };
+export {MoveToGraphTransform};
 
 class MoveToGraphTransform implements EditTransform {
   #nodes: NodeIdentifier[];
@@ -30,7 +30,7 @@ class MoveToGraphTransform implements EditTransform {
   constructor(
     nodes: NodeIdentifier[],
     source: GraphIdentifier,
-    destination: GraphIdentifier
+    destination: GraphIdentifier,
   ) {
     this.#nodes = nodes;
     this.#source = source;
@@ -38,13 +38,13 @@ class MoveToGraphTransform implements EditTransform {
   }
 
   #friendlyGraphName(id: GraphIdentifier) {
-    return id ? `graph "${id}"` : "main graph";
+    return id ? `graph "${id}"` : 'main graph';
   }
 
   async apply(context: EditOperationContext): Promise<EditTransformResult> {
     const isolatedSelection = await new IsolateSelectionTransform(
       this.#nodes,
-      this.#source
+      this.#source,
     ).apply(context);
     if (!isolatedSelection.success) {
       return isolatedSelection;
@@ -61,25 +61,25 @@ class MoveToGraphTransform implements EditTransform {
     }
 
     const nodeAdditions: AddNodeSpec[] = selection.nodes.map((id) => ({
-      type: "addnode",
+      type: 'addnode',
       node: sourceInspector.nodeById(id)!.descriptor,
       graphId: this.#destination,
     }));
 
     const edgeAdditions: AddEdgeSpec[] = selection.edges.map((edge) => ({
-      type: "addedge",
+      type: 'addedge',
       edge,
       graphId: this.#destination,
     }));
 
     const nodeRemovals: RemoveNodeSpec[] = selection.nodes.map((id) => ({
-      type: "removenode",
+      type: 'removenode',
       id,
       graphId: this.#source,
     }));
 
     const edgeRemovals: RemoveEdgeSpec[] = selection.edges.map((edge) => ({
-      type: "removeedge",
+      type: 'removeedge',
       edge,
       graphId: this.#source,
     }));
@@ -88,7 +88,7 @@ class MoveToGraphTransform implements EditTransform {
 
     const result = await context.apply(
       [...nodeAdditions, ...edgeAdditions, ...edgeRemovals, ...nodeRemovals],
-      label
+      label,
     );
 
     if (!result.success) {

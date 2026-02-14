@@ -12,21 +12,21 @@ import {
   LLMContent,
   Outcome,
   PersistentBackend,
-} from "@breadboard-ai/types";
-import { err } from "@breadboard-ai/utils";
+} from '@breadboard-ai/types';
+import {err} from '@breadboard-ai/utils';
 
-export { PartialPersistentBackend };
+export {PartialPersistentBackend};
 
 class PartialPersistentBackend implements PersistentBackend {
   constructor(private readonly backend: Partial<PersistentBackend>) {}
 
   async query(
     graphUrl: string,
-    path: FileSystemPath
+    path: FileSystemPath,
   ): Promise<FileSystemQueryResult> {
     const result = this.backend.query?.(graphUrl, path);
     if (!result) {
-      return err(`Method "query" not implemented`);
+      return err('Method "query" not implemented');
     }
     return result;
   }
@@ -34,11 +34,11 @@ class PartialPersistentBackend implements PersistentBackend {
   async read(
     graphUrl: string,
     path: FileSystemPath,
-    inflate: boolean
+    inflate: boolean,
   ): Promise<Outcome<LLMContent[]>> {
     const result = this.backend.read?.(graphUrl, path, inflate);
     if (!result) {
-      return err(`Method "read" not implemented`);
+      return err('Method "read" not implemented');
     }
     return result;
   }
@@ -46,11 +46,11 @@ class PartialPersistentBackend implements PersistentBackend {
   async write(
     graphUrl: string,
     path: FileSystemPath,
-    data: LLMContent[]
+    data: LLMContent[],
   ): Promise<FileSystemWriteResult> {
     const result = this.backend.write?.(graphUrl, path, data);
     if (!result) {
-      return err(`Method "write" not implemented`);
+      return err('Method "write" not implemented');
     }
     return result;
   }
@@ -58,11 +58,11 @@ class PartialPersistentBackend implements PersistentBackend {
   async append(
     graphUrl: string,
     path: FileSystemPath,
-    data: LLMContent[]
+    data: LLMContent[],
   ): Promise<FileSystemWriteResult> {
     const result = this.backend.append?.(graphUrl, path, data);
     if (!result) {
-      return err(`Method "append" not implemented`);
+      return err('Method "append" not implemented');
     }
     return result;
   }
@@ -70,11 +70,11 @@ class PartialPersistentBackend implements PersistentBackend {
   async delete(
     graphUrl: string,
     path: FileSystemPath,
-    all: boolean
+    all: boolean,
   ): Promise<FileSystemWriteResult> {
     const result = this.backend.delete?.(graphUrl, path, all);
     if (!result) {
-      return err(`Method "delete" not implemented`);
+      return err('Method "delete" not implemented');
     }
     return result;
   }
@@ -82,11 +82,11 @@ class PartialPersistentBackend implements PersistentBackend {
   async copy(
     graphUrl: string,
     source: FileSystemPath,
-    destination: FileSystemPath
+    destination: FileSystemPath,
   ): Promise<FileSystemWriteResult> {
     const result = this.backend.copy?.(graphUrl, source, destination);
     if (!result) {
-      return err(`Method "copy" not implemented`);
+      return err('Method "copy" not implemented');
     }
     return result;
   }
@@ -94,11 +94,11 @@ class PartialPersistentBackend implements PersistentBackend {
   async move(
     graphUrl: string,
     source: FileSystemPath,
-    destination: FileSystemPath
+    destination: FileSystemPath,
   ): Promise<FileSystemWriteResult> {
     const result = this.backend.move?.(graphUrl, source, destination);
     if (!result) {
-      return err(`Method "move" not implemented`);
+      return err('Method "move" not implemented');
     }
     return result;
   }

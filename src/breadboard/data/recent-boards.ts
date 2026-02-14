@@ -5,20 +5,20 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import * as idb from "idb";
-import * as BreadboardUI from "../ui/index.js";
-import { SignalArray } from "signal-utils/array";
-import { SignalObject } from "signal-utils/object";
-import { RecentBoard } from "../ui/types/types.js";
+import * as idb from 'idb';
+import * as BreadboardUI from '../ui/index.js';
+import {SignalArray} from 'signal-utils/array';
+import {SignalObject} from 'signal-utils/object';
+import {RecentBoard} from '../ui/types/types.js';
 
 interface RecentBoardsDB extends idb.DBSchema {
   boards: {
-    key: "recent";
+    key: 'recent';
     value: BreadboardUI.Types.RecentBoard[];
   };
 }
 
-const RECENT_BOARDS_NAME = "recent-boards";
+const RECENT_BOARDS_NAME = 'recent-boards';
 const RECENT_BOARDS_VERSION = 3;
 
 export class RecentBoardStore {
@@ -73,7 +73,7 @@ export class RecentBoardStore {
   async #store() {
     const recentBoardsDb = await idb.openDB<RecentBoardsDB>(
       RECENT_BOARDS_NAME,
-      RECENT_BOARDS_VERSION
+      RECENT_BOARDS_VERSION,
     );
 
     // Flatten the SignalArray back down so that it can be stored in IDB.
@@ -85,7 +85,7 @@ export class RecentBoardStore {
         pinned: board.pinned ?? false,
       });
     }
-    recentBoardsDb.put("boards", storeBoards, "recent");
+    recentBoardsDb.put('boards', storeBoards, 'recent');
   }
 
   async restore(): Promise<void> {
@@ -94,13 +94,13 @@ export class RecentBoardStore {
       RECENT_BOARDS_VERSION,
       {
         upgrade(db) {
-          if (db.objectStoreNames.contains("boards")) return;
-          db.createObjectStore("boards");
+          if (db.objectStoreNames.contains('boards')) return;
+          db.createObjectStore('boards');
         },
-      }
+      },
     );
 
-    const boards = await recentBoardsDb.get("boards", "recent");
+    const boards = await recentBoardsDb.get('boards', 'recent');
     if (!boards) {
       return;
     }
@@ -111,7 +111,7 @@ export class RecentBoardStore {
           url: board.url,
           title: board.title,
           pinned: board.pinned ?? false,
-        })
+        }),
       );
     }
   }

@@ -13,11 +13,11 @@ import {
   NodeDescriberResult,
   NodeHandlerContext,
   Schema,
-} from "@breadboard-ai/types";
-import { filterEmptyValues, ok } from "@breadboard-ai/utils";
-import { CapabilitiesManager } from "@breadboard-ai/types/sandbox.js";
+} from '@breadboard-ai/types';
+import {filterEmptyValues, ok} from '@breadboard-ai/utils';
+import {CapabilitiesManager} from '@breadboard-ai/types/sandbox.js';
 
-export { invokeDescriber, invokeMainDescriber };
+export {invokeDescriber, invokeMainDescriber};
 
 async function invokeDescriber(
   context: NodeHandlerContext,
@@ -28,7 +28,7 @@ async function invokeDescriber(
   inputSchema?: Schema,
   outputSchema?: Schema,
   capabilities?: CapabilitiesManager,
-  asType?: boolean
+  asType?: boolean,
 ): Promise<NodeDescriberResult | undefined> {
   const declarations = graph.modules;
   if (!declarations) {
@@ -38,7 +38,7 @@ async function invokeDescriber(
     mutable,
     graph,
     context,
-    capabilities
+    capabilities,
   );
   if (!ok(module)) return;
 
@@ -50,7 +50,7 @@ async function invokeDescriber(
       asType,
     })) as NodeDescriberResult;
     const moduleData = declarations[moduleId]!;
-    const metadata: Omit<NodeDescriberResult, "inputSchema" | "outputSchema"> =
+    const metadata: Omit<NodeDescriberResult, 'inputSchema' | 'outputSchema'> =
       filterEmptyValues({
         title: result.title ?? moduleData.metadata?.title,
         description: result.description ?? moduleData.metadata?.description,
@@ -69,7 +69,7 @@ async function invokeDescriber(
     // custom describers.
     console.warn(
       `Unable to invoke describer for "${moduleId}"`,
-      (e as Error).message
+      (e as Error).message,
     );
   }
 }
@@ -82,9 +82,9 @@ async function invokeMainDescriber(
   inputSchema?: Schema,
   outputSchema?: Schema,
   capabilities?: CapabilitiesManager,
-  asType?: boolean
+  asType?: boolean,
 ): Promise<NodeDescriberResult | undefined | false> {
-  const { main, modules: declarations } = graph;
+  const {main, modules: declarations} = graph;
   if (!declarations || !main) {
     return false;
   }
@@ -92,7 +92,7 @@ async function invokeMainDescriber(
     mutable,
     graph,
     context,
-    capabilities
+    capabilities,
   );
   if (!ok(module)) return;
 
@@ -103,7 +103,7 @@ async function invokeMainDescriber(
       outputSchema,
       asType,
     })) as NodeDescriberResult;
-    const metadata: Omit<NodeDescriberResult, "inputSchema" | "outputSchema"> =
+    const metadata: Omit<NodeDescriberResult, 'inputSchema' | 'outputSchema'> =
       filterEmptyValues({
         title: result.title ?? graph.title,
         description: result.description ?? graph.description,

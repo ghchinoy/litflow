@@ -12,13 +12,13 @@ import type {
   InspectableGraph,
   NodeIdentifier,
   SingleEditResult,
-} from "@breadboard-ai/types";
-import { errorNoInspect } from "./error.js";
+} from '@breadboard-ai/types';
+import {errorNoInspect} from './error.js';
 
 export class ChangeConfiguration implements EditOperation {
   async can(
     id: NodeIdentifier,
-    inspector: InspectableGraph
+    inspector: InspectableGraph,
   ): Promise<SingleEditResult> {
     const node = inspector.nodeById(id);
     if (!node) {
@@ -37,21 +37,21 @@ export class ChangeConfiguration implements EditOperation {
 
   async do(
     spec: EditSpec,
-    context: EditOperationContext
+    context: EditOperationContext,
   ): Promise<SingleEditResult> {
-    if (spec.type !== "changeconfiguration") {
+    if (spec.type !== 'changeconfiguration') {
       throw new Error(
-        `Editor API integrity error: expected type "changeconfiguration", received "${spec.type}" instead.`
+        `Editor API integrity error: expected type "changeconfiguration", received "${spec.type}" instead.`,
       );
     }
-    const { id, configuration, graphId, reset = false } = spec;
+    const {id, configuration, graphId, reset = false} = spec;
     if (!configuration) {
       return {
         success: false,
         error: "Configuration wasn't supplied.",
       };
     }
-    const { mutable } = context;
+    const {mutable} = context;
     const inspector = mutable.graphs.get(graphId);
     if (!inspector) {
       return errorNoInspect(graphId);
@@ -74,7 +74,7 @@ export class ChangeConfiguration implements EditOperation {
     }
     return {
       success: true,
-      affectedNodes: [{ id, graphId }],
+      affectedNodes: [{id, graphId}],
       affectedModules: [],
       affectedGraphs: [graphId],
     };

@@ -10,19 +10,19 @@ import {
   MutableGraph,
   NodeDescriberExport,
   NodeDescriberResult,
-} from "@breadboard-ai/types";
-import { ok } from "@breadboard-ai/utils";
+} from '@breadboard-ai/types';
+import {ok} from '@breadboard-ai/utils';
 
-export { ExportsDescriber };
+export {ExportsDescriber};
 
 class ExportsDescriber {
   constructor(
     private readonly mutable: MutableGraph,
-    private readonly describerFactory: GraphDescriberFactory
+    private readonly describerFactory: GraphDescriberFactory,
   ) {}
 
   async transform(result: NodeDescriberResult): Promise<NodeDescriberResult> {
-    const { exports } = this.mutable.graph;
+    const {exports} = this.mutable.graph;
     if (!exports) return result;
 
     const entries = Object.fromEntries(
@@ -35,11 +35,11 @@ class ExportsDescriber {
             const result = await describer.describe();
             const url = `${this.mutable.graph.url}${id}`;
             return [url, result];
-          })
+          }),
         )
-      ).filter((item) => item !== null) as [string, NodeDescriberExport][]
+      ).filter((item) => item !== null) as [string, NodeDescriberExport][],
     );
 
-    return { ...result, exports: entries };
+    return {...result, exports: entries};
   }
 }

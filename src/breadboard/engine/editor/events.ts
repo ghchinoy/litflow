@@ -15,13 +15,13 @@ import type {
   GraphIdentifier,
   NoChangeRejection,
   NodeIdentifier,
-} from "@breadboard-ai/types";
+} from '@breadboard-ai/types';
 
 /**
  * This event is dispatched whenever the graph changes due to edits.
  */
 export class ChangeEvent extends Event implements GraphChangeEvent {
-  static eventName = "graphchange";
+  static eventName = 'graphchange';
 
   constructor(
     public readonly graph: GraphDescriptor,
@@ -32,7 +32,7 @@ export class ChangeEvent extends Event implements GraphChangeEvent {
     public readonly affectedGraphs: GraphIdentifier[],
     public readonly topologyChange: boolean,
     public readonly integrationsChange: boolean,
-    public readonly label: string | null
+    public readonly label: string | null,
   ) {
     super(ChangeEvent.eventName, {
       bubbles: false,
@@ -49,11 +49,11 @@ export class ChangeEvent extends Event implements GraphChangeEvent {
  * - nochange: the change is unnecessary, because it results in no actual change to the graph. For example, adding an edge that already exists.
  */
 export class ChangeRejectEvent extends Event implements GraphChangeRejectEvent {
-  static eventName = "graphchangereject";
+  static eventName = 'graphchangereject';
 
   constructor(
     public graph: GraphDescriptor,
-    public reason: ErrorRejection | NoChangeRejection
+    public reason: ErrorRejection | NoChangeRejection,
   ) {
     super(ChangeRejectEvent.eventName, {
       bubbles: false,

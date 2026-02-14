@@ -16,10 +16,10 @@ import type {
   NodeHandlers,
   NodeTypeIdentifier,
   OutputValues,
-} from "@breadboard-ai/types";
-import { graphUrlLike } from "@breadboard-ai/utils";
-import { GraphBasedNodeHandler } from "./graph-based-node-handler.js";
-import { getGraphUrl } from "../loader/loader.js";
+} from '@breadboard-ai/types';
+import {graphUrlLike} from '@breadboard-ai/utils';
+import {GraphBasedNodeHandler} from './graph-based-node-handler.js';
+import {getGraphUrl} from '../loader/loader.js';
 
 // TODO: Deduplicate.
 function contextFromMutableGraph(mutable: MutableGraph): NodeHandlerContext {
@@ -34,15 +34,15 @@ function contextFromMutableGraph(mutable: MutableGraph): NodeHandlerContext {
 }
 
 const getHandlerFunction = (handler: NodeHandler): NodeHandlerFunction => {
-  if ("invoke" in handler && handler.invoke) return handler.invoke;
+  if ('invoke' in handler && handler.invoke) return handler.invoke;
   if (handler instanceof Function) return handler;
-  throw new Error("Invalid handler");
+  throw new Error('Invalid handler');
 };
 
 export const callHandler = async (
   handler: NodeHandler,
   inputs: InputValues,
-  context: NodeHandlerContext
+  context: NodeHandlerContext,
 ): Promise<OutputValues | void> => {
   // if (handler instanceof Function) return handler(inputs, context);
   // if (handler.invoke) return handler.invoke(inputs, context);
@@ -51,7 +51,7 @@ export const callHandler = async (
     handlerFunction(inputs, context)
       .then(resolve)
       .catch((error) => {
-        resolve({ $error: { error } });
+        resolve({$error: {error}});
       });
   });
 };
@@ -63,7 +63,7 @@ export const handlersFromKits = (kits: Kit[]): NodeHandlers => {
     // defined in the graph.
     //
     // TODO: This means kits are fallback, consider non-fallback as well.
-    return { ...kit.handlers, ...handlers };
+    return {...kit.handlers, ...handlers};
   }, {} as NodeHandlers);
 };
 
@@ -85,7 +85,7 @@ export const handlersFromKits = (kits: Kit[]): NodeHandlers => {
  */
 export async function getHandler(
   type: NodeTypeIdentifier,
-  context: NodeHandlerContext
+  context: NodeHandlerContext,
 ): Promise<NodeHandler> {
   if (graphUrlLike(type)) {
     const graphHandler = await getGraphHandler(type, context);
@@ -103,7 +103,7 @@ export async function getHandler(
 
 export async function getGraphHandlerFromMutableGraph(
   type: NodeTypeIdentifier,
-  mutable: MutableGraph
+  mutable: MutableGraph,
 ): Promise<NodeHandlerObject | undefined> {
   const nodeTypeUrl = graphUrlLike(type)
     ? getGraphUrl(type, contextFromMutableGraph(mutable))
@@ -122,14 +122,14 @@ export async function getGraphHandlerFromMutableGraph(
       subGraphId: result.graphId,
       moduleId: result.moduleId,
     },
-    type
+    type,
   );
 }
 
 export async function getGraphHandler(
   type: NodeTypeIdentifier,
   context: NodeHandlerContext,
-  allow3PModules = false
+  allow3PModules = false,
 ): Promise<NodeHandlerObject | undefined> {
   if (is3pModule(type) && !allow3PModules) {
     return undefined;
@@ -140,17 +140,17 @@ export async function getGraphHandler(
   if (!nodeTypeUrl) {
     return undefined;
   }
-  const { graphStore } = context;
+  const {graphStore} = context;
   if (!graphStore) {
     throw new Error(
-      `Cannot load graph for type "${type}" without a graph store.`
+      `Cannot load graph for type "${type}" without a graph store.`,
     );
   }
 
   const loadResult = await graphStore.load(type, context);
   if (!loadResult.success) {
     throw new Error(
-      `Loading graph for type "${type}" failed: ${loadResult.error}`
+      `Loading graph for type "${type}" failed: ${loadResult.error}`,
     );
   }
   return new GraphBasedNodeHandler(loadResult, type);
@@ -162,5 +162,5 @@ export async function getGraphHandler(
  * the configuration here.
  */
 function is3pModule(type: NodeTypeIdentifier) {
-  return !type.startsWith("embed://");
+  return !type.startsWith('embed://');
 }

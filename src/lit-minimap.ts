@@ -1,6 +1,6 @@
-import { LitElement, html, css, svg } from 'lit';
-import { customElement, property, state } from 'lit/decorators.js';
-import { SignalWatcher } from '@lit-labs/signals';
+import {LitElement, html, css, svg} from 'lit';
+import {customElement, property, state} from 'lit/decorators.js';
+import {SignalWatcher} from '@lit-labs/signals';
 import {
   getInternalNodesBounds,
   getBoundsOfRects,
@@ -15,7 +15,9 @@ import {
 type Constructor<T> = new (...args: any[]) => T;
 
 @customElement('lit-minimap')
-export class LitMinimap extends (SignalWatcher as <T extends Constructor<LitElement>>(base: T) => T)(LitElement) {
+export class LitMinimap extends (
+  SignalWatcher as <T extends Constructor<LitElement>>(base: T) => T
+)(LitElement) {
   static styles = css`
     :host {
       display: block;
@@ -46,22 +48,25 @@ export class LitMinimap extends (SignalWatcher as <T extends Constructor<LitElem
     }
   `;
 
-  @property({ type: Object })
+  @property({type: Object})
   panZoom?: PanZoomInstance;
 
-  @property({ type: Object })
+  @property({type: Object})
   nodeLookup = new Map<string, InternalNodeBase>();
 
-  @property({ type: Array })
+  @property({type: Array})
   transform: Transform = [0, 0, 1];
 
-  @property({ type: Array })
-  translateExtent: [[number, number], [number, number]] = [[-Infinity, -Infinity], [Infinity, Infinity]];
+  @property({type: Array})
+  translateExtent: [[number, number], [number, number]] = [
+    [-Infinity, -Infinity],
+    [Infinity, Infinity],
+  ];
 
-  @property({ type: Number })
+  @property({type: Number})
   width = 0;
 
-  @property({ type: Number })
+  @property({type: Number})
   height = 0;
 
   @state()
@@ -77,13 +82,21 @@ export class LitMinimap extends (SignalWatcher as <T extends Constructor<LitElem
           getTransform: () => this.transform,
           getViewScale: () => {
             const boundingRect = this._getBoundingRect();
-            return Math.max(boundingRect.width / 200, boundingRect.height / 150);
+            return Math.max(
+              boundingRect.width / 200,
+              boundingRect.height / 150,
+            );
           },
         });
       }
     }
 
-    if (this._minimapInstance && (changedProperties.has('width') || changedProperties.has('height') || changedProperties.has('translateExtent'))) {
+    if (
+      this._minimapInstance &&
+      (changedProperties.has('width') ||
+        changedProperties.has('height') ||
+        changedProperties.has('translateExtent'))
+    ) {
       this._minimapInstance.update({
         width: this.width,
         height: this.height,
@@ -135,7 +148,7 @@ export class LitMinimap extends (SignalWatcher as <T extends Constructor<LitElem
         viewBox="${x} ${y} ${width} ${height}"
       >
         ${Array.from(this.nodeLookup.values()).map((node) => {
-          const { x, y } = node.internals.positionAbsolute;
+          const {x, y} = node.internals.positionAbsolute;
           const w = node.measured.width || 0;
           const h = node.measured.height || 0;
           return svg`
@@ -152,7 +165,8 @@ export class LitMinimap extends (SignalWatcher as <T extends Constructor<LitElem
         })}
         <path
           class="minimap-mask"
-          d="M${x - offset},${y - offset}h${width + offset * 2}v${height + offset * 2}h${-width - offset * 2}z
+          d="M${x - offset},${y - offset}h${width + offset * 2}v${height +
+          offset * 2}h${-width - offset * 2}z
              M${viewBB.x},${viewBB.y}h${viewBB.width}v${viewBB.height}h${-viewBB.width}z"
         />
       </svg>

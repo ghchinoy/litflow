@@ -13,13 +13,13 @@ import type {
   OutputValues,
   RunArguments,
   TraversalResult,
-} from "@breadboard-ai/types";
-import { FileSystemEntry } from "@breadboard-ai/types";
-import { createOutputProvider, RequestedInputsManager } from "../bubble.js";
-import { callHandler, getHandler } from "../handler.js";
-import { RunResult } from "../run.js";
-import { resolveGraph, SENTINEL_BASE_URL } from "../../loader/loader.js";
-import { resolveBoardCapabilitiesInInputs } from "../../loader/capability.js";
+} from '@breadboard-ai/types';
+import {FileSystemEntry} from '@breadboard-ai/types';
+import {createOutputProvider, RequestedInputsManager} from '../bubble.js';
+import {callHandler, getHandler} from '../handler.js';
+import {RunResult} from '../run.js';
+import {resolveGraph, SENTINEL_BASE_URL} from '../../loader/loader.js';
+import {resolveBoardCapabilitiesInInputs} from '../../loader/capability.js';
 
 type ResultSupplier = (result: RunResult) => Promise<void>;
 
@@ -33,10 +33,10 @@ export class NodeInvoker {
   constructor(
     args: RunArguments,
     graph: GraphToRun,
-    next: (result: RunResult) => Promise<void>
+    next: (result: RunResult) => Promise<void>,
   ) {
     // eslint-disable-next-line @typescript-eslint/no-unused-vars
-    const { inputs, start, stopAfter, ...context } = args;
+    const {inputs, start, stopAfter, ...context} = args;
     this.#requestedInputs = new RequestedInputsManager(args);
     this.#resultSupplier = next;
     this.#graph = graph;
@@ -45,24 +45,24 @@ export class NodeInvoker {
   }
 
   #adjustInputs(result: TraversalResult) {
-    const { inputs, current } = result;
-    if (current.from === "$entry") {
-      return { ...inputs, ...this.#initialInputs };
+    const {inputs, current} = result;
+    if (current.from === '$entry') {
+      return {...inputs, ...this.#initialInputs};
     }
     return inputs;
   }
 
   #updateEnvDescriptor(
     result: TraversalResult,
-    context: NodeHandlerContext
+    context: NodeHandlerContext,
   ): FileSystemEntry[] {
     const currentEnv = context.fileSystem?.env() || [];
 
     return [
       ...currentEnv,
       {
-        path: `/env/descriptor`,
-        data: [{ parts: [{ json: result.descriptor as JsonSerializable }] }],
+        path: '/env/descriptor',
+        data: [{parts: [{json: result.descriptor as JsonSerializable}]}],
       },
     ];
   }
@@ -79,15 +79,15 @@ export class NodeInvoker {
   }
 
   async invokeNode(result: TraversalResult, invocationPath: number[]) {
-    const { descriptor } = result;
+    const {descriptor} = result;
     const inputs = this.#adjustInputs(result);
 
     const requestInput = this.#requestedInputs.createHandler(
       this.#resultSupplier,
-      result
+      result,
     );
 
-    const { kits = [], base = SENTINEL_BASE_URL } = this.#context;
+    const {kits = [], base = SENTINEL_BASE_URL} = this.#context;
     let outputs: OutputValues | undefined = undefined;
 
     const outerGraph = this.#graph.graph;
@@ -112,7 +112,7 @@ export class NodeInvoker {
       provideOutput: createOutputProvider(
         this.#resultSupplier,
         result,
-        this.#context
+        this.#context,
       ),
       invocationPath,
     };
@@ -127,9 +127,9 @@ export class NodeInvoker {
       resolveBoardCapabilitiesInInputs(
         inputs,
         this.#context,
-        this.#graph.graph.url
+        this.#graph.graph.url,
       ),
-      newContext
+      newContext,
     )) as OutputValues;
 
     return outputs;

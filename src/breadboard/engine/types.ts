@@ -26,7 +26,7 @@ export type {
   OutputResponse,
   OutputValues,
   SubGraphs,
-} from "@breadboard-ai/types";
-export type * from "@breadboard-ai/types/legacy.js";
-export type * from "@breadboard-ai/types/node-handler.js";
-export type * from "@breadboard-ai/types/schema.js";
+} from '@breadboard-ai/types';
+export type * from '@breadboard-ai/types/legacy.js';
+export type * from '@breadboard-ai/types/node-handler.js';
+export type * from '@breadboard-ai/types/schema.js';

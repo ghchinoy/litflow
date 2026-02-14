@@ -14,22 +14,22 @@ import type {
   LLMContent,
   Outcome,
   PersistentBackend,
-} from "@breadboard-ai/types";
-import { ok } from "@breadboard-ai/utils";
-import { noStreams, readFromStart } from "./utils.js";
+} from '@breadboard-ai/types';
+import {ok} from '@breadboard-ai/utils';
+import {noStreams, readFromStart} from './utils.js';
 
-export { PersistentFile };
+export {PersistentFile};
 
 class PersistentFile implements FileSystemFile {
   constructor(
     public readonly graphUrl: string,
     public readonly path: FileSystemPath,
-    public readonly backend: PersistentBackend
+    public readonly backend: PersistentBackend,
   ) {}
 
   async read(
     inflate: boolean,
-    start: number = 0
+    start: number = 0,
   ): Promise<FileSystemReadResult> {
     const reading = await this.backend.read(this.graphUrl, this.path, inflate);
     if (!ok(reading)) {
@@ -41,7 +41,7 @@ class PersistentFile implements FileSystemFile {
   async append(
     data: LLMContent[],
     done: boolean,
-    receipt?: boolean
+    receipt?: boolean,
   ): Promise<FileSystemWriteResult> {
     const checkForStreams = noStreams(done, receipt);
     if (!ok(checkForStreams)) {
@@ -51,15 +51,15 @@ class PersistentFile implements FileSystemFile {
   }
 
   copy(): Outcome<FileSystemFile> {
-    throw new Error("Method not implemented.");
+    throw new Error('Method not implemented.');
   }
 
   queryEntry(_path: FileSystemPath): FileSystemQueryEntry {
-    throw new Error("Method not implemented.");
+    throw new Error('Method not implemented.');
   }
 
   delete(): Promise<FileSystemWriteResult> {
-    throw new Error("Method not implemented.");
+    throw new Error('Method not implemented.');
   }
 
   data: LLMContent[] = [];

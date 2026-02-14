@@ -12,14 +12,14 @@ import type {
   EditableNodeSpec,
   InspectableGraph,
   SingleEditResult,
-} from "@breadboard-ai/types";
-import { GraphDescriptorHandle } from "../../inspector/graph/graph-descriptor-handle.js";
-import { errorNoInspect } from "./error.js";
+} from '@breadboard-ai/types';
+import {GraphDescriptorHandle} from '../../inspector/graph/graph-descriptor-handle.js';
+import {errorNoInspect} from './error.js';
 
 export class AddNode implements EditOperation {
   async can(
     spec: EditableNodeSpec,
-    inspector: InspectableGraph
+    inspector: InspectableGraph,
   ): Promise<SingleEditResult> {
     const duplicate = !!inspector.nodeById(spec.id);
     if (duplicate) {
@@ -48,16 +48,16 @@ export class AddNode implements EditOperation {
 
   async do(
     spec: EditSpec,
-    context: EditOperationContext
+    context: EditOperationContext,
   ): Promise<SingleEditResult> {
-    if (spec.type !== "addnode") {
+    if (spec.type !== 'addnode') {
       throw new Error(
-        `Editor API integrity error: expected type "addnode", received "${spec.type}" instead.`
+        `Editor API integrity error: expected type "addnode", received "${spec.type}" instead.`,
       );
     }
-    const { node, graphId } = spec;
+    const {node, graphId} = spec;
 
-    const { graph, mutable } = context;
+    const {graph, mutable} = context;
     const inspector = mutable.graphs.get(graphId);
     if (!inspector) {
       return errorNoInspect(graphId);
@@ -77,7 +77,7 @@ export class AddNode implements EditOperation {
     mutable.nodes.add(node, graphId);
     return {
       success: true,
-      affectedNodes: [{ id: node.id, graphId }],
+      affectedNodes: [{id: node.id, graphId}],
       affectedModules: [],
       affectedGraphs: [graphId],
       topologyChange: true,

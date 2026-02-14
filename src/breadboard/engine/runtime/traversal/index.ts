@@ -10,14 +10,14 @@ import {
   InputValues,
   NodeDescriptor,
   NodeIdentifier,
-} from "@breadboard-ai/types";
+} from '@breadboard-ai/types';
 
 const requiredInputsFromEdges = (edges: Edge[]): string[] => {
   return [
     ...new Set(
       edges
         .filter((edge: Edge) => !!edge.in && !edge.optional)
-        .map((edge: Edge) => edge.in || "")
+        .map((edge: Edge) => edge.in || ''),
     ),
   ];
 };
@@ -38,7 +38,7 @@ export class Traversal {
     heads: Edge[],
     inputs: InputValues,
     current: NodeDescriptor,
-    start?: NodeIdentifier
+    start?: NodeIdentifier,
   ): string[] {
     const isStartNode = current.id === start;
     const requiredInputs: string[] = isStartNode
@@ -48,11 +48,11 @@ export class Traversal {
     Object.keys(inputs).forEach((key) => inputsWithConfiguration.add(key));
     if (current.configuration) {
       Object.keys(current.configuration).forEach((key) =>
-        inputsWithConfiguration.add(key)
+        inputsWithConfiguration.add(key),
       );
     }
     return requiredInputs.filter(
-      (input) => !inputsWithConfiguration.has(input)
+      (input) => !inputsWithConfiguration.has(input),
     );
   }
 }

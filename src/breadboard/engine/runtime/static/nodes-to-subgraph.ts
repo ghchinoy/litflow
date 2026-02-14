@@ -10,9 +10,9 @@ import {
   GraphIdentifier,
   NodeDescriptor,
   NodeIdentifier,
-} from "@breadboard-ai/types";
+} from '@breadboard-ai/types';
 
-export { nodesToSubgraph };
+export {nodesToSubgraph};
 
 /**
  * Moves a group of nodes within a graph into a subgraph, mutating
@@ -29,7 +29,7 @@ function nodesToSubgraph(
   nodeGroup: NodeIdentifier[],
   subgraphId: GraphIdentifier,
   title?: string,
-  description?: string
+  description?: string,
 ) {
   // Find all edges within the node group
   const subgraph = createSubgraph(
@@ -37,7 +37,7 @@ function nodesToSubgraph(
     nodeGroup,
     subgraphId,
     title,
-    description
+    description,
   );
 
   graph.graphs ??= {};
@@ -49,7 +49,7 @@ function nodesToSubgraph(
     type: `#${subgraphId}`,
     metadata: {
       title: `Subgraph "${subgraphId}"`,
-      tags: ["folded"],
+      tags: ['folded'],
     },
   };
 
@@ -67,23 +67,23 @@ function createSubgraph(
   nodeGroup: NodeIdentifier[],
   subgraphId: GraphIdentifier,
   title?: string,
-  description?: string
+  description?: string,
 ): GraphDescriptor {
   const internalEdges =
     graph.edges?.filter(
-      (edge) => nodeGroup.includes(edge.from) && nodeGroup.includes(edge.to)
+      (edge) => nodeGroup.includes(edge.from) && nodeGroup.includes(edge.to),
     ) || [];
 
   // Find incoming edges to the node group
   const incomingEdges =
     graph.edges?.filter(
-      (edge) => !nodeGroup.includes(edge.from) && nodeGroup.includes(edge.to)
+      (edge) => !nodeGroup.includes(edge.from) && nodeGroup.includes(edge.to),
     ) || [];
 
   // Find outgoing edges from the node group
   const outgoingEdges =
     graph.edges?.filter(
-      (edge) => nodeGroup.includes(edge.from) && !nodeGroup.includes(edge.to)
+      (edge) => nodeGroup.includes(edge.from) && !nodeGroup.includes(edge.to),
     ) || [];
 
   // Get nodes in the group
@@ -93,20 +93,20 @@ function createSubgraph(
   // Create input node for capturing incoming edges
   const inputNode: NodeDescriptor = {
     id: `input_${subgraphId}`,
-    type: "input",
+    type: 'input',
     metadata: {
-      title: "Subgraph Input",
-      description: "Captures incoming edges to the subgraph",
+      title: 'Subgraph Input',
+      description: 'Captures incoming edges to the subgraph',
     },
   };
 
   // Create output node for capturing outgoing edges
   const outputNode: NodeDescriptor = {
     id: `output_${subgraphId}`,
-    type: "output",
+    type: 'output',
     metadata: {
-      title: "Subgraph Output",
-      description: "Captures outgoing edges from the subgraph",
+      title: 'Subgraph Output',
+      description: 'Captures outgoing edges from the subgraph',
     },
   };
 
@@ -119,7 +119,7 @@ function createSubgraph(
       from: `input_${subgraphId}`,
       to: edge.to,
       in: edge.in,
-      out: edge.in || "out",
+      out: edge.in || 'out',
     });
   });
 
@@ -128,7 +128,7 @@ function createSubgraph(
     subgraphEdges.push({
       from: edge.from,
       to: `output_${subgraphId}`,
-      in: edge.out || "in",
+      in: edge.out || 'in',
       out: edge.out,
     });
   });
@@ -144,7 +144,7 @@ function createSubgraph(
 function updateEdgeForFoldedNode(
   graph: GraphDescriptor,
   nodeGroup: string[],
-  nodeId: string
+  nodeId: string,
 ) {
   if (!graph.edges) return;
 
@@ -155,9 +155,9 @@ function updateEdgeForFoldedNode(
       const into = nodeGroup.includes(edge.to);
 
       if (from && !into) {
-        return { ...edge, from: nodeId };
+        return {...edge, from: nodeId};
       } else if (!from && into) {
-        return { ...edge, to: nodeId };
+        return {...edge, to: nodeId};
       }
       return edge;
     })

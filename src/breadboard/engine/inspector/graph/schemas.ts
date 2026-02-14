@@ -10,9 +10,9 @@ import type {
   NodeDescriberResult,
   NodeTypeDescriberOptions,
   Schema,
-} from "@breadboard-ai/types";
-import { InspectableEdgeType } from "@breadboard-ai/types";
-import { SchemaBuilder, combineSchemas } from "@breadboard-ai/utils";
+} from '@breadboard-ai/types';
+import {InspectableEdgeType} from '@breadboard-ai/types';
+import {SchemaBuilder, combineSchemas} from '@breadboard-ai/utils';
 
 export enum EdgeType {
   In,
@@ -20,14 +20,14 @@ export enum EdgeType {
 }
 
 const SCHEMA_SCHEMA: Schema = {
-  type: "object",
-  title: "Schema",
-  behavior: ["json-schema", "ports-spec", "config"],
+  type: 'object',
+  title: 'Schema',
+  behavior: ['json-schema', 'ports-spec', 'config'],
 };
 
-export const DEFAULT_SCHEMA: Schema = { type: "string" };
+export const DEFAULT_SCHEMA: Schema = {type: 'string'};
 
-const blankSchema = () => ({ type: "object" });
+const blankSchema = () => ({type: 'object'});
 
 const isStarOrControl = (edge: InspectableEdge) => {
   const type = edge.type;
@@ -39,7 +39,7 @@ const isStarOrControl = (edge: InspectableEdge) => {
 const edgesToProperties = (
   edgeType: EdgeType,
   edges?: InspectableEdge[],
-  keepStar = false
+  keepStar = false,
 ): Record<string, Schema> => {
   if (!edges) return {};
   return edges.reduce(
@@ -50,14 +50,14 @@ const edgesToProperties = (
       acc[key] = DEFAULT_SCHEMA;
       return acc;
     },
-    {} as Record<string, Schema>
+    {} as Record<string, Schema>,
   );
 };
 
 export const edgesToSchema = (
   edgeType: EdgeType,
   edges?: InspectableEdge[],
-  keepStar = false
+  keepStar = false,
 ): Schema => {
   if (!edges) return {};
   return new SchemaBuilder()
@@ -72,11 +72,11 @@ export const edgesToSchema = (
  * @returns
  */
 export const describeInput = (
-  options: NodeTypeDescriberOptions
+  options: NodeTypeDescriberOptions,
 ): NodeDescriberResult => {
   const schema = (options.inputs?.schema as Schema) || blankSchema();
   const inputSchema = new SchemaBuilder()
-    .addProperty("schema", SCHEMA_SCHEMA)
+    .addProperty('schema', SCHEMA_SCHEMA)
     .build();
   let hasStarEdge = false;
   const outgoing = options.outgoing?.filter((edge) => {
@@ -95,7 +95,7 @@ export const describeInput = (
       outputSchema.additionalProperties = false;
     }
   }
-  return { inputSchema, outputSchema };
+  return {inputSchema, outputSchema};
 };
 
 /**
@@ -104,15 +104,15 @@ export const describeInput = (
  * @returns
  */
 export const describeOutput = (
-  options: NodeTypeDescriberOptions
+  options: NodeTypeDescriberOptions,
 ): NodeDescriberResult => {
   const schema = (options.inputs?.schema as Schema) || blankSchema();
   const outputSchema = new SchemaBuilder()
     .setAdditionalProperties(false)
     .build();
   const inputSchemaBuilder = new SchemaBuilder().addProperty(
-    "schema",
-    SCHEMA_SCHEMA
+    'schema',
+    SCHEMA_SCHEMA,
   );
   const inputSchema = combineSchemas([
     inputSchemaBuilder
@@ -124,8 +124,8 @@ export const describeOutput = (
   if (options.asType) {
     // If the output has star edge incoming, make sure to communicate that
     // this output can have many actual ports: set additionalProperties to true.
-    const hasStarEdge = !!options.incoming?.find((edge) => edge.out === "*");
+    const hasStarEdge = !!options.incoming?.find((edge) => edge.out === '*');
     if (!hasStarEdge) inputSchema.additionalProperties = false;
   }
-  return { inputSchema, outputSchema };
+  return {inputSchema, outputSchema};
 };

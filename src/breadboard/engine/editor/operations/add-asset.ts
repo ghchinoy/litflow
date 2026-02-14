@@ -11,27 +11,27 @@ import type {
   EditOperationContext,
   EditSpec,
   SingleEditResult,
-} from "@breadboard-ai/types";
+} from '@breadboard-ai/types';
 
-export { AddAsset };
+export {AddAsset};
 
 class AddAsset implements EditOperation {
   async do(
     spec: EditSpec,
-    context: EditOperationContext
+    context: EditOperationContext,
   ): Promise<SingleEditResult> {
-    if (spec.type !== "addasset") {
+    if (spec.type !== 'addasset') {
       throw new Error(
-        `Editor API integrity error: expected type "addasset", received "${spec.type}" instead.`
+        `Editor API integrity error: expected type "addasset", received "${spec.type}" instead.`,
       );
     }
 
-    const { path, metadata, data } = spec;
+    const {path, metadata, data} = spec;
 
-    const { graph } = context;
+    const {graph} = context;
 
     graph.assets ??= {};
-    const asset: Asset = { data };
+    const asset: Asset = {data};
     graph.assets[path] = asset;
     if (metadata) asset.metadata = metadata;
 

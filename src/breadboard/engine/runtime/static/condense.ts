@@ -5,10 +5,10 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import { GraphDescriptor } from "@breadboard-ai/types";
-import { nodesToSubgraph } from "./nodes-to-subgraph.js";
+import {GraphDescriptor} from '@breadboard-ai/types';
+import {nodesToSubgraph} from './nodes-to-subgraph.js';
 
-export { condense };
+export {condense};
 
 /**
  * Given a GraphDescriptor, creates another GraphDescriptor that is a
@@ -82,14 +82,14 @@ function findStronglyConnectedComponents(graph: GraphDescriptor): string[][] {
         const updatedSuccessorState = nodeStates.get(successorId)!;
         currentState.lowlink = Math.min(
           currentState.lowlink,
-          updatedSuccessorState.lowlink
+          updatedSuccessorState.lowlink,
         );
       } else if (successorState.onStack) {
         // Successor is in stack and hence in the current SCC
         const currentState = nodeStates.get(nodeId)!;
         currentState.lowlink = Math.min(
           currentState.lowlink,
-          successorState.index
+          successorState.index,
         );
       }
     }
@@ -130,13 +130,13 @@ function findStronglyConnectedComponents(graph: GraphDescriptor): string[][] {
 
 function createCondensedGraph(
   graph: GraphDescriptor,
-  sccs: string[][]
+  sccs: string[][],
 ): GraphDescriptor {
   const condensedGraph: GraphDescriptor = {
     ...graph,
     nodes: [...(graph.nodes || [])],
     edges: [...(graph.edges || [])],
-    graphs: { ...(graph.graphs || {}) },
+    graphs: {...(graph.graphs || {})},
   };
 
   // Process each SCC
@@ -147,7 +147,7 @@ function createCondensedGraph(
       scc,
       subgraphId,
       `SCC Subgraph ${subgraphId}`,
-      "Subgraph containing strongly connected component"
+      'Subgraph containing strongly connected component',
     );
   });
 

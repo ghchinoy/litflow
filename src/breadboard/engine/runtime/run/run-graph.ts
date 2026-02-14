@@ -11,20 +11,20 @@ import type {
   OutputValues,
   RunArguments,
   TraversalResult,
-} from "@breadboard-ai/types";
+} from '@breadboard-ai/types';
 import {
   asyncGen,
   isImperativeGraph,
   timestamp,
   toDeclarativeGraph,
-} from "@breadboard-ai/utils";
-import { bubbleUpInputsIfNeeded, bubbleUpOutputsIfNeeded } from "../bubble.js";
-import { InputStageResult, OutputStageResult } from "../run.js";
-import { TraversalMachine } from "../traversal/machine.js";
-import { NodeInvoker } from "./node-invoker.js";
-import { resolveGraphUrls } from "../../loader/resolve-graph-urls.js";
-import { resolveGraph } from "../../loader/loader.js";
-import { resolveBoardCapabilities } from "../../loader/capability.js";
+} from '@breadboard-ai/utils';
+import {bubbleUpInputsIfNeeded, bubbleUpOutputsIfNeeded} from '../bubble.js';
+import {InputStageResult, OutputStageResult} from '../run.js';
+import {TraversalMachine} from '../traversal/machine.js';
+import {NodeInvoker} from './node-invoker.js';
+import {resolveGraphUrls} from '../../loader/resolve-graph-urls.js';
+import {resolveGraph} from '../../loader/loader.js';
+import {resolveBoardCapabilities} from '../../loader/capability.js';
 
 /**
  * Runs a graph in "run" mode. See
@@ -34,11 +34,11 @@ import { resolveBoardCapabilities } from "../../loader/capability.js";
 export async function* runGraph(
   graphToRun: GraphToRun,
   args: RunArguments = {},
-  resumeFrom?: TraversalResult
+  resumeFrom?: TraversalResult,
 ): AsyncGenerator<BreadboardRunResult> {
   // eslint-disable-next-line @typescript-eslint/no-unused-vars
-  const { inputs: initialInputs, start, stopAfter, ...context } = args;
-  const { probe, invocationPath = [] } = context;
+  const {inputs: initialInputs, start, stopAfter, ...context} = args;
+  const {probe, invocationPath = []} = context;
 
   graphToRun = resolveGraphUrls(graphToRun);
 
@@ -46,7 +46,7 @@ export async function* runGraph(
 
   if (isImperativeGraph(graph)) {
     graph = toDeclarativeGraph(graph);
-    graphToRun = { graph };
+    graphToRun = {graph};
   }
 
   yield* asyncGen<BreadboardRunResult>(async (next) => {
@@ -61,27 +61,27 @@ export async function* runGraph(
     const machine = new TraversalMachine(graph, resumeFrom, start);
     if (!resumeFrom) {
       await probe?.report?.({
-        type: "graphstart",
+        type: 'graphstart',
         data: {
           graph: graphToRun.graph,
-          graphId: graphToRun.subGraphId || "",
+          graphId: graphToRun.subGraphId || '',
           path: invocationPath,
           timestamp: timestamp(),
         },
       });
     }
 
-    let remainingOutputs: { result: TraversalResult; path: number[] } | null =
+    let remainingOutputs: {result: TraversalResult; path: number[]} | null =
       null;
 
     for await (const result of machine) {
       context?.signal?.throwIfAborted();
 
       invocationId++;
-      const { inputs, descriptor, missingInputs } = result;
+      const {inputs, descriptor, missingInputs} = result;
 
       await probe?.report?.({
-        type: "edge",
+        type: 'edge',
         data: {
           edge: result.current,
           to: path(),
@@ -92,7 +92,7 @@ export async function* runGraph(
 
       if (result.skip) {
         await probe?.report?.({
-          type: "skip",
+          type: 'skip',
           data: {
             node: descriptor,
             inputs,
@@ -105,7 +105,7 @@ export async function* runGraph(
       }
 
       await probe?.report?.({
-        type: "nodestart",
+        type: 'nodestart',
         data: {
           node: descriptor,
           inputs,
@@ -120,19 +120,19 @@ export async function* runGraph(
 
       let outputs: OutputValues | undefined = undefined;
 
-      if (descriptor.type === "input") {
+      if (descriptor.type === 'input') {
         await next(new InputStageResult(result, invocationId, path()));
         await bubbleUpInputsIfNeeded(
           graph,
           context,
           descriptor,
           result,
-          path()
+          path(),
         );
         outputs = result.outputs
           ? await resolveBoardCapabilities(result.outputs, context, graph.url)
           : undefined;
-      } else if (descriptor.type === "output") {
+      } else if (descriptor.type === 'output') {
         if (
           !(await bubbleUpOutputsIfNeeded(inputs, descriptor, context, path()))
         ) {
@@ -142,11 +142,11 @@ export async function* runGraph(
         remainingOutputs = null;
       } else {
         outputs = await nodeInvoker.invokeNode(result, path());
-        remainingOutputs = { result, path: path() };
+        remainingOutputs = {result, path: path()};
       }
 
       await probe?.report?.({
-        type: "nodeend",
+        type: 'nodeend',
         data: {
           node: descriptor,
           inputs,
@@ -173,14 +173,14 @@ export async function* runGraph(
             inputs: remainingOutputs.result.outputs || {},
           },
           oldInvocationId,
-          remainingOutputs.path
-        )
+          remainingOutputs.path,
+        ),
       );
     }
 
     await probe?.report?.({
-      type: "graphend",
-      data: { path: invocationPath, timestamp: timestamp() },
+      type: 'graphend',
+      data: {path: invocationPath, timestamp: timestamp()},
     });
   });
 }

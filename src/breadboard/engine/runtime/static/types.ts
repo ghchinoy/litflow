@@ -5,7 +5,7 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import { NodeIdentifier, Outcome } from "@breadboard-ai/types";
+import {NodeIdentifier, Outcome} from '@breadboard-ai/types';
 
 /**
  * Very WIP, sketching out reactive Model + Controller

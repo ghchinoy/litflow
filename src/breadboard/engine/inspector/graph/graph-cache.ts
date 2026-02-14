@@ -11,9 +11,9 @@ import {
   InspectableGraph,
   InspectableGraphCache,
   InspectableSubgraphs,
-} from "@breadboard-ai/types";
+} from '@breadboard-ai/types';
 
-export { GraphCache };
+export {GraphCache};
 
 type GraphFactory = (graphId: GraphIdentifier) => InspectableGraph;
 
@@ -27,9 +27,9 @@ class GraphCache implements InspectableGraphCache {
 
   rebuild(graph: GraphDescriptor) {
     this.#graphs = new Map(
-      Object.keys(graph.graphs || []).map((id) => [id, this.#factory(id)])
+      Object.keys(graph.graphs || []).map((id) => [id, this.#factory(id)]),
     );
-    this.#graphs.set("", this.#factory(""));
+    this.#graphs.set('', this.#factory(''));
   }
 
   get(id: GraphIdentifier): InspectableGraph | undefined {

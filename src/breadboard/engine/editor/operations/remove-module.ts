@@ -12,12 +12,12 @@ import type {
   InspectableGraph,
   ModuleIdentifier,
   SingleEditResult,
-} from "@breadboard-ai/types";
+} from '@breadboard-ai/types';
 
 export class RemoveModule implements EditOperation {
   async can(
     id: ModuleIdentifier,
-    inspector: InspectableGraph
+    inspector: InspectableGraph,
   ): Promise<SingleEditResult> {
     if (!inspector.moduleById(id)) {
       return {
@@ -35,16 +35,16 @@ export class RemoveModule implements EditOperation {
 
   async do(
     spec: EditSpec,
-    context: EditOperationContext
+    context: EditOperationContext,
   ): Promise<SingleEditResult> {
-    if (spec.type !== "removemodule") {
+    if (spec.type !== 'removemodule') {
       throw new Error(
-        `Editor API integrity error: expected type "removemodule", received "${spec.type}" instead.`
+        `Editor API integrity error: expected type "removemodule", received "${spec.type}" instead.`,
       );
     }
-    const { id } = spec;
-    const { graph, mutable } = context;
-    const inspector = mutable.graphs.get("")!;
+    const {id} = spec;
+    const {graph, mutable} = context;
+    const inspector = mutable.graphs.get('')!;
     const can = await this.can(id, inspector);
     if (!can.success) {
       return can;
@@ -53,7 +53,7 @@ export class RemoveModule implements EditOperation {
     if (!graph.modules) {
       return {
         success: false,
-        error: `Modules do not exist on graph`,
+        error: 'Modules do not exist on graph',
       };
     }
 

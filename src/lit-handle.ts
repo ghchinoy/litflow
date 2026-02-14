@@ -1,6 +1,6 @@
-import { LitElement, html } from 'lit';
-import { customElement, property } from 'lit/decorators.js';
-import { Position } from '@xyflow/system';
+import {LitElement, html} from 'lit';
+import {customElement, property} from 'lit/decorators.js';
+import {Position} from '@xyflow/system';
 
 @customElement('lit-handle')
 export class LitHandle extends LitElement {
@@ -8,16 +8,16 @@ export class LitHandle extends LitElement {
     return this;
   }
 
-  @property({ type: String, reflect: true })
+  @property({type: String, reflect: true})
   type: 'source' | 'target' = 'source';
 
-  @property({ type: String, reflect: true, attribute: 'data-handlepos' })
+  @property({type: String, reflect: true, attribute: 'data-handlepos'})
   position: Position = Position.Top;
 
-  @property({ type: String, reflect: true, attribute: 'data-handleid' })
+  @property({type: String, reflect: true, attribute: 'data-handleid'})
   handleId?: string;
 
-  @property({ type: String, reflect: true, attribute: 'data-nodeid' })
+  @property({type: String, reflect: true, attribute: 'data-nodeid'})
   nodeId?: string;
 
   constructor() {
@@ -29,18 +29,20 @@ export class LitHandle extends LitElement {
   private _onPointerDown(e: MouseEvent | TouchEvent) {
     e.stopPropagation();
     const nodeId = this.getAttribute('data-nodeid');
-    
-    this.dispatchEvent(new CustomEvent('handle-pointer-down', {
-      bubbles: true,
-      composed: true,
-      detail: {
-        event: e,
-        handleId: this.handleId,
-        nodeId,
-        type: this.type,
-        handleDomNode: this,
-      }
-    }));
+
+    this.dispatchEvent(
+      new CustomEvent('handle-pointer-down', {
+        bubbles: true,
+        composed: true,
+        detail: {
+          event: e,
+          handleId: this.handleId,
+          nodeId,
+          type: this.type,
+          handleDomNode: this,
+        },
+      }),
+    );
   }
 
   connectedCallback() {
@@ -52,20 +54,29 @@ export class LitHandle extends LitElement {
   }
 
   updated(changedProperties: Map<string, any>) {
-    if (changedProperties.has('nodeId') || changedProperties.has('handleId') || changedProperties.has('type')) {
-      this.setAttribute('data-id', `lit-flow-${this.nodeId || ''}-${this.handleId || ''}-${this.type}`);
+    if (
+      changedProperties.has('nodeId') ||
+      changedProperties.has('handleId') ||
+      changedProperties.has('type')
+    ) {
+      this.setAttribute(
+        'data-id',
+        `lit-flow-${this.nodeId || ''}-${this.handleId || ''}-${this.type}`,
+      );
     }
   }
 
   render() {
     return html`
-      <div style="
+      <div
+        style="
         width: 100%;
         height: 100%;
         background: inherit;
         border-radius: inherit;
         pointer-events: none;
-      "></div>
+      "
+      ></div>
     `;
   }
 }

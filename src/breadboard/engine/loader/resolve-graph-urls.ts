@@ -5,11 +5,11 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import { GraphDescriptor, GraphToRun, LLMContent } from "@breadboard-ai/types";
-import { Template, graphUrlLike } from "@breadboard-ai/utils";
-import { isLLMContent, isLLMContentArray } from "../../data/common.js";
+import {GraphDescriptor, GraphToRun, LLMContent} from '@breadboard-ai/types';
+import {Template, graphUrlLike} from '@breadboard-ai/utils';
+import {isLLMContent, isLLMContentArray} from '../../data/common.js';
 
-export { resolveGraphUrls };
+export {resolveGraphUrls};
 
 /**
  * Walks over the GraphDescriptor specified in GraphToRun and resolves all
@@ -20,7 +20,7 @@ export { resolveGraphUrls };
  * @returns a new instance of GraphToRun
  */
 function resolveGraphUrls(graphToRun: GraphToRun): GraphToRun {
-  const { graph: mainGraph, subGraphId, moduleId } = graphToRun;
+  const {graph: mainGraph, subGraphId, moduleId} = graphToRun;
   if (moduleId) {
     return graphToRun;
   }
@@ -28,19 +28,19 @@ function resolveGraphUrls(graphToRun: GraphToRun): GraphToRun {
   if (!graph) {
     console.warn(
       `Subgraph "${subGraphId}" of "${mainGraph.title}" was not found,
-      this graph will not be runnable`
+      this graph will not be runnable`,
     );
     return graphToRun;
   }
   const base = urlFromString(mainGraph.url);
   if (!base) {
     console.warn(
-      `Graph "${graph.title}" does not have a URL. Very likely, this graph will not be runnable.`
+      `Graph "${graph.title}" does not have a URL. Very likely, this graph will not be runnable.`,
     );
     return graphToRun;
   }
 
-  const resolved: GraphDescriptor = { ...graph };
+  const resolved: GraphDescriptor = {...graph};
 
   // First, walk through all node types and for the URL-like ones, make
   // them absolute.
@@ -49,7 +49,7 @@ function resolveGraphUrls(graphToRun: GraphToRun): GraphToRun {
   // contains templates, make them absolute.
 
   resolved.nodes = graph.nodes.map((node) => {
-    let { type, configuration } = node;
+    let {type, configuration} = node;
     if (graphUrlLike(node.type)) {
       type = new URL(node.type, base).href;
     }
@@ -62,10 +62,10 @@ function resolveGraphUrls(graphToRun: GraphToRun): GraphToRun {
             return [port, value.map((content) => resolveParts(content, base))];
           }
           return [port, value];
-        })
+        }),
       );
     }
-    return { ...node, type, configuration };
+    return {...node, type, configuration};
   });
 
   const result = subGraphId
@@ -78,23 +78,23 @@ function resolveGraphUrls(graphToRun: GraphToRun): GraphToRun {
       }
     : resolved;
 
-  return { ...graphToRun, graph: result };
+  return {...graphToRun, graph: result};
 }
 
 function resolveParts(content: LLMContent, base: URL): LLMContent {
   return {
     ...content,
     parts: content.parts.map((part) => {
-      if ("text" in part) {
+      if ('text' in part) {
         const text = new Template(part.text).transform((part) => {
-          if (part.type === "tool") {
+          if (part.type === 'tool') {
             if (graphUrlLike(part.path)) {
-              return { ...part, path: new URL(part.path, base).href };
+              return {...part, path: new URL(part.path, base).href};
             }
           }
           return part;
         });
-        return { text };
+        return {text};
       }
       return part;
     }),

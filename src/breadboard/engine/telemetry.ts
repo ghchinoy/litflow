@@ -11,10 +11,10 @@ import type {
   NodeMetadata,
   OutputValues,
   Probe,
-} from "@breadboard-ai/types";
-import { RunnableModuleTelemetry } from "@breadboard-ai/types/sandbox.js";
+} from '@breadboard-ai/types';
+import {RunnableModuleTelemetry} from '@breadboard-ai/types/sandbox.js';
 
-export { Telemetry };
+export {Telemetry};
 
 type Context = {
   probe?: Probe;
@@ -33,15 +33,15 @@ class Telemetry implements RunnableModuleTelemetry {
 
   constructor(
     public readonly probe: Probe,
-    public readonly path: number[]
+    public readonly path: number[],
   ) {}
 
   async startModule() {
     await this.probe.report?.({
-      type: "graphstart",
+      type: 'graphstart',
       data: {
         graph: virtualGraph(),
-        graphId: "",
+        graphId: '',
         path: this.path,
         timestamp: timestamp(),
       },
@@ -51,11 +51,11 @@ class Telemetry implements RunnableModuleTelemetry {
   async startCapability(
     type: string,
     inputs: InputValues,
-    metadata?: NodeMetadata
+    metadata?: NodeMetadata,
   ): Promise<number> {
     const path = ++this.index;
     await this.probe.report?.({
-      type: "nodestart",
+      type: 'nodestart',
       data: {
         node: this.#getDescriptor(type, metadata),
         inputs,
@@ -70,10 +70,10 @@ class Telemetry implements RunnableModuleTelemetry {
     type: string,
     path: number,
     inputs: InputValues,
-    outputs: OutputValues
+    outputs: OutputValues,
   ) {
     await this.probe.report?.({
-      type: "nodeend",
+      type: 'nodeend',
       data: {
         node: this.#getDescriptor(type),
         inputs,
@@ -87,7 +87,7 @@ class Telemetry implements RunnableModuleTelemetry {
 
   async endModule() {
     await this.probe.report?.({
-      type: "graphend",
+      type: 'graphend',
       data: {
         path: this.path,
         timestamp: timestamp(),

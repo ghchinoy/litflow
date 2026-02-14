@@ -11,9 +11,9 @@ import type {
   InspectablePortList,
   NodeIdentifier,
   NodePortChanges,
-} from "@breadboard-ai/types";
+} from '@breadboard-ai/types';
 
-export { PortCache };
+export {PortCache};
 
 type NodePortMap = Map<NodeIdentifier, InspectableNodePorts>;
 
@@ -27,12 +27,12 @@ class PortCache {
 
   reconcilePorts(
     incoming: InspectableNodePorts,
-    existing?: InspectableNodePorts
+    existing?: InspectableNodePorts,
   ): PortsUpdate {
     if (!existing) {
       return this.createNewSnapshot(incoming);
     }
-    throw new Error("Not implemented");
+    throw new Error('Not implemented');
   }
 
   createNewSnapshot(incoming: InspectableNodePorts): PortsUpdate {
@@ -57,7 +57,7 @@ class PortCache {
 
   current(
     graphId: GraphIdentifier,
-    nodeId: NodeIdentifier
+    nodeId: NodeIdentifier,
   ): InspectableNodePorts | undefined {
     return this.#map.get(graphId)?.get(nodeId);
   }
@@ -65,7 +65,7 @@ class PortCache {
   getChanges(
     graphId: GraphIdentifier,
     nodeId: NodeIdentifier,
-    ports: InspectableNodePorts
+    ports: InspectableNodePorts,
   ): NodePortChanges {
     let graphPorts = this.#map.get(graphId);
     if (!graphPorts) {
@@ -73,7 +73,7 @@ class PortCache {
       this.#map.set(graphId, graphPorts);
     }
     const nodePorts = graphPorts.get(nodeId);
-    const { updated, changes } = this.reconcilePorts(ports, nodePorts);
+    const {updated, changes} = this.reconcilePorts(ports, nodePorts);
     graphPorts.set(nodeId, updated);
     return changes;
   }

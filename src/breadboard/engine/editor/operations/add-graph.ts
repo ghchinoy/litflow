@@ -10,22 +10,22 @@ import type {
   EditOperationContext,
   EditSpec,
   SingleEditResult,
-} from "@breadboard-ai/types";
+} from '@breadboard-ai/types';
 
-export { AddGraph };
+export {AddGraph};
 
 class AddGraph implements EditOperation {
   async do(
     edit: EditSpec,
-    context: EditOperationContext
+    context: EditOperationContext,
   ): Promise<SingleEditResult> {
-    if (edit.type !== "addgraph") {
+    if (edit.type !== 'addgraph') {
       throw new Error(
-        `Editor API integrity error: expected type "addgraph", received "${edit.type}" instead.`
+        `Editor API integrity error: expected type "addgraph", received "${edit.type}" instead.`,
       );
     }
-    const { id, graph: subgraph } = edit;
-    const { graph, mutable } = context;
+    const {id, graph: subgraph} = edit;
+    const {graph, mutable} = context;
 
     if (graph.graphs?.[id]) {
       return {

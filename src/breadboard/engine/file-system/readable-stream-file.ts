@@ -13,10 +13,10 @@ import type {
   FileSystemWriteResult,
   LLMContent,
   Outcome,
-} from "@breadboard-ai/types";
-import { err } from "@breadboard-ai/utils";
+} from '@breadboard-ai/types';
+import {err} from '@breadboard-ai/utils';
 
-export { ReadableStreamFile };
+export {ReadableStreamFile};
 
 class ReadableStreamFile implements FileSystemFile {
   readonly data: LLMContent[] = [];
@@ -25,17 +25,17 @@ class ReadableStreamFile implements FileSystemFile {
 
   async read(_inflate: boolean, start?: number): Promise<FileSystemReadResult> {
     if (start !== undefined && start !== 0) {
-      return err(`Reading partial streams is not supported.`);
+      return err('Reading partial streams is not supported.');
     }
 
     const reader = this.stream.getReader();
     try {
-      const { value, done } = await reader.read();
-      return { data: value ? [value] : [], done };
+      const {value, done} = await reader.read();
+      return {data: value ? [value] : [], done};
     } catch (e) {
       const error = e as Error;
-      if (error.name === "AbortError") {
-        return err(`Run stopped`);
+      if (error.name === 'AbortError') {
+        return err('Run stopped');
       }
       return err(`Unable to read stream: ${(e as Error).message}`);
     } finally {
@@ -44,15 +44,15 @@ class ReadableStreamFile implements FileSystemFile {
   }
 
   async append(): Promise<Outcome<void>> {
-    return err(`Can't write to a read-only stream`);
+    return err("Can't write to a read-only stream");
   }
 
   copy(): Outcome<FileSystemFile> {
-    return err(`Copying read-only streams is not supported`);
+    return err('Copying read-only streams is not supported');
   }
 
   queryEntry(path: FileSystemPath): FileSystemQueryEntry {
-    return { path, length: 0, stream: true };
+    return {path, length: 0, stream: true};
   }
 
   async delete(): Promise<FileSystemWriteResult> {

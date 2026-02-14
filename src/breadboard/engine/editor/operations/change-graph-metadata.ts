@@ -10,20 +10,20 @@ import type {
   EditOperationContext,
   EditSpec,
   SingleEditResult,
-} from "@breadboard-ai/types";
-import { GraphDescriptorHandle } from "../../inspector/graph/graph-descriptor-handle.js";
+} from '@breadboard-ai/types';
+import {GraphDescriptorHandle} from '../../inspector/graph/graph-descriptor-handle.js';
 
 export class ChangeGraphMetadata implements EditOperation {
   async do(
     spec: EditSpec,
-    context: EditOperationContext
+    context: EditOperationContext,
   ): Promise<SingleEditResult> {
-    if (spec.type !== "changegraphmetadata") {
+    if (spec.type !== 'changegraphmetadata') {
       throw new Error(
-        `Editor API integrity error: expected type "changegraphmetadata", received "${spec.type}" instead.`
+        `Editor API integrity error: expected type "changegraphmetadata", received "${spec.type}" instead.`,
       );
     }
-    const { metadata, graphId, title, description } = spec;
+    const {metadata, graphId, title, description} = spec;
 
     const handle = GraphDescriptorHandle.create(context.graph, graphId);
     if (!handle.success) {

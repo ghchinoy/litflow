@@ -5,4 +5,4 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-export { blank, blankLLMContent } from "./blank.js";
+export {blank, blankLLMContent} from './blank.js';

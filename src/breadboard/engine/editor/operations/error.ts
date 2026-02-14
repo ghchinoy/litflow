@@ -5,9 +5,9 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import type { GraphIdentifier, SingleEditResult } from "@breadboard-ai/types";
+import type {GraphIdentifier, SingleEditResult} from '@breadboard-ai/types';
 
-export { error, errorNoInspect };
+export {error, errorNoInspect};
 
 function errorNoInspect(graphId: GraphIdentifier) {
   return error(`Unable to inspect graph with the id of "${graphId}"`);

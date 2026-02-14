@@ -12,9 +12,9 @@ import type {
   InspectableEdge,
   InspectablePort,
   MutableGraph,
-} from "@breadboard-ai/types";
-import { InspectableEdgeType } from "@breadboard-ai/types";
-export { Edge };
+} from '@breadboard-ai/types';
+import {InspectableEdgeType} from '@breadboard-ai/types';
+export {Edge};
 
 /**
  * This helper is necessary because both "*" and "" are valid representations
@@ -24,8 +24,8 @@ export { Edge };
  * @returns
  */
 export const fixUpStarEdge = (edge: EdgeDescriptor): EdgeDescriptor => {
-  if (edge.out === "*") {
-    return { ...edge, in: "" };
+  if (edge.out === '*') {
+    return {...edge, in: ''};
   }
   return edge;
 };
@@ -38,14 +38,14 @@ export const fixUpStarEdge = (edge: EdgeDescriptor): EdgeDescriptor => {
  * @returns
  */
 export const unfixUpStarEdge = (edge: EdgeDescriptor): EdgeDescriptor => {
-  if (edge.out === "*") {
-    return { ...edge, in: "*" };
+  if (edge.out === '*') {
+    return {...edge, in: '*'};
   }
   return edge;
 };
 
 export const fixupConstantEdge = (edge: EdgeDescriptor): EdgeDescriptor => {
-  const { constant, ...rest } = edge;
+  const {constant, ...rest} = edge;
   if (constant === false) {
     return rest;
   }
@@ -60,7 +60,7 @@ class Edge implements InspectableEdge {
   constructor(
     mutable: MutableGraph,
     edge: EdgeDescriptor,
-    graphId: GraphIdentifier
+    graphId: GraphIdentifier,
   ) {
     this.#mutable = mutable;
     this.#edge = edge;
@@ -74,11 +74,11 @@ class Edge implements InspectableEdge {
   get from() {
     if (!this.#mutable) {
       throw new Error(
-        `Unable to access "from": this edge was deleted and is no longer part of the graph`
+        'Unable to access "from": this edge was deleted and is no longer part of the graph',
       );
     }
     const from = this.#mutable.nodes.get(this.#edge.from, this.#graphId);
-    console.assert(from, "From node not found when getting from.");
+    console.assert(from, 'From node not found when getting from.');
     return from!;
   }
 
@@ -89,22 +89,22 @@ class Edge implements InspectableEdge {
   get to() {
     if (!this.#mutable) {
       throw new Error(
-        `Unable to access "to": this edge was deleted and is no longer part of the graph`
+        'Unable to access "to": this edge was deleted and is no longer part of the graph',
       );
     }
     const to = this.#mutable.nodes.get(this.#edge.to, this.#graphId);
-    console.assert(to, "To node not found when getting to.");
+    console.assert(to, 'To node not found when getting to.');
     return to!;
   }
 
   get in() {
-    const edgein = this.#edge.out === "*" ? "*" : this.#edge.in;
+    const edgein = this.#edge.out === '*' ? '*' : this.#edge.in;
     return edgein as string;
   }
 
   get type() {
-    if (this.#edge.out === "*") return InspectableEdgeType.Star;
-    if (this.#edge.out === "") return InspectableEdgeType.Control;
+    if (this.#edge.out === '*') return InspectableEdgeType.Star;
+    if (this.#edge.out === '') return InspectableEdgeType.Control;
     if (this.#edge.constant) return InspectableEdgeType.Constant;
     return InspectableEdgeType.Ordinary;
   }

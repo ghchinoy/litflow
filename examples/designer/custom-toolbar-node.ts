@@ -1,16 +1,18 @@
-import { LitElement, html } from 'lit';
-import { customElement, property } from 'lit/decorators.js';
+import {LitElement, html} from 'lit';
+import {customElement, property} from 'lit/decorators.js';
 
 @customElement('custom-toolbar-node')
 export class CustomToolbarNode extends LitElement {
-  createRenderRoot() { return this; }
-  
-  @property({ type: Object }) data: any = {};
-  @property({ type: String }) nodeId = '';
-  @property({ type: Boolean }) selected = false;
-  @property({ type: Boolean }) resizable = false;
+  createRenderRoot() {
+    return this;
+  }
 
-  willUpdate(changedProperties: Map<string, any>) {
+  @property({type: Object}) data: any = {};
+  @property({type: String}) nodeId = '';
+  @property({type: Boolean}) selected = false;
+  @property({type: Boolean}) resizable = false;
+
+  willUpdate(_changedProperties: Map<string, any>) {
     if (this.hasAttribute('selected') !== this.selected) {
       this.selected = this.hasAttribute('selected');
     }
@@ -19,21 +21,26 @@ export class CustomToolbarNode extends LitElement {
   render() {
     const label = this.data ? this.data.label : '';
     return html`
-      <lit-node 
-        .data="${this.data}" 
-        .nodeId="${this.nodeId}" 
+      <lit-node
+        .data="${this.data}"
+        .nodeId="${this.nodeId}"
         ?selected="${this.selected}"
         ?resizable="${this.resizable}"
         label="${label}"
       >
-        ${this.selected 
-          ? html`
-            <lit-node-toolbar slot="toolbar">
-              <button @click="${(e: MouseEvent) => this._duplicate(e)}">Duplicate</button>
-              <button @click="${(e: MouseEvent) => this._delete(e)}" style="color: var(--md-sys-color-error)">Delete</button>
-            </lit-node-toolbar>` 
-          : ''
-        }
+        ${this.selected
+          ? html` <lit-node-toolbar slot="toolbar">
+              <button @click="${(e: MouseEvent) => this._duplicate(e)}">
+                Duplicate
+              </button>
+              <button
+                @click="${(e: MouseEvent) => this._delete(e)}"
+                style="color: var(--md-sys-color-error)"
+              >
+                Delete
+              </button>
+            </lit-node-toolbar>`
+          : ''}
         <div style="padding: 10px; font-size: 12px; color: #666;">
           Custom content area.
         </div>
@@ -46,13 +53,13 @@ export class CustomToolbarNode extends LitElement {
     const flow = document.getElementById('flow') as any;
     const node = flow.nodes.find((n: any) => n.id === this.nodeId);
     if (!node) return;
-    
+
     const newNode = JSON.parse(JSON.stringify(node));
     newNode.id = 'node_' + Date.now();
     newNode.position.x += 50;
     newNode.position.y += 50;
     newNode.selected = false;
-    
+
     flow.nodes = [...flow.nodes, newNode];
   }
 

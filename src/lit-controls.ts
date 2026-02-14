@@ -1,12 +1,14 @@
-import { LitElement, html, css } from 'lit';
-import { customElement, property } from 'lit/decorators.js';
-import { SignalWatcher } from '@lit-labs/signals';
-import { type PanZoomInstance } from '@xyflow/system';
+import {LitElement, html, css} from 'lit';
+import {customElement, property} from 'lit/decorators.js';
+import {SignalWatcher} from '@lit-labs/signals';
+import {type PanZoomInstance} from '@xyflow/system';
 
 type Constructor<T> = new (...args: any[]) => T;
 
 @customElement('lit-controls')
-export class LitControls extends (SignalWatcher as <T extends Constructor<LitElement>>(base: T) => T)(LitElement) {
+export class LitControls extends (
+  SignalWatcher as <T extends Constructor<LitElement>>(base: T) => T
+)(LitElement) {
   static styles = css`
     :host {
       display: block;
@@ -36,7 +38,9 @@ export class LitControls extends (SignalWatcher as <T extends Constructor<LitEle
       cursor: pointer;
       padding: 0;
       color: var(--md-sys-color-on-surface-variant);
-      transition: background-color 0.2s ease, color 0.2s ease;
+      transition:
+        background-color 0.2s ease,
+        color 0.2s ease;
     }
 
     button:hover {
@@ -51,7 +55,7 @@ export class LitControls extends (SignalWatcher as <T extends Constructor<LitEle
     }
   `;
 
-  @property({ type: Object })
+  @property({type: Object})
   panZoom?: PanZoomInstance;
 
   private _zoomIn() {
@@ -63,22 +67,30 @@ export class LitControls extends (SignalWatcher as <T extends Constructor<LitEle
   }
 
   private _fitView() {
-    this.dispatchEvent(new CustomEvent('fit-view', {
-      bubbles: true,
-      composed: true
-    }));
+    this.dispatchEvent(
+      new CustomEvent('fit-view', {
+        bubbles: true,
+        composed: true,
+      }),
+    );
   }
 
   render() {
     return html`
       <button @click="${this._zoomIn}" title="Zoom In">
-        <svg viewBox="0 0 24 24"><path d="M19 13h-6v6h-2v-6H5v-2h6V5h2v6h6v2z"/></svg>
+        <svg viewBox="0 0 24 24">
+          <path d="M19 13h-6v6h-2v-6H5v-2h6V5h2v6h6v2z" />
+        </svg>
       </button>
       <button @click="${this._zoomOut}" title="Zoom Out">
-        <svg viewBox="0 0 24 24"><path d="M19 13H5v-2h14v2z"/></svg>
+        <svg viewBox="0 0 24 24"><path d="M19 13H5v-2h14v2z" /></svg>
       </button>
       <button @click="${this._fitView}" title="Fit View">
-        <svg viewBox="0 0 24 24"><path d="M6 16h12V8H6v8zm2-6h8v4H8v-4zM4 4h16v16H4V4zm2 2v12h12V6H6z"/></svg>
+        <svg viewBox="0 0 24 24">
+          <path
+            d="M6 16h12V8H6v8zm2-6h8v4H8v-4zM4 4h16v16H4V4zm2 2v12h12V6H6z"
+          />
+        </svg>
       </button>
     `;
   }

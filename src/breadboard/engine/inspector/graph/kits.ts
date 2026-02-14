@@ -19,44 +19,44 @@ import type {
   NodeHandlers,
   NodeTypeDescriberOptions,
   NodeTypeIdentifier,
-} from "@breadboard-ai/types";
-import { graphUrlLike } from "@breadboard-ai/utils";
-import { GraphNodeType } from "./graph-node-type.js";
-import { portsFromHandler } from "./ports.js";
-import { describeInput, describeOutput } from "./schemas.js";
+} from '@breadboard-ai/types';
+import {graphUrlLike} from '@breadboard-ai/utils';
+import {GraphNodeType} from './graph-node-type.js';
+import {portsFromHandler} from './ports.js';
+import {describeInput, describeOutput} from './schemas.js';
 
-export { createBuiltInKit, KitCache };
+export {createBuiltInKit, KitCache};
 
 function unreachableCode() {
   return function () {
-    throw new Error("This code should be never reached.");
+    throw new Error('This code should be never reached.');
   };
 }
 
 function createBuiltInKit(): Kit {
   return {
-    title: "Built-in Kit",
-    description: "A kit containing built-in Breadboard nodes",
-    url: "",
+    title: 'Built-in Kit',
+    description: 'A kit containing built-in Breadboard nodes',
+    url: '',
     handlers: {
       input: {
         metadata: {
-          title: "Input",
+          title: 'Input',
           description:
-            "The input node. Use it to request inputs for your board.",
+            'The input node. Use it to request inputs for your board.',
           help: {
-            url: "https://breadboard-ai.github.io/breadboard/docs/reference/kits/built-in/#the-input-node",
+            url: 'https://breadboard-ai.github.io/breadboard/docs/reference/kits/built-in/#the-input-node',
           },
         },
         invoke: unreachableCode(),
       },
       output: {
         metadata: {
-          title: "Output",
+          title: 'Output',
           description:
-            "The output node. Use it to provide outputs from your board.",
+            'The output node. Use it to provide outputs from your board.',
           help: {
-            url: "https://breadboard-ai.github.io/breadboard/docs/reference/kits/built-in/#the-output-node",
+            url: 'https://breadboard-ai.github.io/breadboard/docs/reference/kits/built-in/#the-output-node',
           },
         },
         invoke: unreachableCode(),
@@ -64,10 +64,10 @@ function createBuiltInKit(): Kit {
       comment: {
         metadata: {
           description:
-            "A comment node. Use this to put additional information on your board",
-          title: "Comment",
-          icon: "comment",
-          tags: ["quick-access", "core"],
+            'A comment node. Use this to put additional information on your board',
+          title: 'Comment',
+          icon: 'comment',
+          tags: ['quick-access', 'core'],
           order: 2,
         },
         invoke: unreachableCode(),
@@ -79,24 +79,24 @@ function createBuiltInKit(): Kit {
 const createBuiltInInspectableKit = (): InspectableKit => {
   return {
     descriptor: {
-      title: "Built-in Kit",
-      description: "A kit containing built-in Breadboard nodes",
-      url: "",
+      title: 'Built-in Kit',
+      description: 'A kit containing built-in Breadboard nodes',
+      url: '',
     },
     nodeTypes: [
-      new BuiltInNodeType("input", describeInput, {
-        title: "Input",
-        description: "The input node. Use it to request inputs for your board.",
+      new BuiltInNodeType('input', describeInput, {
+        title: 'Input',
+        description: 'The input node. Use it to request inputs for your board.',
         help: {
-          url: "https://breadboard-ai.github.io/breadboard/docs/reference/kits/built-in/#the-input-node",
+          url: 'https://breadboard-ai.github.io/breadboard/docs/reference/kits/built-in/#the-input-node',
         },
       }),
-      new BuiltInNodeType("output", describeOutput, {
-        title: "Output",
+      new BuiltInNodeType('output', describeOutput, {
+        title: 'Output',
         description:
-          "The output node. Use it to provide outputs from your board.",
+          'The output node. Use it to provide outputs from your board.',
         help: {
-          url: "https://breadboard-ai.github.io/breadboard/docs/reference/kits/built-in/#the-output-node",
+          url: 'https://breadboard-ai.github.io/breadboard/docs/reference/kits/built-in/#the-output-node',
         },
       }),
     ],
@@ -105,7 +105,7 @@ const createBuiltInInspectableKit = (): InspectableKit => {
 
 const collectKits = (
   mutable: MutableGraph,
-  _graph: GraphDescriptor
+  _graph: GraphDescriptor,
 ): InspectableKit[] => {
   const kits = mutable.store.kits;
   return [
@@ -129,7 +129,7 @@ const collectKits = (
 
 const collectNodeTypes = (
   handlers: NodeHandlers,
-  mutable: MutableGraph
+  mutable: MutableGraph,
 ): InspectableNodeType[] => {
   return Object.entries(handlers)
     .sort()
@@ -159,7 +159,7 @@ class KitNodeType implements InspectableNodeType {
   }
 
   currentMetadata(): NodeHandlerMetadata {
-    return "metadata" in this.#handler ? this.#handler.metadata || {} : {};
+    return 'metadata' in this.#handler ? this.#handler.metadata || {} : {};
   }
 
   async ports(): Promise<InspectableNodePorts> {
@@ -171,7 +171,7 @@ class BuiltInNodeType extends KitNodeType {
   constructor(
     type: string,
     describer: (options: NodeTypeDescriberOptions) => NodeDescriberResult,
-    metadata: NodeHandlerMetadata
+    metadata: NodeHandlerMetadata,
   ) {
     super(type, {
       invoke: async () => {},
@@ -202,7 +202,7 @@ class KitCache implements InspectableKitCache {
     const kits = collectKits(this.#mutable, graph);
 
     this.#types = new Map(
-      kits.flatMap((kit) => kit.nodeTypes.map((type) => [type.type(), type]))
+      kits.flatMap((kit) => kit.nodeTypes.map((type) => [type.type(), type])),
     );
   }
 }

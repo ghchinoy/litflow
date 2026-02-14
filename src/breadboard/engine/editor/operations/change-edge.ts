@@ -13,20 +13,20 @@ import type {
   GraphIdentifier,
   InspectableGraph,
   SingleEditResult,
-} from "@breadboard-ai/types";
-import { fixUpStarEdge } from "../../inspector/graph/edge.js";
-import { GraphDescriptorHandle } from "../../inspector/graph/graph-descriptor-handle.js";
-import { edgesEqual, findEdgeIndex } from "../edge.js";
-import { AddEdge } from "./add-edge.js";
-import { errorNoInspect } from "./error.js";
-import { RemoveEdge } from "./remove-edge.js";
+} from '@breadboard-ai/types';
+import {fixUpStarEdge} from '../../inspector/graph/edge.js';
+import {GraphDescriptorHandle} from '../../inspector/graph/graph-descriptor-handle.js';
+import {edgesEqual, findEdgeIndex} from '../edge.js';
+import {AddEdge} from './add-edge.js';
+import {errorNoInspect} from './error.js';
+import {RemoveEdge} from './remove-edge.js';
 
 export class ChangeEdge implements EditOperation {
   async can(
     from: EditableEdgeSpec,
     to: EditableEdgeSpec,
     inspector: InspectableGraph,
-    graphId: GraphIdentifier
+    graphId: GraphIdentifier,
   ): Promise<SingleEditResult> {
     if (edgesEqual(from, to)) {
       return {
@@ -52,15 +52,15 @@ export class ChangeEdge implements EditOperation {
 
   async do(
     spec: EditSpec,
-    context: EditOperationContext
+    context: EditOperationContext,
   ): Promise<SingleEditResult> {
-    if (spec.type !== "changeedge") {
+    if (spec.type !== 'changeedge') {
       throw new Error(
-        `Editor API integrity error: expected type "changeedge", received "${spec.type}" instead.`
+        `Editor API integrity error: expected type "changeedge", received "${spec.type}" instead.`,
       );
     }
-    const { from, to, graphId } = spec;
-    const { mutable } = context;
+    const {from, to, graphId} = spec;
+    const {mutable} = context;
     const inspector = mutable.graphs.get(graphId);
     if (!inspector) {
       return errorNoInspect(graphId);
@@ -100,8 +100,8 @@ export class ChangeEdge implements EditOperation {
     return {
       success: true,
       affectedNodes: [
-        { id: edge.from, graphId },
-        { id: edge.to, graphId },
+        {id: edge.from, graphId},
+        {id: edge.to, graphId},
       ],
       affectedModules: [],
       affectedGraphs: [graphId],

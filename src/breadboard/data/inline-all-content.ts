@@ -10,11 +10,11 @@ import {
   NodeValue,
   Outcome,
   OutputValues,
-} from "@breadboard-ai/types";
-import { asBase64, isLLMContentArray, transformDataParts } from "./common.js";
-import { err, ok } from "@breadboard-ai/utils";
+} from '@breadboard-ai/types';
+import {asBase64, isLLMContentArray, transformDataParts} from './common.js';
+import {err, ok} from '@breadboard-ai/utils';
 
-export { inlineAllContent };
+export {inlineAllContent};
 
 async function inlineHtmlBlobUrls(html: string): Promise<string> {
   const blobUrls = findBlobUrlsInHtml(html);
@@ -24,43 +24,43 @@ async function inlineHtmlBlobUrls(html: string): Promise<string> {
 
   const replacements = (
     await Promise.all(
-      blobUrls.map(async ({ start, end, blobId }) => {
+      blobUrls.map(async ({start, end, blobId}) => {
         // Let's not trust the raw URL. We instead extract the blob ID from the
         // URL if it looks like a blob URL, and then construct a new safe blob
         // URL from scratch. This way there is no way for generated HTML to
         // trigger an unsafe fetch.
         const safeUrl = new URL(
           `/board/blobs/${encodeURIComponent(blobId)}`,
-          document.location.origin
+          document.location.origin,
         );
         const response = await fetch(safeUrl);
         if (!response.ok) {
           console.error(
             `${response.status} error fetching blob`,
             safeUrl,
-            await response.text()
+            await response.text(),
           );
           return null;
         }
         const blob = await response.blob();
         const base64 = await asBase64(blob);
         const dataUrl = `data:${blob.type};base64,${base64}`;
-        return { start, end, replacement: dataUrl };
-      })
+        return {start, end, replacement: dataUrl};
+      }),
     )
   ).filter((replacement) => replacement != null);
 
   // Apply replacements reverse so that indices remain correct.
   replacements.sort((a, b) => b.start - a.start);
-  for (const { start, end, replacement } of replacements) {
+  for (const {start, end, replacement} of replacements) {
     html = html.slice(0, start) + replacement + html.slice(end);
   }
   return html;
 }
 
 function findBlobUrlsInHtml(
-  str: string
-): Array<{ start: number; end: number; blobId: string }> {
+  str: string,
+): Array<{start: number; end: number; blobId: string}> {
   const results = [];
   const matches = str.matchAll(/https?:\/\/[^/]+\/board\/blobs\/([a-z0-9-]+)/g);
   for (const match of matches) {
@@ -76,13 +76,13 @@ function findBlobUrlsInHtml(
 async function inlineAllContent(
   transformer: DataPartTransformer,
   outputs: OutputValues,
-  shareableGraphUrl: string
+  shareableGraphUrl: string,
 ): Promise<Outcome<OutputValues>> {
   const finalOutputValues = structuredClone(outputs);
   if (!transformer) {
-    return err(`Board Server does not support data part transformation`);
+    return err('Board Server does not support data part transformation');
   }
-  const errors: { $error: string }[] = [];
+  const errors: {$error: string}[] = [];
   await Promise.all(
     Object.entries(finalOutputValues).map(async ([key, value]) => {
       if (!isLLMContentArray(value)) {
@@ -93,8 +93,8 @@ async function inlineAllContent(
       const inlined = await transformDataParts(
         new URL(shareableGraphUrl),
         value,
-        "inline",
-        transformer
+        'inline',
+        transformer,
       );
       if (!ok(inlined)) {
         console.error(`Error inlining results content for ${key}`, inlined);
@@ -106,8 +106,8 @@ async function inlineAllContent(
       for (const content of inlined) {
         for (const part of content.parts) {
           if (
-            "inlineData" in part &&
-            part.inlineData.mimeType === "text/html" &&
+            'inlineData' in part &&
+            part.inlineData.mimeType === 'text/html' &&
             part.inlineData.data
           ) {
             const html = part.inlineData.data;
@@ -117,7 +117,7 @@ async function inlineAllContent(
       }
 
       finalOutputValues[key] = inlined as NodeValue;
-    })
+    }),
   );
   if (errors.length > 0) {
     return errors[0];

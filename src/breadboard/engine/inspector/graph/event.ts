@@ -10,9 +10,9 @@ import {
   GraphStoreUpdateEvent,
   MainGraphIdentifier,
   NodeIdentifier,
-} from "@breadboard-ai/types";
+} from '@breadboard-ai/types';
 
-export { UpdateEvent };
+export {UpdateEvent};
 
 const eventInit = {
   bubbles: true,
@@ -21,15 +21,15 @@ const eventInit = {
 };
 
 class UpdateEvent extends Event implements GraphStoreUpdateEvent {
-  static eventName = "update";
+  static eventName = 'update';
 
   constructor(
     public readonly mainGraphId: MainGraphIdentifier,
     public readonly graphId: GraphIdentifier,
     public readonly nodeId: NodeIdentifier,
     public readonly affectedGraphs: MainGraphIdentifier[],
-    public readonly topologyChange: boolean
+    public readonly topologyChange: boolean,
   ) {
-    super(UpdateEvent.eventName, { ...eventInit });
+    super(UpdateEvent.eventName, {...eventInit});
   }
 }

@@ -10,11 +10,11 @@ import type {
   EditTransform,
   EditTransformResult,
   GraphIdentifier,
-} from "@breadboard-ai/types";
-import { GraphDescriptorHandle } from "../../inspector/graph/graph-descriptor-handle.js";
-import { MoveToGraphTransform } from "./move-to-graph.js";
+} from '@breadboard-ai/types';
+import {GraphDescriptorHandle} from '../../inspector/graph/graph-descriptor-handle.js';
+import {MoveToGraphTransform} from './move-to-graph.js';
 
-export { MergeGraphTransform };
+export {MergeGraphTransform};
 
 class MergeGraphTransform implements EditTransform {
   #source: GraphIdentifier;
@@ -26,7 +26,7 @@ class MergeGraphTransform implements EditTransform {
   }
 
   async apply(context: EditOperationContext): Promise<EditTransformResult> {
-    const { graph } = context;
+    const {graph} = context;
 
     const handle = GraphDescriptorHandle.create(graph, this.#source);
     if (!handle.success) {
@@ -38,7 +38,7 @@ class MergeGraphTransform implements EditTransform {
     const moving = await new MoveToGraphTransform(
       all,
       this.#source,
-      this.#mergeInto
+      this.#mergeInto,
     ).apply(context);
 
     if (!moving.success) {
@@ -46,13 +46,13 @@ class MergeGraphTransform implements EditTransform {
     }
 
     const removingGraph = await context.apply(
-      [{ type: "removegraph", id: this.#source }],
-      ""
+      [{type: 'removegraph', id: this.#source}],
+      '',
     );
     if (!removingGraph.success) {
       return removingGraph;
     }
 
-    return { success: true };
+    return {success: true};
   }
 }

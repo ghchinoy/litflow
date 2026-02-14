@@ -5,7 +5,7 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import { CapabilitiesManagerImpl } from "./runtime/legacy.js";
+import {CapabilitiesManagerImpl} from './runtime/legacy.js';
 import type {
   InputValues,
   Kit,
@@ -15,12 +15,12 @@ import type {
   NodeHandlerContext,
   NodeHandlerObject,
   Schema,
-} from "@breadboard-ai/types";
-import { err, ok } from "@breadboard-ai/utils";
-import { RunnableModuleFactory } from "@breadboard-ai/types/sandbox.js";
-import { Telemetry } from "./telemetry.js";
+} from '@breadboard-ai/types';
+import {err, ok} from '@breadboard-ai/utils';
+import {RunnableModuleFactory} from '@breadboard-ai/types/sandbox.js';
+import {Telemetry} from './telemetry.js';
 
-export { addRunModule };
+export {addRunModule};
 
 /**
  * This is likely too limiting and crude for the long term, but it works well
@@ -41,11 +41,11 @@ function findHandler(handlerName: string, kits?: Kit[]) {
 }
 
 function addRunModule(factory: RunnableModuleFactory, kits: Kit[]): Kit[] {
-  const existingRunModule = findHandler("runModule", kits);
+  const existingRunModule = findHandler('runModule', kits);
   const originalDescriber =
     (existingRunModule &&
-    typeof existingRunModule !== "string" &&
-    "describe" in existingRunModule
+    typeof existingRunModule !== 'string' &&
+    'describe' in existingRunModule
       ? existingRunModule.describe
       : undefined) ??
     (() => ({
@@ -58,26 +58,26 @@ function addRunModule(factory: RunnableModuleFactory, kits: Kit[]): Kit[] {
       url: import.meta.url,
       handlers: {
         runModule: {
-          invoke: async ({ $module, ...inputs }, context) => {
+          invoke: async ({$module, ...inputs}, context) => {
             const graph = context.outerGraph;
 
             const moduleDeclaration = graph?.modules;
             if (!moduleDeclaration) {
               return {
-                $error: `Unable to run module: no modules found within board ${context.board?.url || "uknown board"}`,
+                $error: `Unable to run module: no modules found within board ${context.board?.url || 'uknown board'}`,
               };
             }
             const telemetry = Telemetry.create(context);
             const mutable = await getMutableGraph(context);
             if (!mutable) {
-              return err(`Unable to create runnable module: invalid graph`);
+              return err('Unable to create runnable module: invalid graph');
             }
 
             const module = await factory.createRunnableModule(
               mutable,
               graph,
               context,
-              new CapabilitiesManagerImpl(context)
+              new CapabilitiesManagerImpl(context),
             );
             if (!ok(module)) {
               return err(`Unable to create runnable module: ${module.$error}`);
@@ -86,7 +86,7 @@ function addRunModule(factory: RunnableModuleFactory, kits: Kit[]): Kit[] {
             const result = await module.invoke(
               $module as string,
               inputs,
-              telemetry
+              telemetry,
             );
             return result as InputValues;
           },
@@ -97,9 +97,9 @@ function addRunModule(factory: RunnableModuleFactory, kits: Kit[]): Kit[] {
             /**
              * The context in which the node is described.
              */
-            context?: NodeDescriberContext
+            context?: NodeDescriberContext,
           ) => {
-            const { $module } = inputs || {};
+            const {$module} = inputs || {};
             if (context) {
               const graph = context.outerGraph;
               const moduleDeclaration = graph?.modules;
@@ -109,7 +109,7 @@ function addRunModule(factory: RunnableModuleFactory, kits: Kit[]): Kit[] {
                   const module = await factory.createRunnableModule(
                     mutable,
                     graph,
-                    context
+                    context,
                   );
                   if (ok(module)) {
                     try {
@@ -120,12 +120,12 @@ function addRunModule(factory: RunnableModuleFactory, kits: Kit[]): Kit[] {
                       })) as NodeDescriberResult;
                       return {
                         inputSchema: {
-                          type: "object",
+                          type: 'object',
                           properties: {
                             $module: {
-                              type: "string",
-                              title: "Module ID",
-                              behavior: ["config", "module"],
+                              type: 'string',
+                              title: 'Module ID',
+                              behavior: ['config', 'module'],
                             },
                             ...result.inputSchema.properties,
                           },
@@ -145,7 +145,7 @@ function addRunModule(factory: RunnableModuleFactory, kits: Kit[]): Kit[] {
               inputs,
               inputSchema,
               outputSchema,
-              context
+              context,
             );
           },
         } satisfies NodeHandlerObject,
@@ -156,10 +156,10 @@ function addRunModule(factory: RunnableModuleFactory, kits: Kit[]): Kit[] {
 }
 
 async function getMutableGraph(
-  context: NodeHandlerContext
+  context: NodeHandlerContext,
 ): Promise<MutableGraph | undefined> {
   if (!context.graphStore) return;
-  const { graphStore, outerGraph } = context;
+  const {graphStore, outerGraph} = context;
   if (!outerGraph) return;
   const mainGraphId = graphStore.getByDescriptor(outerGraph);
   if (!mainGraphId.success) return;

@@ -13,13 +13,13 @@ import type {
   NodeIdentifier,
   NodeMetadata,
   SingleEditResult,
-} from "@breadboard-ai/types";
-import { errorNoInspect } from "./error.js";
+} from '@breadboard-ai/types';
+import {errorNoInspect} from './error.js';
 
 export class ChangeMetadata implements EditOperation {
   async can(
     id: NodeIdentifier,
-    inspector: InspectableGraph
+    inspector: InspectableGraph,
   ): Promise<SingleEditResult> {
     const node = inspector.nodeById(id);
     if (!node) {
@@ -46,15 +46,15 @@ export class ChangeMetadata implements EditOperation {
 
   async do(
     spec: EditSpec,
-    context: EditOperationContext
+    context: EditOperationContext,
   ): Promise<SingleEditResult> {
-    if (spec.type !== "changemetadata") {
+    if (spec.type !== 'changemetadata') {
       throw new Error(
-        `Editor API integrity error: expected type "changemetadata", received "${spec.type}" instead.`
+        `Editor API integrity error: expected type "changemetadata", received "${spec.type}" instead.`,
       );
     }
-    const { id, metadata, graphId, reset = false } = spec;
-    const { mutable } = context;
+    const {id, metadata, graphId, reset = false} = spec;
+    const {mutable} = context;
     const inspector = mutable.graphs.get(graphId);
     if (!inspector) {
       return errorNoInspect(graphId);
@@ -65,11 +65,11 @@ export class ChangeMetadata implements EditOperation {
     const node = inspector.nodeById(id);
     if (!node) {
       const error = `Unknown node with id "${id}"`;
-      return { success: false, error };
+      return {success: false, error};
     }
     const visualOnly = this.#isVisualOnly(
       metadata,
-      node.descriptor.metadata || {}
+      node.descriptor.metadata || {},
     );
     const oldMetadata = node.descriptor.metadata;
     if (reset) {
@@ -80,7 +80,7 @@ export class ChangeMetadata implements EditOperation {
         ...metadata,
       };
     }
-    const affectedNodes = visualOnly ? [] : [{ id, graphId }];
+    const affectedNodes = visualOnly ? [] : [{id, graphId}];
     return {
       success: true,
       visualOnly,

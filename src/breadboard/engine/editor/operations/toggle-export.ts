@@ -12,26 +12,26 @@ import type {
   GraphIdentifier,
   ModuleIdentifier,
   SingleEditResult,
-} from "@breadboard-ai/types";
+} from '@breadboard-ai/types';
 
 export class ToggleExport implements EditOperation {
   async do(
     spec: EditSpec,
-    context: EditOperationContext
+    context: EditOperationContext,
   ): Promise<SingleEditResult> {
-    if (spec.type !== "toggleexport") {
+    if (spec.type !== 'toggleexport') {
       throw new Error(
-        `Editor API integrity error: expected type "toggleexport", received "${spec.type}" instead.`
+        `Editor API integrity error: expected type "toggleexport", received "${spec.type}" instead.`,
       );
     }
-    const { id, exportType: type } = spec;
-    const { mutable } = context;
+    const {id, exportType: type} = spec;
+    const {mutable} = context;
 
     let exportId;
     const affectedGraphs: GraphIdentifier[] = [];
     const affectedModules: ModuleIdentifier[] = [];
 
-    if (type === "imperative") {
+    if (type === 'imperative') {
       // toggle module export.
       const moduleId = id as ModuleIdentifier;
       if (!mutable.graph.modules?.[moduleId]) {
@@ -45,7 +45,7 @@ export class ToggleExport implements EditOperation {
     } else {
       // toggle graph export.
       const graphId = id as GraphIdentifier;
-      if (graphId !== "" && !mutable.graph.graphs?.[graphId]) {
+      if (graphId !== '' && !mutable.graph.graphs?.[graphId]) {
         return {
           success: false,
           error: `Unable to toggle export: graph "${graphId}" does not exist.`,

@@ -14,27 +14,27 @@ import {
   OutputValues,
   Schema,
   TraversalResult,
-} from "@breadboard-ai/types";
-import { err } from "@breadboard-ai/utils";
-import { bubbleUpInputsIfNeeded, bubbleUpOutputsIfNeeded } from "../bubble.js";
-import { FileSystemHandlerFactory } from "./file-system-handler-factory.js";
-import { invokeDescriber } from "./invoke-describer.js";
+} from '@breadboard-ai/types';
+import {err} from '@breadboard-ai/utils';
+import {bubbleUpInputsIfNeeded, bubbleUpOutputsIfNeeded} from '../bubble.js';
+import {FileSystemHandlerFactory} from './file-system-handler-factory.js';
+import {invokeDescriber} from './invoke-describer.js';
 import {
   CapabilitiesManager,
   CapabilitySpec,
   Capability,
-} from "@breadboard-ai/types/sandbox.js";
-import { invokeGraph } from "../run/invoke-graph.js";
-import { getGraphDescriptor } from "../../loader/capability.js";
+} from '@breadboard-ai/types/sandbox.js';
+import {invokeGraph} from '../run/invoke-graph.js';
+import {getGraphDescriptor} from '../../loader/capability.js';
 
-export { CapabilitiesManagerImpl };
+export {CapabilitiesManagerImpl};
 
 function createInvokeHandler(context: NodeHandlerContext): Capability {
   return (async (inputs: InputValues, invocationPath: number[]) => {
     try {
-      const { $board, ...args } = inputs;
-      if (!$board || typeof $board !== "string") {
-        return err(`The "$board" argument is required to invoke`);
+      const {$board, ...args} = inputs;
+      if (!$board || typeof $board !== 'string') {
+        return err('The "$board" argument is required to invoke');
       }
       const graph = await getGraphDescriptor($board, context);
       if (!graph.success) {
@@ -44,15 +44,15 @@ function createInvokeHandler(context: NodeHandlerContext): Capability {
       // Otherwise, use the previous base.
       const base = context.board?.url && new URL(context.board?.url);
       const descriptor: NodeDescriptor = {
-        id: `invoke-called-from-run-module`,
-        type: "invoke",
+        id: 'invoke-called-from-run-module',
+        type: 'invoke',
       };
       const invocationContext: NodeHandlerContext = base
-        ? { ...context, base, invocationPath, descriptor }
-        : { ...context, invocationPath, descriptor };
+        ? {...context, base, invocationPath, descriptor}
+        : {...context, invocationPath, descriptor};
 
       return maybeUnwrapError(
-        await invokeGraph(graph, args, invocationContext)
+        await invokeGraph(graph, args, invocationContext),
       );
     } catch (e) {
       return err((e as Error).message);
@@ -62,47 +62,47 @@ function createInvokeHandler(context: NodeHandlerContext): Capability {
 
 function maybeUnwrapError(o: void | OutputValues): void | OutputValues {
   if (!o) return o;
-  if (!("$error" in o)) return o;
+  if (!('$error' in o)) return o;
 
-  let { $error } = o;
+  let {$error} = o;
 
   let m = {};
 
-  if ($error && typeof $error === "object" && "error" in $error) {
-    const error = $error.error as { message: string };
-    if ("metadata" in $error) {
-      m = { metadata: $error.metadata };
+  if ($error && typeof $error === 'object' && 'error' in $error) {
+    const error = $error.error as {message: string};
+    if ('metadata' in $error) {
+      m = {metadata: $error.metadata};
     }
     $error = error.message;
   }
 
-  return { ...o, $error, ...m };
+  return {...o, $error, ...m};
 }
 
 function createInputHandler(context: NodeHandlerContext) {
   return (async (allInputs: InputValues, invocationPath: number[]) => {
-    const { schema, $metadata } = allInputs;
+    const {schema, $metadata} = allInputs;
     const graphMetadata: GraphInlineMetadata = {};
     const descriptor: NodeDescriptor = {
-      id: "input-from-run-module",
-      type: "input",
+      id: 'input-from-run-module',
+      type: 'input',
       configuration: {
         schema: {
           ...(schema as Schema),
-          behavior: ["bubble"],
+          behavior: ['bubble'],
         } satisfies Schema,
       },
     };
     if ($metadata) {
       descriptor.metadata = $metadata as NodeMetadata;
     }
-    const result = { inputs: { schema } } as unknown as TraversalResult;
+    const result = {inputs: {schema}} as unknown as TraversalResult;
     await bubbleUpInputsIfNeeded(
       graphMetadata,
       context,
       descriptor,
       result,
-      invocationPath
+      invocationPath,
     );
     return result.outputs;
   }) as Capability;
@@ -112,16 +112,16 @@ function createOutputHandler(context: NodeHandlerContext) {
   return (async (allInputs: InputValues, invocationPath: number[]) => {
     const schema = allInputs.schema as Schema;
     const descriptor: NodeDescriptor = {
-      id: "output-from-run-module",
-      type: "output",
+      id: 'output-from-run-module',
+      type: 'output',
       configuration: {
         schema: {
           ...schema,
-          behavior: ["bubble"],
+          behavior: ['bubble'],
         } satisfies Schema,
       },
     };
-    const { $metadata, ...inputs } = allInputs;
+    const {$metadata, ...inputs} = allInputs;
     const metadata = $metadata as NodeMetadata | undefined;
     if (metadata) {
       descriptor.metadata = metadata;
@@ -130,9 +130,9 @@ function createOutputHandler(context: NodeHandlerContext) {
       inputs,
       descriptor,
       context,
-      invocationPath
+      invocationPath,
     );
-    return { delivered };
+    return {delivered};
   }) as Capability;
 }
 
@@ -152,13 +152,13 @@ type DescribeOutputs = {
 function createDescribeHandler(context: NodeHandlerContext) {
   return (async (
     inputs: DescribeInputs,
-    _invocationPath: number[]
+    _invocationPath: number[],
   ): Promise<DescribeOutputs> => {
     const graphStore = context.graphStore;
     if (!graphStore) {
-      return { $error: "Unable to describe: GraphStore is unavailable." };
+      return {$error: 'Unable to describe: GraphStore is unavailable.'};
     }
-    if (typeof inputs.url !== "string") {
+    if (typeof inputs.url !== 'string') {
       return {
         $error: `Unable to describe: "${inputs.url}" is not a string`,
       };
@@ -185,7 +185,7 @@ function createDescribeHandler(context: NodeHandlerContext) {
           inputs.inputSchema,
           inputs.outputSchema,
           new CapabilitiesManagerImpl(context),
-          false
+          false,
         );
         if (!result) {
           return {
@@ -236,17 +236,17 @@ class CapabilitiesManagerImpl implements CapabilitiesManager {
 
     this.#dummies = Object.fromEntries(
       [
-        "invoke",
-        "input",
-        "output",
-        "describe",
-        "query",
-        "read",
-        "write",
-        "blob",
+        'invoke',
+        'input',
+        'output',
+        'describe',
+        'query',
+        'read',
+        'write',
+        'blob',
       ].map((name) => {
-        return [name, () => ({ $error: "Capability not available" })];
-      })
+        return [name, () => ({$error: 'Capability not available'})];
+      }),
     );
     return this.#dummies;
   }

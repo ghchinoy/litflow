@@ -5,15 +5,15 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import { isImperativeGraph, toDeclarativeGraph } from "@breadboard-ai/utils";
+import {isImperativeGraph, toDeclarativeGraph} from '@breadboard-ai/utils';
 import type {
   GraphDescriptor,
   GraphIdentifier,
   ModuleIdentifier,
   Result,
-} from "@breadboard-ai/types";
+} from '@breadboard-ai/types';
 
-export { GraphDescriptorHandle };
+export {GraphDescriptorHandle};
 
 class GraphDescriptorHandle {
   #graph: GraphDescriptor;
@@ -22,10 +22,10 @@ class GraphDescriptorHandle {
 
   private constructor(
     graph: GraphDescriptor,
-    public readonly graphId: GraphIdentifier
+    public readonly graphId: GraphIdentifier,
   ) {
     if (isImperativeGraph(graph)) {
-      const { main } = graph;
+      const {main} = graph;
       graph = toDeclarativeGraph(graph);
       this.#imperativeMain = main;
     }
@@ -51,7 +51,7 @@ class GraphDescriptorHandle {
 
   static create(
     graph: GraphDescriptor,
-    graphId: GraphIdentifier
+    graphId: GraphIdentifier,
   ): Result<GraphDescriptorHandle> {
     if (graphId && !graph.graphs?.[graphId]) {
       return {
@@ -59,12 +59,12 @@ class GraphDescriptorHandle {
         error: `Unable to create a valid GraphDEscriptorHandle: subgraph "${graphId}" is not in the graph.`,
       };
     }
-    return { success: true, result: new GraphDescriptorHandle(graph, graphId) };
+    return {success: true, result: new GraphDescriptorHandle(graph, graphId)};
   }
 }
 
 function maybeURL(url?: string): URL | undefined {
-  url = url || "";
+  url = url || '';
   try {
     return new URL(url);
   } catch {

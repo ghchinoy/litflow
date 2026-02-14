@@ -13,14 +13,10 @@ import type {
   InspectableDescriberResultCacheEntry,
   NodeDescriberResult,
   NodeIdentifier,
-} from "@breadboard-ai/types";
-import {
-  hash,
-  SnapshotUpdater,
-  SnapshotUpdaterArgs,
-} from "@breadboard-ai/utils";
+} from '@breadboard-ai/types';
+import {hash, SnapshotUpdater, SnapshotUpdaterArgs} from '@breadboard-ai/utils';
 
-export { DescribeResultCache };
+export {DescribeResultCache};
 
 type MapItem = SnapshotUpdater<NodeDescriberResult>;
 
@@ -43,9 +39,9 @@ class DescribeResultCache implements InspectableDescriberResultCache {
 
   get(
     id: NodeIdentifier,
-    graphId: GraphIdentifier
+    graphId: GraphIdentifier,
   ): InspectableDescriberResultCacheEntry {
-    const hash = computeHash({ id, graphId });
+    const hash = computeHash({id, graphId});
     let result = this.#map.get(hash);
     if (result) {
       return result.snapshot();

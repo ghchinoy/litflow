@@ -13,17 +13,17 @@ import type {
   GraphIdentifier,
   InspectableGraph,
   SingleEditResult,
-} from "@breadboard-ai/types";
-import { fixUpStarEdge } from "../../inspector/graph/edge.js";
-import { GraphDescriptorHandle } from "../../inspector/graph/graph-descriptor-handle.js";
-import { findEdgeIndex } from "../edge.js";
-import { errorNoInspect } from "./error.js";
+} from '@breadboard-ai/types';
+import {fixUpStarEdge} from '../../inspector/graph/edge.js';
+import {GraphDescriptorHandle} from '../../inspector/graph/graph-descriptor-handle.js';
+import {findEdgeIndex} from '../edge.js';
+import {errorNoInspect} from './error.js';
 
 export class RemoveEdge implements EditOperation {
   async can(
     spec: EditableEdgeSpec,
     inspector: InspectableGraph,
-    graphId: GraphIdentifier
+    graphId: GraphIdentifier,
   ): Promise<SingleEditResult> {
     if (!inspector.hasEdge(spec)) {
       return {
@@ -34,8 +34,8 @@ export class RemoveEdge implements EditOperation {
     return {
       success: true,
       affectedNodes: [
-        { id: spec.from, graphId },
-        { id: spec.to, graphId },
+        {id: spec.from, graphId},
+        {id: spec.to, graphId},
       ],
       affectedModules: [],
       affectedGraphs: [],
@@ -45,16 +45,16 @@ export class RemoveEdge implements EditOperation {
 
   async do(
     spec: EditSpec,
-    context: EditOperationContext
+    context: EditOperationContext,
   ): Promise<SingleEditResult> {
-    if (spec.type !== "removeedge") {
+    if (spec.type !== 'removeedge') {
       throw new Error(
-        `Editor API integrity error: expected type "removeedge", received "${spec.type}" instead.`
+        `Editor API integrity error: expected type "removeedge", received "${spec.type}" instead.`,
       );
     }
     let edge = spec.edge;
-    const { graphId } = spec;
-    const { mutable } = context;
+    const {graphId} = spec;
+    const {mutable} = context;
     const inspector = mutable.graphs.get(graphId);
     if (!inspector) {
       return errorNoInspect(graphId);
@@ -78,8 +78,8 @@ export class RemoveEdge implements EditOperation {
     return {
       success: true,
       affectedNodes: [
-        { id: edge.from, graphId },
-        { id: edge.to, graphId },
+        {id: edge.from, graphId},
+        {id: edge.to, graphId},
       ],
       affectedModules: [],
       affectedGraphs: [graphId],

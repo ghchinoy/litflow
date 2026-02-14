@@ -11,24 +11,24 @@ import type {
   FileSystemPath,
   LLMContent,
   Outcome,
-} from "@breadboard-ai/types";
-import { ok } from "@breadboard-ai/utils";
+} from '@breadboard-ai/types';
+import {ok} from '@breadboard-ai/utils';
 
-export { transformBlobs };
+export {transformBlobs};
 
 type TransformOutcome = Outcome<DataPart>;
 
 async function transformBlobs(
   path: FileSystemPath,
   data: LLMContent[],
-  pipeline: FileSystemBlobTransform[]
+  pipeline: FileSystemBlobTransform[],
 ): Promise<Outcome<LLMContent[]>> {
   const result: LLMContent[] = [];
   for (const entry of data) {
     const parts: DataPart[] = [];
     for (const part of entry.parts) {
       let newPart: TransformOutcome = part;
-      if ("inlineData" in newPart || "storedData" in newPart) {
+      if ('inlineData' in newPart || 'storedData' in newPart) {
         for (const transformer of pipeline) {
           newPart = await transformer.transform(path, newPart);
           if (!ok(newPart)) {
@@ -38,7 +38,7 @@ async function transformBlobs(
       }
       parts.push(newPart);
     }
-    result.push({ ...entry, parts });
+    result.push({...entry, parts});
   }
   return result;
 }

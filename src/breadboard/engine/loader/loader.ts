@@ -12,11 +12,11 @@ import type {
   GraphLoaderResult,
   GraphProvider,
   GraphToRun,
-} from "@breadboard-ai/types";
-import { ModuleIdentifier } from "@breadboard-ai/types";
+} from '@breadboard-ai/types';
+import {ModuleIdentifier} from '@breadboard-ai/types';
 
-export const SENTINEL_BASE_URL = new URL("sentinel://sentinel/sentinel");
-const MODULE_PREFIX = "module:";
+export const SENTINEL_BASE_URL = new URL('sentinel://sentinel/sentinel');
+const MODULE_PREFIX = 'module:';
 
 export {
   getGraphUrl,
@@ -41,17 +41,17 @@ function getGraphUrlComponents(url: URL): {
   if (graphId.startsWith(MODULE_PREFIX)) {
     return {
       mainGraphUrl,
-      graphId: "",
+      graphId: '',
       moduleId: graphId.slice(MODULE_PREFIX.length),
     };
   } else if (graphId) {
-    return { mainGraphUrl, graphId };
+    return {mainGraphUrl, graphId};
   }
-  return { mainGraphUrl, graphId: "" };
+  return {mainGraphUrl, graphId: ''};
 }
 
 function resolveGraph(graphToRun: GraphToRun): GraphDescriptor {
-  const { graph, subGraphId, moduleId } = graphToRun;
+  const {graph, subGraphId, moduleId} = graphToRun;
   if (moduleId) {
     const title = graph.modules?.[moduleId]?.metadata?.title || moduleId;
     const description =
@@ -59,14 +59,14 @@ function resolveGraph(graphToRun: GraphToRun): GraphDescriptor {
     const url = graph.url?.startsWith(MODULE_PREFIX)
       ? graph.url
       : `${MODULE_PREFIX}${moduleId}:${graph.url}`;
-    return { ...graph, main: moduleId, url, title, description };
+    return {...graph, main: moduleId, url, title, description};
   }
   return subGraphId ? graph.graphs![subGraphId] : graph;
 }
 
 export const removeHash = (url: URL): URL => {
   const newURL = new URL(url.href);
-  newURL.hash = "";
+  newURL.hash = '';
   return newURL;
 };
 
@@ -79,7 +79,7 @@ export const baseURLFromString = (urlString: string | undefined) => {
     // Account for generated module URL, created in `resolveGraph`.
     if (urlString.startsWith(MODULE_PREFIX)) {
       // remove MODULE_PREFIX and moduleId
-      urlString = urlString.split(":").slice(2).join(":");
+      urlString = urlString.split(':').slice(2).join(':');
     }
     return new URL(urlString);
   }
@@ -101,19 +101,19 @@ export const baseURLFromContext = (context: GraphLoaderContext) => {
 
 function urlComponentsFromString(
   urlString: string,
-  context: GraphLoaderContext = {}
+  context: GraphLoaderContext = {},
 ): {
   mainGraphUrl: string;
   graphId: string;
   moduleId?: string;
 } {
   if (urlString.startsWith(MODULE_PREFIX)) {
-    const parts = urlString.split(":");
+    const parts = urlString.split(':');
     const moduleId = parts[1];
     return {
-      graphId: "",
+      graphId: '',
       moduleId,
-      mainGraphUrl: parts.slice(2).join(":"),
+      mainGraphUrl: parts.slice(2).join(':'),
     };
   }
   return getGraphUrlComponents(getGraphUrl(urlString, context));
@@ -135,21 +135,21 @@ export class Loader implements GraphLoader {
       if (capabilities.load) {
         const response = await provider.load(url);
         const graph: GraphDescriptor =
-          typeof response == "string" ? JSON.parse(response) : response;
+          typeof response === 'string' ? JSON.parse(response) : response;
         if (graph !== null) {
           // TODO(aomarks) This is a bit weird. We stick the resourcekey onto
           // the URL for the purposes of loading, because there isn't another
           // way to pass it through the loading process currently. But, most of
           // our code doesn't expect to see a resource key in the URL, so we
           // need to remove it from the graph JSON.
-          graph.url = url.href.replace(/\?resourcekey=[^/?&#]*/, "");
-          return { success: true, graph };
+          graph.url = url.href.replace(/\?resourcekey=[^/?&#]*/, '');
+          return {success: true, graph};
         }
       }
     }
     const error = `Unable to load graph from "${url.href}"`;
     console.warn(error);
-    return { success: false, error };
+    return {success: false, error};
   }
 
   async #loadOrWarn(url: URL): Promise<GraphLoaderResult> {
@@ -159,7 +159,7 @@ export class Loader implements GraphLoader {
   #getSubgraph(
     url: URL | null,
     hash: string,
-    supergraph: GraphDescriptor
+    supergraph: GraphDescriptor,
   ): GraphLoaderResult {
     const isModule = hash.startsWith(MODULE_PREFIX);
     if (isModule) {
@@ -168,36 +168,36 @@ export class Loader implements GraphLoader {
       if (!modules) {
         const error = `No modules to load "${moduleId}" from`;
         console.warn(error);
-        return { success: false, error };
+        return {success: false, error};
       }
       const module = modules[moduleId];
       if (!module) {
         const error = `No module found for module ID: ${moduleId}`;
         console.warn(error);
-        return { success: false, error };
+        return {success: false, error};
       }
-      return { success: true, graph: supergraph, moduleId };
+      return {success: true, graph: supergraph, moduleId};
     }
 
     const subgraphs = supergraph.graphs;
     if (!subgraphs) {
       const error = `No subgraphs to load "#${hash}" from`;
       console.warn(error);
-      return { success: false, error };
+      return {success: false, error};
     }
     const graph = subgraphs[hash];
     if (!graph) {
       const error = `No subgraph found for hash: #${hash}`;
       console.warn(error);
-      return { success: false, error };
+      return {success: false, error};
     }
     if (url) graph.url = url.href;
-    return { success: true, graph: supergraph, subGraphId: hash };
+    return {success: true, graph: supergraph, subGraphId: hash};
   }
 
   async load(
     path: string,
-    context: GraphLoaderContext
+    context: GraphLoaderContext,
   ): Promise<GraphLoaderResult> {
     const supergraph = context.outerGraph;
     // This is a special case, when we don't have URLs to resolve against.
@@ -205,7 +205,7 @@ export class Loader implements GraphLoader {
     // have its own URL. We can only query the supergraph directly.
     // No other URL resolution is possible.
     const isEphemeralSupergraph =
-      path.startsWith("#") && supergraph && !supergraph.url;
+      path.startsWith('#') && supergraph && !supergraph.url;
     if (isEphemeralSupergraph) {
       return this.#getSubgraph(null, path.substring(1), supergraph);
     }
@@ -238,7 +238,7 @@ export class Loader implements GraphLoader {
     return this.#getSubgraph(
       url,
       url.hash.substring(1),
-      loadedSupergraphResult.graph
+      loadedSupergraphResult.graph,
     );
   }
 }

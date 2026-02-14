@@ -13,12 +13,12 @@ import type {
   NodeDescriptor,
   NodeIdentifier,
   NodeTypeIdentifier,
-} from "@breadboard-ai/types";
-import { Node } from "./node.js";
+} from '@breadboard-ai/types';
+import {Node} from './node.js';
 
 type NodeFactory = (
   node: NodeDescriptor,
-  graphId: GraphIdentifier
+  graphId: GraphIdentifier,
 ) => InspectableNode;
 
 export class NodeCache implements InspectableNodeCache {
@@ -32,7 +32,7 @@ export class NodeCache implements InspectableNodeCache {
   }
 
   rebuild(graph: GraphDescriptor) {
-    graph.nodes.forEach((node) => this.#addNodeInternal(node, ""));
+    graph.nodes.forEach((node) => this.#addNodeInternal(node, ''));
     Object.entries(graph.graphs || {}).forEach(([graphId, graph]) => {
       graph.nodes.forEach((node) => this.#addNodeInternal(node, graphId));
     });
@@ -75,14 +75,14 @@ export class NodeCache implements InspectableNodeCache {
 
   byType(
     type: NodeTypeIdentifier,
-    graphId: GraphIdentifier
+    graphId: GraphIdentifier,
   ): InspectableNode[] {
     return this.#typeMap.get(graphId)?.get(type) || [];
   }
 
   get(
     id: NodeIdentifier,
-    graphId: GraphIdentifier
+    graphId: GraphIdentifier,
   ): InspectableNode | undefined {
     return this.#map.get(graphId)?.get(id);
   }
@@ -101,12 +101,12 @@ export class NodeCache implements InspectableNodeCache {
     const nodeMap = this.#map.get(graphId);
     if (!nodeMap) {
       console.error(
-        `Can't remove node "${id}": graph "${graphId}" was not found`
+        `Can't remove node "${id}": graph "${graphId}" was not found`,
       );
       return;
     }
     const node = nodeMap.get(id) as Node;
-    console.assert(node, "Node does not exist in cache.");
+    console.assert(node, 'Node does not exist in cache.');
     const type = node!.descriptor.type;
     const list = this.#typeMap?.get(graphId)?.get(type);
     if (list) {

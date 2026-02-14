@@ -11,10 +11,10 @@ import type {
   EditTransformResult,
   GraphIdentifier,
   NodeIdentifier,
-} from "@breadboard-ai/types";
-import { MoveToGraphTransform } from "./move-to-graph.js";
+} from '@breadboard-ai/types';
+import {MoveToGraphTransform} from './move-to-graph.js';
 
-export { MoveToNewGraphTransform };
+export {MoveToNewGraphTransform};
 
 class MoveToNewGraphTransform implements EditTransform {
   #nodes: NodeIdentifier[];
@@ -28,7 +28,7 @@ class MoveToNewGraphTransform implements EditTransform {
     source: GraphIdentifier,
     destination: GraphIdentifier,
     title: string,
-    description: string = ""
+    description: string = '',
   ) {
     this.#nodes = nodes;
     this.#source = source;
@@ -41,7 +41,7 @@ class MoveToNewGraphTransform implements EditTransform {
     const addingGraph = await context.apply(
       [
         {
-          type: "addgraph",
+          type: 'addgraph',
           id: this.#destination,
           graph: {
             title: this.#title,
@@ -51,7 +51,7 @@ class MoveToNewGraphTransform implements EditTransform {
           },
         },
       ],
-      ""
+      '',
     );
     if (!addingGraph.success) {
       return addingGraph;
@@ -60,13 +60,13 @@ class MoveToNewGraphTransform implements EditTransform {
     const moveToGraph = await new MoveToGraphTransform(
       this.#nodes,
       this.#source,
-      this.#destination
+      this.#destination,
     ).apply(context);
 
     if (!moveToGraph.success) {
       return moveToGraph;
     }
 
-    return { success: true };
+    return {success: true};
   }
 }

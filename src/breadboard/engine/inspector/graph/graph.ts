@@ -28,12 +28,12 @@ import type {
   NodeIdentifier,
   NodeTypeIdentifier,
   Outcome,
-} from "@breadboard-ai/types";
-import { ok } from "@breadboard-ai/utils";
-import { GraphDescriberManager } from "./graph-describer-manager.js";
-import { GraphQueries } from "./graph-queries.js";
+} from '@breadboard-ai/types';
+import {ok} from '@breadboard-ai/utils';
+import {GraphDescriberManager} from './graph-describer-manager.js';
+import {GraphQueries} from './graph-queries.js';
 
-export { Graph };
+export {Graph};
 
 class Graph implements InspectableGraph {
   #graphId: GraphIdentifier;
@@ -119,7 +119,7 @@ class Graph implements InspectableGraph {
 
   async describe(
     inputs?: InputValues,
-    context?: NodeDescriberContext
+    context?: NodeDescriberContext,
   ): Promise<NodeDescriberResult> {
     const manager = GraphDescriberManager.create(this.#graphId, this.#mutable);
     if (!ok(manager)) {

@@ -18,9 +18,9 @@ import type {
   NodeDescriptor,
   NodeMetadata,
   OutputValues,
-} from "@breadboard-ai/types";
-import { GraphQueries } from "./graph-queries.js";
-import { describerResultToPorts } from "./ports.js";
+} from '@breadboard-ai/types';
+import {GraphQueries} from './graph-queries.js';
+import {describerResultToPorts} from './ports.js';
 
 export class Node implements InspectableNode {
   descriptor: NodeDescriptor;
@@ -31,7 +31,7 @@ export class Node implements InspectableNode {
   constructor(
     descriptor: NodeDescriptor,
     graph: MutableGraph,
-    graphId: GraphIdentifier
+    graphId: GraphIdentifier,
   ) {
     this.descriptor = descriptor;
     this.#graph = graph;
@@ -48,13 +48,13 @@ export class Node implements InspectableNode {
 
   incoming(): InspectableEdge[] {
     return new GraphQueries(this.#graph, this.#graphId).incoming(
-      this.descriptor.id
+      this.descriptor.id,
     );
   }
 
   outgoing(): InspectableEdge[] {
     return new GraphQueries(this.#graph, this.#graphId).outgoing(
-      this.descriptor.id
+      this.descriptor.id,
     );
   }
 
@@ -68,17 +68,17 @@ export class Node implements InspectableNode {
 
   isStart(): boolean {
     return new GraphQueries(this.#graph, this.#graphId).isStart(
-      this.descriptor.id
+      this.descriptor.id,
     );
   }
 
   type(): InspectableNodeType {
     const type = new GraphQueries(this.#graph, this.#graphId).typeForNode(
-      this.descriptor.id
+      this.descriptor.id,
     );
     if (!type) {
       throw new Error(
-        `Possible integrity error: node ${this.descriptor.id} does not have a type`
+        `Possible integrity error: node ${this.descriptor.id} does not have a type`,
       );
     }
     return type;
@@ -95,7 +95,7 @@ export class Node implements InspectableNode {
   async describe(): Promise<NodeDescriberResult> {
     const describeEntry = this.#graph.describe.get(
       this.descriptor.id,
-      this.#graphId
+      this.#graphId,
     );
     return describeEntry.latest;
   }
@@ -103,31 +103,31 @@ export class Node implements InspectableNode {
   currentDescribe(): NodeDescriberResult {
     const describeEntry = this.#graph.describe.get(
       this.descriptor.id,
-      this.#graphId
+      this.#graphId,
     );
     return describeEntry.current;
   }
 
   currentPorts(
     inputValues?: InputValues,
-    outputValues?: OutputValues
+    outputValues?: OutputValues,
   ): InspectableNodePorts {
     const snapshot = this.#graph.describe.get(
       this.descriptor.id,
-      this.#graphId
+      this.#graphId,
     );
     return describerResultToPorts(
       this,
       snapshot.current,
       snapshot.updating,
       inputValues,
-      outputValues
+      outputValues,
     );
   }
 
   async ports(
     inputValues?: InputValues,
-    outputValues?: OutputValues
+    outputValues?: OutputValues,
   ): Promise<InspectableNodePorts> {
     const described = await this.describe();
     return describerResultToPorts(
@@ -135,7 +135,7 @@ export class Node implements InspectableNode {
       described,
       false,
       inputValues,
-      outputValues
+      outputValues,
     );
   }
 

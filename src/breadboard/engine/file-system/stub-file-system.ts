@@ -12,36 +12,36 @@ import type {
   FileSystemReadResult,
   FileSystemWriteResult,
   Outcome,
-} from "@breadboard-ai/types";
+} from '@breadboard-ai/types';
 
-export { StubFileSystem };
+export {StubFileSystem};
 
 class StubFileSystem implements FileSystem {
   query(): Promise<FileSystemQueryResult> {
-    throw new Error("Attempting to use stubbed-out file system.");
+    throw new Error('Attempting to use stubbed-out file system.');
   }
   read(): Promise<FileSystemReadResult> {
-    throw new Error("Attempting to use stubbed-out file system.");
+    throw new Error('Attempting to use stubbed-out file system.');
   }
   write(): Promise<FileSystemWriteResult> {
-    throw new Error("Attempting to use stubbed-out file system.");
+    throw new Error('Attempting to use stubbed-out file system.');
   }
   addStream(): Promise<Outcome<void>> {
-    throw new Error("Attempting to use stubbed-out file system.");
+    throw new Error('Attempting to use stubbed-out file system.');
   }
   close(): Promise<void> {
-    throw new Error("Attempting to use stubbed-out file system.");
+    throw new Error('Attempting to use stubbed-out file system.');
   }
   updateRunFileSystem(): FileSystem {
-    throw new Error("Attempting to use stubbed-out file system.");
+    throw new Error('Attempting to use stubbed-out file system.');
   }
   createRunFileSystem(): FileSystem {
-    throw new Error("Attempting to use stubbed-out file system.");
+    throw new Error('Attempting to use stubbed-out file system.');
   }
   createModuleFileSystem(): FileSystem {
-    throw new Error("Attempting to use stubbed-out file system.");
+    throw new Error('Attempting to use stubbed-out file system.');
   }
   env(): FileSystemEntry[] {
-    throw new Error("Attempting to use stubbed-out file system.");
+    throw new Error('Attempting to use stubbed-out file system.');
   }
 }

@@ -10,9 +10,9 @@ import type {
   EditableGraphSelectionResult,
   InspectableGraph,
   NodeIdentifier,
-} from "@breadboard-ai/types";
+} from '@breadboard-ai/types';
 
-export { computeSelection };
+export {computeSelection};
 
 /**
  * Creates a selection: a list of nodes and edges that will are associated
@@ -24,7 +24,7 @@ export { computeSelection };
  */
 function computeSelection(
   graph: InspectableGraph,
-  nodes: NodeIdentifier[]
+  nodes: NodeIdentifier[],
 ): EditableGraphSelectionResult {
   // First, let's make sure that all nodes are present in graph.
   const allPresent = nodes.every((id) => graph.nodeById(id));
@@ -39,7 +39,7 @@ function computeSelection(
   const edges: Edge[] = [];
   const dangling: Edge[] = [];
   graph.raw().edges.forEach((edge) => {
-    const { from, to } = edge;
+    const {from, to} = edge;
     const hasFrom = n.has(from);
     const hasTo = n.has(to);
     if (hasFrom && hasTo) {

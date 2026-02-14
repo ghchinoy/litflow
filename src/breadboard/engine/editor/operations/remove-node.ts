@@ -13,15 +13,15 @@ import type {
   InspectableGraph,
   NodeIdentifier,
   SingleEditResult,
-} from "@breadboard-ai/types";
-import { GraphDescriptorHandle } from "../../inspector/graph/graph-descriptor-handle.js";
-import { errorNoInspect } from "./error.js";
+} from '@breadboard-ai/types';
+import {GraphDescriptorHandle} from '../../inspector/graph/graph-descriptor-handle.js';
+import {errorNoInspect} from './error.js';
 
 export class RemoveNode implements EditOperation {
   async can(
     id: NodeIdentifier,
     inspector: InspectableGraph,
-    graphId: GraphIdentifier
+    graphId: GraphIdentifier,
   ): Promise<SingleEditResult> {
     const exists = !!inspector.nodeById(id);
     if (!exists) {
@@ -32,7 +32,7 @@ export class RemoveNode implements EditOperation {
     }
     return {
       success: true,
-      affectedNodes: [{ id, graphId }],
+      affectedNodes: [{id, graphId}],
       affectedModules: [],
       affectedGraphs: [],
       topologyChange: true,
@@ -41,15 +41,15 @@ export class RemoveNode implements EditOperation {
 
   async do(
     spec: EditSpec,
-    context: EditOperationContext
+    context: EditOperationContext,
   ): Promise<SingleEditResult> {
-    if (spec.type !== "removenode") {
+    if (spec.type !== 'removenode') {
       throw new Error(
-        `Editor API integrity error: expected type "removenode", received "${spec.type}" instead.`
+        `Editor API integrity error: expected type "removenode", received "${spec.type}" instead.`,
       );
     }
-    const { id, graphId } = spec;
-    const { mutable } = context;
+    const {id, graphId} = spec;
+    const {mutable} = context;
     const inspector = mutable.graphs.get(graphId);
     if (!inspector) {
       return errorNoInspect(graphId);
@@ -77,7 +77,7 @@ export class RemoveNode implements EditOperation {
     mutable.nodes.remove(id, graphId);
     return {
       success: true,
-      affectedNodes: [{ id, graphId }],
+      affectedNodes: [{id, graphId}],
       affectedModules: [],
       affectedGraphs: [graphId],
       topologyChange: true,

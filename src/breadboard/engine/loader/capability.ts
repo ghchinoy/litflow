@@ -11,26 +11,26 @@ import {
   NodeHandlerContext,
   NodeValue,
   OutputValues,
-} from "@breadboard-ai/types";
+} from '@breadboard-ai/types';
 import {
   BreadboardCapability,
   GraphDescriptorBoardCapability,
   ResolvedURLBoardCapability,
   UnresolvedPathBoardCapability,
-} from "@breadboard-ai/types/legacy.js";
-import { baseURLFromContext } from "./loader.js";
+} from '@breadboard-ai/types/legacy.js';
+import {baseURLFromContext} from './loader.js';
 
 // Helpers for BreadboardCapability
 
 export const isBreadboardCapability = (
-  o: unknown
+  o: unknown,
 ): o is BreadboardCapability => {
   const maybe = o as BreadboardCapability;
-  return !!maybe && maybe.kind === "board";
+  return !!maybe && maybe.kind === 'board';
 };
 
 export const isGraphDescriptorCapability = (
-  capability: BreadboardCapability
+  capability: BreadboardCapability,
 ): capability is GraphDescriptorBoardCapability => {
   const maybe = capability as GraphDescriptorBoardCapability;
   const board = maybe.board;
@@ -38,7 +38,7 @@ export const isGraphDescriptorCapability = (
 };
 
 export const isResolvedURLBoardCapability = (
-  capability: BreadboardCapability
+  capability: BreadboardCapability,
 ): capability is ResolvedURLBoardCapability => {
   const maybe = capability as ResolvedURLBoardCapability;
   const url = maybe.url;
@@ -46,7 +46,7 @@ export const isResolvedURLBoardCapability = (
 };
 
 export const isUnresolvedPathBoardCapability = (
-  capability: BreadboardCapability
+  capability: BreadboardCapability,
 ): capability is UnresolvedPathBoardCapability => {
   const maybe = capability as UnresolvedPathBoardCapability;
   const path = maybe.path;
@@ -54,27 +54,28 @@ export const isUnresolvedPathBoardCapability = (
 };
 
 const isGraphDescriptor = (
-  candidate: unknown
+  candidate: unknown,
 ): candidate is GraphDescriptor => {
   const graph = candidate as GraphDescriptor;
   return (
-    graph && typeof graph === "object" && graph.nodes && graph.edges && true
+    graph && typeof graph === 'object' && graph.nodes && graph.edges && true
   );
 };
 
 export const graphDescriptorFromCapability = async (
   capability: BreadboardCapability,
-  context?: NodeHandlerContext
+  context?: NodeHandlerContext,
 ): Promise<GraphLoaderResult> => {
   if (isGraphDescriptorCapability(capability)) {
     // If all we got is a GraphDescriptor, build a runnable board from it.
     // TODO: Use JSON schema to validate rather than this hack.
-    return { success: true, graph: capability.board };
+    return {success: true, graph: capability.board};
   } else if (isResolvedURLBoardCapability(capability)) {
     if (!context?.graphStore) {
       return {
         success: false,
-        error: `The "board" Capability is a URL, but no graph store was supplied.`,
+        error:
+          'The "board" Capability is a URL, but no graph store was supplied.',
       };
     }
     const loaderResult = await context.graphStore.load(capability.url, context);
@@ -88,12 +89,12 @@ export const graphDescriptorFromCapability = async (
   } else if (isUnresolvedPathBoardCapability(capability)) {
     if (!context?.graphStore) {
       throw new Error(
-        `The "board" Capability is a URL, but no graph store was supplied.`
+        'The "board" Capability is a URL, but no graph store was supplied.',
       );
     }
     const loaderResult = await context.graphStore.load(
       capability.path,
-      context
+      context,
     );
     if (!loaderResult.success) {
       return {
@@ -105,7 +106,8 @@ export const graphDescriptorFromCapability = async (
   }
   return {
     success: false,
-    error: `Unsupported type of "board" Capability. Perhaps the supplied board isn't actually a GraphDescriptor?`,
+    error:
+      'Unsupported type of "board" Capability. Perhaps the supplied board isn\'t actually a GraphDescriptor?',
   };
 };
 
@@ -114,11 +116,11 @@ export const graphDescriptorFromCapability = async (
 // shape-detect? And this is the code to do it.
 export const getGraphDescriptor = async (
   board: unknown,
-  context?: NodeHandlerContext
+  context?: NodeHandlerContext,
 ): Promise<GraphLoaderResult> => {
-  if (!board) return { success: false, error: "No board provided" };
+  if (!board) return {success: false, error: 'No board provided'};
 
-  if (typeof board === "string") {
+  if (typeof board === 'string') {
     const loaderResult = await context?.graphStore?.load(board, context);
     if (!loaderResult?.success || !loaderResult.graph) {
       throw new Error(`Unable to load graph from "${board}"`);
@@ -127,18 +129,18 @@ export const getGraphDescriptor = async (
   } else if (isBreadboardCapability(board)) {
     return graphDescriptorFromCapability(board, context);
   } else if (isGraphDescriptor(board)) {
-    return { success: true, graph: board };
+    return {success: true, graph: board};
   }
-  return { success: false, error: "Unable to get GraphDescriptor" };
+  return {success: false, error: 'Unable to get GraphDescriptor'};
 };
 
 const resolvePath = (
   capability: UnresolvedPathBoardCapability,
-  base: URL
+  base: URL,
 ): ResolvedURLBoardCapability => {
   const path = capability.path;
   const url = new URL(path, base).href;
-  return { kind: "board", url: url };
+  return {kind: 'board', url: url};
 };
 
 /**
@@ -150,7 +152,7 @@ const resolvePath = (
 export const resolveBoardCapabilities = async (
   outputs: OutputValues,
   context: NodeHandlerContext,
-  url?: string
+  url?: string,
 ): Promise<OutputValues> => {
   resolveBoardCapabilitiesInInputs(outputs, context, url);
   return Promise.resolve(outputs);
@@ -159,7 +161,7 @@ export const resolveBoardCapabilities = async (
 export const resolveBoardCapabilitiesInInputs = (
   values: Record<string, NodeValue>,
   context: NodeHandlerContext,
-  url?: string
+  url?: string,
 ) => {
   for (const name in values) {
     const property = values[name];

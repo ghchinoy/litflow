@@ -12,8 +12,8 @@ import type {
   OutputValues,
   RunResultType,
   TraversalResult,
-} from "@breadboard-ai/types";
-import { timestamp } from "@breadboard-ai/utils";
+} from '@breadboard-ai/types';
+import {timestamp} from '@breadboard-ai/utils';
 
 export class RunResult implements BreadboardRunResult {
   #type: RunResultType;
@@ -26,7 +26,7 @@ export class RunResult implements BreadboardRunResult {
     state: TraversalResult,
     type: RunResultType,
     invocationId: number,
-    path: number[]
+    path: number[],
   ) {
     this.#state = state;
     this.#type = type;
@@ -66,7 +66,7 @@ export class RunResult implements BreadboardRunResult {
     // the schema for the output, rather than an actual value passed over the
     // wire.
     // eslint-disable-next-line @typescript-eslint/no-unused-vars
-    const { schema, ...outputs } = this.#state.inputs;
+    const {schema, ...outputs} = this.#state.inputs;
     return outputs;
   }
 
@@ -88,7 +88,7 @@ export class RunResult implements BreadboardRunResult {
 
 export class InputStageResult extends RunResult {
   constructor(state: TraversalResult, invocationId: number, path: number[]) {
-    super(state, "input", invocationId, path);
+    super(state, 'input', invocationId, path);
   }
 
   get outputs(): OutputValues {
@@ -98,7 +98,7 @@ export class InputStageResult extends RunResult {
 
 export class OutputStageResult extends RunResult {
   constructor(state: TraversalResult, invocationId: number, path: number[]) {
-    super(state, "output", invocationId, path);
+    super(state, 'output', invocationId, path);
   }
 
   get inputArguments(): InputValues {
