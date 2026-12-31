@@ -1,0 +1,47 @@
+{
+  "distMetrics": {
+    "litflowRawKB": 210.72,
+    "litflowGzipKB": 46.61
+  },
+  "perfMetrics": {
+    "r50": {
+      "n": 50,
+      "mountMs": 159.7,
+      "slotCount": 151,
+      "mountChangeEvents": 52,
+      "panZoomMs": 19.5,
+      "panFlowRenders": 20,
+      "panMinimapRenders": 20,
+      "selectMs": 1.1
+    },
+    "r200": {
+      "n": 200,
+      "mountMs": 164.3,
+      "slotCount": 601,
+      "mountChangeEvents": 202,
+      "panZoomMs": 30.1,
+      "panFlowRenders": 20,
+      "panMinimapRenders": 20,
+      "selectMs": 1.3
+    },
+    "organicSyncBlockMs": 94.6,
+    "isolateBothVisible": [
+      "a",
+      "b",
+      "c",
+      "d"
+    ],
+    "styleInjectionPresent": true,
+    "unsafeTagInjected": true,
+    "outlineVariantBorder": "",
+    "nodeTabIndex": null,
+    "handleVisualSize": "10x10"
+  },
+  "marqueeSelectedCount": 0,
+  "designer320": {
+    "docScrollWidth": 320,
+    "canvasWidth": 0,
+    "hasH1": false,
+    "hasMain": false
+  }
+}

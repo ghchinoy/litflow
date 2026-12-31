@@ -1,0 +1,48 @@
+{
+  "timestamp": "2026-12-31T17:49:17.012Z",
+  "distMetrics": {
+    "litflowRawKB": 93.37,
+    "litflowGzipKB": 20.97
+  },
+  "perfMetrics": {
+    "r50": {
+      "n": 50,
+      "mountMs": 159.6,
+      "slotCount": 1,
+      "mountChangeEvents": 3,
+      "panZoomMs": 1.4,
+      "panFlowRenders": 0,
+      "panMinimapRenders": 20,
+      "selectMs": 0.6
+    },
+    "r200": {
+      "n": 200,
+      "mountMs": 166.1,
+      "slotCount": 1,
+      "mountChangeEvents": 3,
+      "panZoomMs": 2.3,
+      "panFlowRenders": 0,
+      "panMinimapRenders": 20,
+      "selectMs": 1.8
+    },
+    "organicSyncBlockMs": 13.8,
+    "isolateBothVisible": [
+      "a",
+      "b",
+      "d"
+    ],
+    "styleInjectionPresent": false,
+    "unsafeTagInjected": false,
+    "outlineVariantBorder": "rgb(116, 119, 127)",
+    "nodeTabIndex": "0",
+    "handleVisualSize": "10x10",
+    "handleHitSize": "24x24"
+  },
+  "marqueeSelectedCount": 5,
+  "designer320": {
+    "docScrollWidth": 320,
+    "canvasWidth": 320,
+    "hasH1": true,
+    "hasMain": true
+  }
+}

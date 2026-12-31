@@ -88,7 +88,9 @@ The `<lit-flow>` element exposes the following imperative methods:
 | `connect` | `Connection` | Fired when a valid new connection is made. |
 | `connect-invalid` | `Connection` | Fired when a connection attempt is rejected by `isValidConnection`. |
 | `node-drop` | `{ node, event }` | Fired when a node is dropped onto the canvas. |
-| `selection-change` | `{ nodes, edges }` | Fired when the selection changes via click, marquee, or delete. |
+| `palette-add-node` | `{ type }` | Fired by `<lit-sidebar>` when a palette item button is activated (click or keyboard). |
+| `handle-activate` | `{ handleId, nodeId, type, handleDomNode }` | Fired by `<lit-handle>` on click/tap or `Enter`/`Space` for single-pointer/keyboard two-step connections. |
+| `selection-change` | `{ nodes, edges }` | Fired when the selection changes via click, keyboard, marquee, or delete. |
 | `nodes-change` | `{ changes: NodeChange[] }` | Incremental node change events compatible with `applyNodeChanges`. |
 | `edges-change` | `{ changes: EdgeChange[] }` | Incremental edge change events compatible with `applyEdgeChanges`. |
 | `group-collapse` | `{ id, collapsed }` | Fired when a group node is collapsed or expanded. |
@@ -157,16 +159,16 @@ Set `color-mode="dark"` or `color-mode="system"` on `<lit-flow>` for built-in Ma
 | `--lit-flow-bg` | `var(--md-sys-color-background)` | Canvas background color. |
 | `--lit-flow-grid-dot-color` | `var(--md-sys-color-outline-variant)` | Background grid dot color. |
 | `--lit-flow-node-bg` | `var(--md-sys-color-surface)` | Default and schema node card surface. |
-| `--lit-flow-node-border` | `var(--md-sys-color-outline-variant)` | Node border color. |
+| `--lit-flow-node-border` | `var(--md-sys-color-outline)` | Node border color (WCAG 2.2 >= 3:1 default contrast). |
 | `--lit-flow-node-selected-border` | `var(--md-sys-color-primary)` | Selected node border color. |
 | `--lit-flow-node-text` | `var(--md-sys-color-on-surface)` | Node label text color. |
 | `--lit-flow-node-input-accent` | `var(--md-sys-color-primary)` | Top border accent for `type="input"` nodes. |
 | `--lit-flow-node-output-accent` | `var(--md-sys-color-secondary)` | Bottom border accent for `type="output"` nodes. |
 | `--lit-flow-node-padding` | `12px` | Inner padding for default `<lit-node>` cards. |
 | `--lit-flow-node-radius` | `var(--md-sys-shape-corner-small)` | Node card corner radius. |
-| `--lit-flow-edge-stroke` | `var(--md-sys-color-outline-variant)` | Edge line and arrow marker color. |
+| `--lit-flow-edge-stroke` | `var(--md-sys-color-outline)` | Edge line and arrow marker color. |
 | `--lit-flow-edge-selected-stroke` | `var(--md-sys-color-primary)` | Selected edge line and marker color. |
 | `--lit-flow-edge-label-bg` / `-text` / `-border` | M3 surface/on-surface/outline | Edge midpoint label pill tokens. |
-| `--lit-flow-handle-source` / `-target` / `-outline` | M3 secondary/primary/surface | Port dot fill and outline ring colors. |
+| `--lit-flow-handle-source` / `-target` / `-outline` | M3 secondary/primary/surface | Port dot fill and outline ring colors (`24×24px` pointer hit target). |
 | `--lit-flow-controls-bg` / `-border` / `-button-text` | M3 surface/outline/on-surface-variant | `<lit-controls>` panel and icon colors. |
-| `--lit-flow-minimap-bg` / `-border` / `-node-fill` / `-mask` | M3 surface/outline/surface-variant | `<lit-minimap>` styling tokens. |
+| `--lit-flow-minimap-bg` / `-border` / `-node-fill` / `-mask` | M3 surface/outline/`#8e9099` | `<lit-minimap>` styling tokens (plus `@media (forced-colors: active)` support). |

@@ -2,6 +2,15 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.10.1] - 2026-12-31
+
+### Fixed
+- **Handle Layering Over Connected Edges**: Added explicit CSS `z-index` stacking (`.xyflow__edges { z-index: 0 }`, `.xyflow__node { z-index: 1 }`, `.xyflow__node[type='group'] { z-index: 0 }`) in `src/lit-flow.ts` so wide `.xyflow__edge-interaction` hit-paths never intercept pointer events on already-connected `<lit-handle>` elements, while keeping group edges above group containers. Also stabilized the Designer connection-line Playwright E2E test for post-`fitView` settling.
+
+### Added
+- **Versioned Benchmark Suite & Progress Baselines**: Added [benchmarks/ft8-benchmark.mjs](./benchmarks/ft8-benchmark.mjs), [benchmarks/README.md](./benchmarks/README.md), `pnpm run benchmark`, and baseline snapshots in `benchmarks/results/` (`2026-12-31-v0.9.0-before.json` and `2026-12-31-v0.10.0-after.json`).
+- **Docs & Developer Guide Updates**: Updated [AGENTS.md](./AGENTS.md), [README.md](./README.md), and [docs/src/reference/index.md](./docs/src/reference/index.md) with `v0.10.x` security, accessibility, lazy-chunking, and benchmarking conventions.
+
 ## [0.10.0] - 2026-12-31
 
 ### Added

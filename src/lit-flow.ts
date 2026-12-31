@@ -189,6 +189,7 @@ export class LitFlow extends (
         height: 100%;
         pointer-events: none;
         overflow: visible;
+        z-index: 0;
       }
 
       .xyflow__nodes {
@@ -200,6 +201,7 @@ export class LitFlow extends (
 
       .xyflow__node {
         position: absolute;
+        z-index: 1;
         pointer-events: all;
         cursor: grab;
         user-select: none;
@@ -231,6 +233,7 @@ export class LitFlow extends (
       }
 
       .xyflow__node[type='group'] {
+        z-index: 0;
         padding: 0;
         background: none;
         border: none;

@@ -105,13 +105,16 @@ flow.nodeTypes = {
 LitFlow leverages `@xyflow/system`, the same headless core that powers React Flow and Svelte Flow.
 
 - **`examples/`**: Comprehensive implementation showcase.
-  - `auto-layout/`: Zero-config topological layout engines.
-  - `designer/`: A dual-pane authoring tool with live JSON sync.
+  - `auto-layout/`: Zero-config topological layout engines (lazy-loaded `dagre` + rAF time-sliced D3-Force).
+  - `designer/`: Responsive authoring tool with live Properties/JSON inspector and keyboard palette support.
   - `subgraph-isolation/`: API for focusing on specific graph sections.
-  - `schema-node/`: UI generation from JSON Schema (Breadboard compatible).
+  - `schema-node/`: UI generation from JSON Schema (Breadboard compatible) with status pills.
+  - `theming/`: Built-in `color-mode` (`light`, `dark`, `system`) & custom `--lit-flow-*` brand presets.
+  - `validation/`: Live `isValidConnection` rules and configurable snap-to-grid.
   - `org-chart/`: Specialized tree layouts using D3-Hierarchy.
   - `subflows/`: Nested nodes and parent-child relationships.
   - `marquee-selection/`: Bulk selection and viewport interaction patterns.
+- **`benchmarks/`**: Quantitative Chromium performance, bundle-size, security, and accessibility regression suite (`pnpm run benchmark`).
 - **`<lit-flow>`**: The root component. Manages the `XYPanZoom` instance, layout engines, and graph state.
 - **`<lit-node>`**: Base reactive component for nodes. Uses **Light DOM** for xyflow utility compatibility.
 - **`<lit-handle>`**: Connection port component.
@@ -125,8 +128,8 @@ LitFlow leverages `@xyflow/system`, the same headless core that powers React Flo
 - **Panning & Zooming**: Full viewport manipulation support via d3-zoom (via xyflow).
 - **Global Change Observability**: A robust `change` event for external state syncing and persistence.
 - **Marquee Selection**: Bulk select nodes and edges (Shift + Drag).
-- **Manual Connections**: Interactive drag-to-connect with live connection lines.
-- **Material 3 Design**: Integrated M3 tokens and styling principles.
+- **Manual Connections**: Drag-to-connect or two-step click/keyboard (`Enter`/`Space`) connections with `24×24px` accessible handle targets.
+- **Material 3 & WCAG 2.2 Accessibility**: Built-in `color-mode` (`light`/`dark`/`system`), `@media (forced-colors: active)`, keyboard node/edge navigation, focus rings, and `aria-live` status announcements.
 - **Light DOM Architecture**: Optimized for `@xyflow/system` compatibility.
 
 ## 📖 Documentation

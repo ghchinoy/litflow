@@ -578,7 +578,15 @@ test.describe('Deep behavioral & regression tests', () => {
   }) => {
     const assertClean = attachInvariants(page);
     await page.goto('/examples/designer/index.html');
-    await page.waitForTimeout(500);
+    // Wait for Designer's initial setTimeout(() => flow.fitView(), 150) + 400ms transition to settle
+    await page.waitForFunction(
+      () => {
+        const flow = document.getElementById('flow') as any;
+        return Boolean(flow && flow.viewport && flow.viewport.x > 0);
+      },
+      {timeout: 5000},
+    );
+    await page.waitForTimeout(450);
 
     const handleCenter = await page.evaluate(() => {
       const flow = document.getElementById('flow')!;
@@ -596,7 +604,13 @@ test.describe('Deep behavioral & regression tests', () => {
     await page.mouse.move(handleCenter.x, handleCenter.y);
     await page.mouse.down();
     await page.mouse.move(targetX, targetY, {steps: 8});
-    await page.waitForTimeout(100);
+    await page.waitForFunction(
+      () => {
+        const flow = document.getElementById('flow');
+        return !!flow?.shadowRoot?.querySelector('.xyflow__connection-path');
+      },
+      {timeout: 3000},
+    );
 
     const endpoint = await page.evaluate(() => {
       const flow = document.getElementById('flow')!;
