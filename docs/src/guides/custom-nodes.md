@@ -15,7 +15,7 @@ A custom node is a standard Lit component that follows a few conventions:
 import { LitElement, html } from 'lit';
 import { customElement, property } from 'lit/decorators.js';
 import { Position } from '@xyflow/system';
-import '../src/lit-handle'; // Import the handle component
+import '@ghchinoy/litflow'; // Registers <lit-handle> and core components
 
 @customElement('my-custom-node')
 export class MyCustomNode extends LitElement {
@@ -39,7 +39,7 @@ export class MyCustomNode extends LitElement {
       <div class="node-container">
         <div>${this.data.label}</div>
         
-        <!-- 3. Add handles with data-nodeid -->
+        <!-- 3. Add handles with data-handlepos, data-nodeid (and optional data-handleid for multiple ports) -->
         <lit-handle 
           type="target" 
           data-handlepos="${Position.Top}" 
@@ -67,7 +67,7 @@ interface PromptNodeData {
   label: string;
   prompt: string;
   temperature: number;
-  model: 'gemini-1.5-flash' | 'gemini-1.5-pro';
+  model: 'gemini-2.5-flash' | 'gemini-2.5-pro';
 }
 ```
 

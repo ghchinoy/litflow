@@ -24,23 +24,32 @@ In this mode, you define nodes using standard HTML templates. You manually place
 
 ### Example Code
 ```javascript
-// Register a custom visual node
+import { LitElement, html } from 'lit';
+import { customElement, property } from 'lit/decorators.js';
+import '@ghchinoy/litflow';
+
+// Register a custom visual node (Light DOM required for @xyflow/system)
 @customElement('my-node')
 class MyNode extends LitElement {
+  createRenderRoot() { return this; }
+
+  @property({ type: String, attribute: 'data-id', reflect: true })
+  nodeId = '';
+
   render() {
     return html`
       <div class="card">
         <h3>My Node</h3>
-        <lit-handle type="target" position="left"></lit-handle>
-        <lit-handle type="source" position="right"></lit-handle>
+        <lit-handle type="target" data-handlepos="left" data-nodeid="${this.nodeId}"></lit-handle>
+        <lit-handle type="source" data-handlepos="right" data-nodeid="${this.nodeId}"></lit-handle>
       </div>
     `;
   }
 }
 
 // Use it in LitFlow
-flow.nodeTypes = { custom: 'my-node' };
-flow.nodes = [{ id: '1', type: 'custom', position: { x: 0, y: 0 } }];
+flow.nodeTypes = { ...flow.nodeTypes, custom: 'my-node' };
+flow.nodes = [{ id: '1', type: 'custom', position: { x: 0, y: 0 }, data: {} }];
 ```
 
 ---
@@ -86,14 +95,15 @@ flow.nodes = [{
 
 **3. Execute (The Engine)**
 ```javascript
-import { LitFlowRunner } from 'litflow/breadboard';
+import { LitFlowRunner } from '@ghchinoy/litflow/breadboard/lit-flow-runner';
 
 const runner = new LitFlowRunner(graph);
 
 // Bind UI to Engine Events
 runner.addEventListener('nodestart', (e) => {
-  const node = flow.querySelector(`[data-id="${e.detail.node.id}"]`);
-  node.status = 'working'; // Visual "Glow"
+  const { id } = e.detail.data.node;
+  const node = flow.shadowRoot.querySelector(`[data-id="${id}"]`);
+  if (node) node.status = 'working'; // Visual "Glow"
 });
 
 await runner.run();
@@ -103,7 +113,7 @@ await runner.run();
 Before you have a full backend, you can use `MockRunner` to simulate execution. This allows you to design the UI and interactions without waiting for the engine.
 
 ```javascript
-import { MockRunner } from 'litflow/breadboard/runner';
+import { MockRunner } from '@ghchinoy/litflow/breadboard/runner';
 const runner = new MockRunner({});
 // ... same API as real runner
 ```

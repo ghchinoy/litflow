@@ -948,7 +948,7 @@ export class LitFlow extends (
       lib: 'lit',
       onTransformChange: () => {},
       connectionInProgress: !!this._state.connectionInProgress.get(),
-      paneClickDistance: 0,
+      paneDragThreshold: 0,
     });
   }
 
@@ -1775,6 +1775,7 @@ export class LitFlow extends (
     const connectionInProgress = this._state.connectionInProgress.get();
 
     return html`
+      <slot style="display: none;"></slot>
       <div
         class="xyflow__renderer ${this.showGrid ? 'has-grid' : ''}"
         tabindex="0"
@@ -1966,7 +1967,6 @@ export class LitFlow extends (
               `
             : ''
         }
-        <slot style="display: none;"></slot>
       </div>
     `;
   }

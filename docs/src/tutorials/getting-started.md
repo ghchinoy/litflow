@@ -24,7 +24,7 @@ Create an HTML file and import the LitFlow library. Adding the `<lit-flow>` tag 
 <html>
 <body>
   <div style="width: 100vw; height: 100vh;">
-    <lit-flow id="my-flow" layout-enabled show-controls></lit-flow>
+    <lit-flow id="my-flow" layout-enabled auto-fit show-controls></lit-flow>
   </div>
 
   <script type="module">

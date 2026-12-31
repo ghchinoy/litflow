@@ -231,6 +231,45 @@ describe('LitFlow', () => {
     expect(flow.nodes.map((n) => n.id)).toEqual(['2']);
     expect(flow.edges).toEqual([]);
   });
+
+  test('discovers declarative lit-node children without leaking them into the first rendered node slot', async () => {
+    const flow = await fixture<LitFlow>(html`
+      <lit-flow>
+        <lit-node
+          id="1"
+          type="input"
+          label="Start"
+          position-x="0"
+          position-y="0"
+        ></lit-node>
+        <lit-node
+          id="2"
+          type="output"
+          label="Finish"
+          position-x="200"
+          position-y="0"
+        ></lit-node>
+      </lit-flow>
+    `);
+    await flow.updateComplete;
+
+    expect(flow.nodes.map((n) => n.id)).toEqual(['1', '2']);
+    const renderedNodes = Array.from(
+      flow.shadowRoot?.querySelectorAll('.xyflow__node') || [],
+    );
+    expect(renderedNodes).toHaveLength(2);
+
+    // Ensure the hidden <slot> at the root of <lit-flow>'s shadowRoot precedes
+    // any <slot> rendered inside Light-DOM <lit-node> elements so declarative
+    // children are never assigned into the first node's slot.
+    const allSlots = Array.from(
+      flow.shadowRoot?.querySelectorAll('slot') || [],
+    );
+    const unnamedSlots = allSlots.filter((s) => !s.getAttribute('name'));
+    expect(unnamedSlots.length).toBeGreaterThanOrEqual(2);
+    expect(unnamedSlots[0].closest('.xyflow__node')).toBeNull();
+    expect(unnamedSlots[0].style.display).toBe('none');
+  });
 });
 
 describe('LitNode and LitControls', () => {

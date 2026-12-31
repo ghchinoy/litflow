@@ -18,7 +18,7 @@ const path = require("path");
 const ts = require("typescript");
 
 const root = path.resolve("docs/_site/examples");
-const importMap = `    <script type="importmap">{ "imports": { "lit": "https://esm.sh/lit@3.3.3", "lit/": "https://esm.sh/lit@3.3.3/", "@lit-labs/signals": "https://esm.sh/@lit-labs/signals@0.3.0?external=lit", "@xyflow/system": "https://esm.sh/@xyflow/system@0.0.84", "d3-drag": "https://esm.sh/d3-drag@3.0.1", "d3-force": "https://esm.sh/d3-force@3.0.1", "d3-hierarchy": "https://esm.sh/d3-hierarchy@3.1.3", "d3-interpolate": "https://esm.sh/d3-interpolate@3.0.2", "d3-selection": "https://esm.sh/d3-selection@3.0.1", "d3-zoom": "https://esm.sh/d3-zoom@3.0.1" } }</script>`;
+const importMap = `    <script type="importmap">{ "imports": { "lit": "https://esm.sh/lit@3.3.3", "lit/": "https://esm.sh/lit@3.3.3/", "@lit-labs/signals": "https://esm.sh/@lit-labs/signals@0.3.0?external=lit", "@xyflow/system": "https://esm.sh/@xyflow/system@1.0.2", "d3-drag": "https://esm.sh/d3-drag@3.0.1", "d3-force": "https://esm.sh/d3-force@3.0.1", "d3-hierarchy": "https://esm.sh/d3-hierarchy@3.1.3", "d3-interpolate": "https://esm.sh/d3-interpolate@3.0.2", "d3-selection": "https://esm.sh/d3-selection@3.0.1", "d3-zoom": "https://esm.sh/d3-zoom@3.0.1" } }</script>`;
 
 function rewriteImports(code) {
   return code

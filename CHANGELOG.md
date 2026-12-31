@@ -2,6 +2,22 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.6.0] - 2026-12-30
+
+### Core & Dependencies
+- **Upgraded `@xyflow/system` to `^1.0.2`**: Adopted `PanZoomUpdateOptions.paneDragThreshold` and updated pinned `esm.sh` importmaps across `docs/` and `scripts/sync-docs-examples.sh`.
+- **Upgraded Build & Test Toolchain**: Upgraded to `vite` `^8.4.6` (Rolldown, switching `vite.config.ts` to `import.meta.dirname`), `vitest` `^5.1.2`, `jsdom` `^31.3.0`, and `typescript` `^6.0.3` (`moduleResolution: "bundler"`), maintaining `0` vulnerabilities across root and `docs/`.
+
+### Fixed
+- **Declarative `<lit-flow>` Shadow DOM Slot Assignment**: Placed `<lit-flow>`'s hidden default `<slot style="display: none;"></slot>` before `.xyflow__renderer` so Light-DOM declarative `<lit-node>` children are no longer captured into the first rendered `<lit-node>`'s `<slot></slot>`. Added a Vitest regression test in `src/lit-flow.test.ts`.
+- **`LitSchemaNode` Port Orientation**: Fixed `src/lit-schema-node.ts` to bind `data-handlepos="left"/"right"` and `data-nodeid` so horizontal schema edges route out the side ports instead of downward.
+- **Edge Markers & Tree Layout**: Updated `lit-flow__arrow` to render a true open-chevron marker distinct from filled `lit-flow__arrowclosed`, balanced TB/LR D3-Hierarchy tree spacing, and added a `150×50` fallback in `fitView()` for unmeasured nodes.
+- **Examples & Custom Nodes**: Fixed `data-handleid` bindings in `examples/multiple-handles/`, forwarded `.orientation` in `examples/designer/custom-toolbar-node.ts`, added orientation-aware handles for collapsed groups in `examples/subflows/group-node.ts`, and aligned `layout-direction`/`auto-fit`/spacing across 15 examples.
+
+### Documentation & Testing
+- **Docs Site Audit (`litflow.dev`)**: Updated embedded `<lit-flow>` diagrams on `/tutorials/`, `/guides/`, `/explanation/`, and `/reference/` with explicit `layout-direction`, `auto-fit`, and edges; fixed Breadboard and custom-node imports and handle attributes across guides, API reference, and `README.md`.
+- **Automated Visual & Behavioral E2E Suites**: Added Playwright CI suite (`tests/e2e/examples.spec.ts`, 25 tests across all 18 examples + 7 behavioral regressions, wired into `.github/workflows/ci.yml`) and Riptide Gherkin visual acceptance scenarios (`features/examples-visual.feature`).
+
 ## [0.5.3] - 2026-12-30
 
 ### Security & Dependencies

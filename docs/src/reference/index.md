@@ -7,12 +7,22 @@ title: API Reference
 
 Technical documentation for the LitFlow API, components, and properties.
 
-<lit-flow style="height: 300px; display: block; border: 1px solid #eee; border-radius: 8px;" pan-on-drag="false" zoom-on-scroll="false">
-  <lit-node id="api" type="default" label="lit-flow" position-x="250" position-y="120" style="background: var(--md-sys-color-primary-container)"></lit-node>
-  <lit-node id="props" type="default" label="Properties" position-x="100" position-y="50"></lit-node>
-  <lit-node id="events" type="default" label="Events" position-x="400" position-y="50"></lit-node>
-  <lit-node id="methods" type="default" label="Methods" position-x="250" position-y="220"></lit-node>
+<lit-flow id="reference-diagram" style="height: 280px; display: block; border: 1px solid #eee; border-radius: 8px;" layout-direction="TB" auto-fit nodes-draggable="false" nodes-connectable="false" pan-on-drag="false" zoom-on-scroll="false">
+  <lit-node id="api" type="input" label="<lit-flow>" position-x="250" position-y="20"></lit-node>
+  <lit-node id="props" type="output" label="Properties" position-x="60" position-y="160"></lit-node>
+  <lit-node id="methods" type="output" label="Methods" position-x="250" position-y="160"></lit-node>
+  <lit-node id="events" type="output" label="Events" position-x="440" position-y="160"></lit-node>
 </lit-flow>
+<script type="module">
+  customElements.whenDefined('lit-flow').then(() => {
+    const flow = document.getElementById('reference-diagram');
+    flow.edges = [
+      { id: 'e-props', source: 'api', target: 'props', markerEnd: 'arrowclosed' },
+      { id: 'e-methods', source: 'api', target: 'methods', markerEnd: 'arrowclosed' },
+      { id: 'e-events', source: 'api', target: 'events', markerEnd: 'arrowclosed' },
+    ];
+  });
+</script>
 
 ## Component API
 
@@ -20,6 +30,8 @@ Technical documentation for the LitFlow API, components, and properties.
 - `<lit-node>`
 - `<lit-handle>`
 - `<lit-edge>`
+- `<lit-controls>`, `<lit-minimap>`, `<lit-sidebar>`, `<lit-node-toolbar>`
+- `<lit-schema-node>`, `<lit-chiclet>`, `<lit-gemini-prompt-node>`, `<lit-gemini-image-node>`
 
 ## `<lit-flow>` Properties
 
@@ -67,17 +79,29 @@ The `<lit-flow>` element exposes the following imperative methods:
 | `node-drop` | `{ node, event }` | Fired when a node is dropped onto the canvas. |
 | `selection-change` | `{ nodes, edges }` | Fired when the selection changes via marquee. |
 | `group-collapse` | `{ id, collapsed }` | Fired when a group node is collapsed or expanded. |
-| `layout-complete` | `{ strategy }` | Fired after the automatic layout engine finishes repositioning nodes. |
+| `layout-complete` | `{ strategy, direction? }` | Fired after the automatic layout engine finishes repositioning nodes. |
+| `nodes-delete` | `{ nodes }` | Fired when selected nodes are deleted via Backspace/Delete. |
+| `edges-delete` | `{ edges }` | Fired when selected edges are deleted via Backspace/Delete. |
 
 ## `<lit-node>` Properties
 
 | Property | Attribute | Type | Default | Description |
 |----------|-----------|------|---------|-------------|
+| `nodeId` | `data-id` | `string` | `''` | Unique node identifier reflected to `data-id`. |
 | `label` | `label` | `string` | `''` | The text label for the node. |
-| `type` | `type` | `string` | `'default'` | The node type (input, output, default). |
+| `type` | `type` | `string` | `'default'` | The node type (`input`, `output`, `default`). |
 | `selected` | `selected` | `boolean` | `false` | Whether the node is currently selected. |
-| `resizable` | `resizable` | `boolean` | `false` | Whether to show the resize handle. |
+| `resizable` | `resizable` | `boolean` | `false` | Whether to show the resize handle on selection. |
 | `orientation` | `orientation` | `'vertical' \| 'horizontal'` | `'vertical'` | Placement of source/target handles. |
+
+## `<lit-handle>` Properties
+
+| Property | Attribute | Type | Default | Description |
+|----------|-----------|------|---------|-------------|
+| `type` | `type` | `'source' \| 'target'` | `'source'` | Whether this port emits or accepts edges. |
+| `position` | `data-handlepos` | `'top' \| 'right' \| 'bottom' \| 'left'` | `'top'` | Side of the node where the handle attaches (controls Bezier curve tangent). |
+| `handleId` | `data-handleid` | `string \| undefined` | `undefined` | Optional port ID for nodes with multiple handles (matched by `sourceHandle` / `targetHandle`). |
+| `nodeId` | `data-nodeid` | `string \| undefined` | `undefined` | Owning node ID required for interactive drag-to-connect. |
 
 ## `<lit-node>` Events
 
@@ -95,8 +119,10 @@ Edges in LitFlow support the following properties:
 | `id` | `string` | Unique identifier for the edge. |
 | `source` | `string` | ID of the source node. |
 | `target` | `string` | ID of the target node. |
+| `sourceHandle` | `string` | Optional `data-handleid` of a specific output port. |
+| `targetHandle` | `string` | Optional `data-handleid` of a specific input port. |
 | `type` | `string` | Edge type: `bezier`, `straight`, `step`, `smoothstep`. |
-| `markerEnd` | `string \| object` | Marker at the end of the edge (e.g., `arrowclosed`). |
-| `markerStart` | `string \| object` | Marker at the start of the edge. |
+| `markerEnd` | `string \| object` | Marker at the end of the edge (`'arrow'` open chevron or `'arrowclosed'` filled triangle). |
+| `markerStart` | `string \| object` | Marker at the start of the edge (`'arrow'` or `'arrowclosed'`). |
 | `label` | `string` | Text label rendered at the path midpoint. |
 | `selected` | `boolean` | Whether the edge is currently selected. |

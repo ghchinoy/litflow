@@ -8,11 +8,14 @@ export default defineConfig({
   build: {
     lib: {
       entry: {
-        litflow: resolve(__dirname, 'src/index.ts'),
-        theme: resolve(__dirname, 'src/theme.ts'),
-        'breadboard/runner': resolve(__dirname, 'src/breadboard/runner.ts'),
+        litflow: resolve(import.meta.dirname, 'src/index.ts'),
+        theme: resolve(import.meta.dirname, 'src/theme.ts'),
+        'breadboard/runner': resolve(
+          import.meta.dirname,
+          'src/breadboard/runner.ts',
+        ),
         'breadboard/lit-flow-runner': resolve(
-          __dirname,
+          import.meta.dirname,
           'src/breadboard/lit-flow-runner.ts',
         ),
       },

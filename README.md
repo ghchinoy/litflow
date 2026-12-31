@@ -64,8 +64,9 @@ You can control the flow's behavior using attributes or properties:
 | `show-minimap` | `showMinimap` | `false` | Show the minimap |
 | `show-grid` | `showGrid` | `true` | Show the background grid |
 | `layout-direction` | `layoutDirection` | `'LR'` | Default handle orientation (`'LR'` or `'TB'`) |
-| `layout-strategy` | `layoutStrategy` | `null` | Automatic layout engine (`'hierarchical'`, `'organic'`, `'tree'`) |
-| `selection-mode` | `selectionMode` | `'select'` | Interaction mode (`'select'`, `'marquee'`, `'disabled'`) |
+| `layout-strategy` | `layoutStrategy` | `'hierarchical'` | Automatic layout engine (`'hierarchical'`, `'organic'`, `'tree'`) |
+| `layout-enabled` | `layoutEnabled` | `false` | Enable automatic layout positioning |
+| `selection-mode` | `selectionMode` | `'pan'` | Background drag mode (`'pan'` or `'select'`) |
 | `nodes-draggable` | `nodesDraggable` | `true` | Allow dragging nodes |
 | `pan-on-drag` | `panOnDrag` | `true` | Allow panning the canvas |
 | `auto-fit` | `autoFit` | `false` | Automatically fit view on graph changes |
@@ -84,8 +85,8 @@ class MyNode extends LitElement {
     return html`
       <div class="my-node-content">
         ${this.data.label}
-        <lit-handle type="target" position="left"></lit-handle>
-        <lit-handle type="source" position="right"></lit-handle>
+        <lit-handle type="target" data-handlepos="left" data-nodeid="${this.nodeId}"></lit-handle>
+        <lit-handle type="source" data-handlepos="right" data-nodeid="${this.nodeId}"></lit-handle>
       </div>
     `;
   }
