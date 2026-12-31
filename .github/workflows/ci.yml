@@ -41,6 +41,22 @@ jobs:
       - name: Run unit tests & lint
         run: pnpm test
 
+      - name: Install Playwright Chromium
+        run: pnpm exec playwright install --with-deps chromium
+
+      - name: Run E2E tests across all 18 examples
+        run: pnpm run test:e2e
+
+      - name: Upload Playwright report on failure
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: playwright-report
+          path: |
+            playwright-report/
+            test-results/
+          retention-days: 14
+
       - name: Install dependencies (docs)
         run: pnpm --dir docs install --frozen-lockfile
 

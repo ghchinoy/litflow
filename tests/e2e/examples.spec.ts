@@ -1,0 +1,442 @@
+import {test, expect, type Page} from '@playwright/test';
+
+interface NodeBox {
+  id: string;
+  type: string;
+  text: string;
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+}
+
+function attachInvariants(page: Page) {
+  const consoleErrors: string[] = [];
+  const pageErrors: string[] = [];
+  const failedRequests: string[] = [];
+
+  page.on('console', (msg) => {
+    if (msg.type() === 'error') consoleErrors.push(msg.text());
+  });
+  page.on('pageerror', (err) => pageErrors.push(String(err)));
+  page.on('response', (res) => {
+    if (res.status() >= 400) {
+      failedRequests.push(`${res.status()} ${res.url()}`);
+    }
+  });
+
+  return () => {
+    expect(consoleErrors, 'console errors').toEqual([]);
+    expect(pageErrors, 'page errors').toEqual([]);
+    expect(failedRequests, 'HTTP >=400 responses').toEqual([]);
+  };
+}
+
+async function getNodeBoxes(page: Page): Promise<NodeBox[]> {
+  return page.evaluate(() => {
+    const flow = document.querySelector('lit-flow');
+    if (!flow?.shadowRoot) return [];
+    const nodes = Array.from(
+      flow.shadowRoot.querySelectorAll<HTMLElement>('.xyflow__node'),
+    );
+    return nodes.map((el) => {
+      const r = el.getBoundingClientRect();
+      return {
+        id: el.dataset.id || '',
+        type: el.getAttribute('type') || 'default',
+        text: (el.textContent || '').trim(),
+        x: Math.round(r.x),
+        y: Math.round(r.y),
+        width: Math.round(r.width),
+        height: Math.round(r.height),
+      };
+    });
+  });
+}
+
+async function getRenderedEdgeCount(page: Page): Promise<number> {
+  return page.evaluate(() => {
+    const flow = document.querySelector('lit-flow');
+    if (!flow?.shadowRoot) return 0;
+    return Array.from(
+      flow.shadowRoot.querySelectorAll<SVGPathElement>('.xyflow__edge path'),
+    ).filter((p) => (p.getAttribute('d') || '').length > 5).length;
+  });
+}
+
+function expectNoSiblingOverlap(boxes: NodeBox[]) {
+  const leafNodes = boxes.filter((b) => b.type !== 'group');
+  for (let i = 0; i < leafNodes.length; i++) {
+    for (let j = i + 1; j < leafNodes.length; j++) {
+      const a = leafNodes[i];
+      const b = leafNodes[j];
+      const overlap =
+        a.x < b.x + b.width &&
+        a.x + a.width > b.x &&
+        a.y < b.y + b.height &&
+        a.y + a.height > b.y;
+      expect(
+        overlap,
+        `Nodes "${a.id}" (${a.x},${a.y} ${a.width}x${a.height}) and "${b.id}" (${b.x},${b.y} ${b.width}x${b.height}) overlap`,
+      ).toBe(false);
+    }
+  }
+}
+
+const ALL_EXAMPLES: Array<{
+  name: string;
+  path: string;
+  expectedNodes: number;
+  expectedEdges: number;
+  waitMs?: number;
+}> = [
+  {
+    name: 'basic',
+    path: '/examples/basic/index.html',
+    expectedNodes: 4,
+    expectedEdges: 4,
+  },
+  {
+    name: 'overview',
+    path: '/examples/overview/index.html',
+    expectedNodes: 9,
+    expectedEdges: 7,
+  },
+  {
+    name: 'multiple-handles',
+    path: '/examples/multiple-handles/index.html',
+    expectedNodes: 4,
+    expectedEdges: 3,
+  },
+  {
+    name: 'dynamic-interactivity',
+    path: '/examples/dynamic-interactivity/index.html',
+    expectedNodes: 2,
+    expectedEdges: 1,
+  },
+  {
+    name: 'custom-nodes',
+    path: '/examples/custom-nodes/index.html',
+    expectedNodes: 4,
+    expectedEdges: 4,
+  },
+  {
+    name: 'custom-edges',
+    path: '/examples/custom-edges/index.html',
+    expectedNodes: 5,
+    expectedEdges: 4,
+  },
+  {
+    name: 'subflows',
+    path: '/examples/subflows/index.html',
+    expectedNodes: 4,
+    expectedEdges: 2,
+  },
+  {
+    name: 'static-display',
+    path: '/examples/static-display/index.html',
+    expectedNodes: 4,
+    expectedEdges: 2,
+  },
+  {
+    name: 'drag-and-drop',
+    path: '/examples/drag-and-drop/index.html',
+    expectedNodes: 1,
+    expectedEdges: 0,
+  },
+  {
+    name: 'edge-markers',
+    path: '/examples/edge-markers/index.html',
+    expectedNodes: 6,
+    expectedEdges: 3,
+  },
+  {
+    name: 'marquee-selection',
+    path: '/examples/marquee-selection/index.html',
+    expectedNodes: 5,
+    expectedEdges: 4,
+  },
+  {
+    name: 'designer',
+    path: '/examples/designer/index.html',
+    expectedNodes: 3,
+    expectedEdges: 2,
+  },
+  {
+    name: 'designer/resizer',
+    path: '/examples/designer/resizer.html',
+    expectedNodes: 2,
+    expectedEdges: 1,
+    waitMs: 700,
+  },
+  {
+    name: 'auto-layout',
+    path: '/examples/auto-layout/index.html',
+    expectedNodes: 7,
+    expectedEdges: 7,
+    waitMs: 700,
+  },
+  {
+    name: 'dynamic-layout',
+    path: '/examples/dynamic-layout/index.html',
+    expectedNodes: 5,
+    expectedEdges: 4,
+    waitMs: 700,
+  },
+  {
+    name: 'org-chart',
+    path: '/examples/org-chart/index.html',
+    expectedNodes: 11,
+    expectedEdges: 10,
+    waitMs: 700,
+  },
+  {
+    name: 'subgraph-isolation',
+    path: '/examples/subgraph-isolation/index.html',
+    expectedNodes: 7,
+    expectedEdges: 6,
+    waitMs: 700,
+  },
+  {
+    name: 'schema-node',
+    path: '/examples/schema-node/index.html',
+    expectedNodes: 3,
+    expectedEdges: 2,
+  },
+];
+
+test.describe('All 18 LitFlow examples smoke & geometry invariants', () => {
+  for (const example of ALL_EXAMPLES) {
+    test(`${example.name} renders without errors or overlapping nodes`, async ({
+      page,
+    }) => {
+      const assertClean = attachInvariants(page);
+      await page.goto(example.path);
+      await page.waitForTimeout(example.waitMs ?? 350);
+
+      const boxes = await getNodeBoxes(page);
+      expect(boxes).toHaveLength(example.expectedNodes);
+      for (const box of boxes) {
+        expect(box.width, `node "${box.id}" width`).toBeGreaterThan(20);
+        expect(box.height, `node "${box.id}" height`).toBeGreaterThan(20);
+      }
+      expectNoSiblingOverlap(boxes);
+
+      const edgeCount = await getRenderedEdgeCount(page);
+      expect(edgeCount).toBe(example.expectedEdges);
+
+      assertClean();
+    });
+  }
+});
+
+test.describe('Deep behavioral & regression tests', () => {
+  test('auto-layout orders left-to-right and reflows on Organic strategy', async ({
+    page,
+  }) => {
+    const assertClean = attachInvariants(page);
+    await page.goto('/examples/auto-layout/index.html');
+    await page.waitForTimeout(700);
+
+    const hierarchical = await getNodeBoxes(page);
+    const start = hierarchical.find((n) => n.id === 'start')!;
+    const end = hierarchical.find((n) => n.id === 'end')!;
+    expect(start.x).toBeLessThan(end.x);
+
+    await page.selectOption('#strategy', 'organic');
+    await page.waitForTimeout(700);
+
+    const organic = await getNodeBoxes(page);
+    const moved = organic.filter((o) => {
+      const h = hierarchical.find((x) => x.id === o.id)!;
+      return Math.abs(o.x - h.x) > 5 || Math.abs(o.y - h.y) > 5;
+    });
+    expect(moved.length).toBeGreaterThanOrEqual(4);
+    assertClean();
+  });
+
+  test('designer/resizer hides toolbar until selection and drags to resize', async ({
+    page,
+  }) => {
+    const assertClean = attachInvariants(page);
+    await page.goto('/examples/designer/resizer.html');
+    await page.waitForTimeout(700);
+
+    const inspect = () =>
+      page.evaluate(() => {
+        const flow = document.querySelector('lit-flow')!;
+        const node1 = flow.shadowRoot!.querySelector<HTMLElement>(
+          '.xyflow__node[data-id="1"]',
+        )!;
+        const node2 = flow.shadowRoot!.querySelector<HTMLElement>(
+          '.xyflow__node[data-id="2"]',
+        )!;
+        const toolbar = node1.querySelector('lit-node-toolbar');
+        const resizeHandle = node1.querySelector<HTMLElement>('.resize-handle');
+        const r1 = node1.getBoundingClientRect();
+        const rh = resizeHandle ? resizeHandle.getBoundingClientRect() : null;
+        return {
+          hasToolbar: !!toolbar,
+          hasResizeHandle: !!resizeHandle,
+          sourcePos: node1
+            .querySelector('lit-handle[type="source"]')
+            ?.getAttribute('data-handlepos'),
+          targetPos: node2
+            .querySelector('lit-handle[type="target"]')
+            ?.getAttribute('data-handlepos'),
+          width: Math.round(r1.width),
+          height: Math.round(r1.height),
+          center: {x: r1.x + r1.width / 2, y: r1.y + r1.height / 2},
+          handleCenter: rh
+            ? {x: rh.x + rh.width / 2, y: rh.y + rh.height / 2}
+            : null,
+        };
+      });
+
+    const before = await inspect();
+    expect(before.hasToolbar).toBe(false);
+    expect(before.hasResizeHandle).toBe(false);
+    expect(before.sourcePos).toBe('right');
+    expect(before.targetPos).toBe('left');
+
+    await page.mouse.click(before.center.x, before.center.y);
+    await page.waitForTimeout(150);
+
+    const selected = await inspect();
+    expect(selected.hasToolbar).toBe(true);
+    expect(selected.hasResizeHandle).toBe(true);
+    expect(selected.handleCenter).not.toBeNull();
+
+    await page.mouse.move(selected.handleCenter!.x, selected.handleCenter!.y);
+    await page.mouse.down();
+    await page.mouse.move(
+      selected.handleCenter!.x + 60,
+      selected.handleCenter!.y + 60,
+      {steps: 8},
+    );
+    await page.mouse.up();
+    await page.waitForTimeout(150);
+
+    const resized = await inspect();
+    expect(resized.width).toBeGreaterThan(selected.width + 40);
+    expect(resized.height).toBeGreaterThan(selected.height + 40);
+    assertClean();
+  });
+
+  test('schema-node exposes horizontal ports and runs MockRunner live', async ({
+    page,
+  }) => {
+    const assertClean = attachInvariants(page);
+    await page.goto('/examples/schema-node/index.html');
+    await page.waitForTimeout(400);
+
+    const handles = await page.evaluate(() => {
+      const flow = document.querySelector('lit-flow')!;
+      return Array.from(
+        flow.shadowRoot!.querySelectorAll('lit-schema-node lit-handle'),
+      ).map((h) => ({
+        type: h.getAttribute('type'),
+        pos: h.getAttribute('data-handlepos'),
+      }));
+    });
+    expect(
+      handles.filter((h) => h.type === 'target').every((h) => h.pos === 'left'),
+    ).toBe(true);
+    expect(
+      handles
+        .filter((h) => h.type === 'source')
+        .every((h) => h.pos === 'right'),
+    ).toBe(true);
+
+    await page.click('#run-btn');
+    await page.waitForFunction(
+      () => {
+        const flow = document.querySelector('lit-flow')!;
+        const chiclets = Array.from(
+          flow.shadowRoot!.querySelectorAll<any>('lit-chiclet'),
+        );
+        const texts = chiclets.map((c) => `${c.label}: ${c.value}`);
+        return (
+          texts.some((t) => t.includes('Response: Hello from Gemini!')) &&
+          texts.some((t) => t.includes('Final Text: Hello from Gemini!'))
+        );
+      },
+      {timeout: 5000},
+    );
+    assertClean();
+  });
+
+  test('multiple-handles binds distinct data-handleid ports', async ({
+    page,
+  }) => {
+    const assertClean = attachInvariants(page);
+    await page.goto('/examples/multiple-handles/index.html');
+    await page.waitForTimeout(400);
+
+    const handleIds = await page.evaluate(() => {
+      const flow = document.querySelector('lit-flow')!;
+      return Array.from(
+        flow.shadowRoot!.querySelectorAll('multiple-handles-node lit-handle'),
+      ).map((h) => h.getAttribute('data-handleid'));
+    });
+    expect(handleIds).toEqual(['a', 'b', 'out']);
+    assertClean();
+  });
+
+  test('org-chart renders top-down with CEO above reports', async ({page}) => {
+    const assertClean = attachInvariants(page);
+    await page.goto('/examples/org-chart/index.html');
+    await page.waitForTimeout(700);
+
+    const boxes = await getNodeBoxes(page);
+    const ceo = boxes.find((n) => n.id === 'ceo')!;
+    const cto = boxes.find((n) => n.id === 'cto')!;
+    const mgr = boxes.find((n) => n.id === 'eng-m1')!;
+    expect(ceo.y).toBeLessThan(cto.y);
+    expect(cto.y).toBeLessThan(mgr.y);
+    assertClean();
+  });
+
+  test('dynamic-layout toggles LR to TB orientation cleanly', async ({
+    page,
+  }) => {
+    const assertClean = attachInvariants(page);
+    await page.goto('/examples/dynamic-layout/index.html');
+    await page.waitForTimeout(700);
+
+    const lrBoxes = await getNodeBoxes(page);
+    expect(lrBoxes.find((n) => n.id === '1')!.x).toBeLessThan(
+      lrBoxes.find((n) => n.id === '4')!.x,
+    );
+
+    await page.click('#btn-tb');
+    await page.waitForTimeout(700);
+
+    const tbBoxes = await getNodeBoxes(page);
+    expect(tbBoxes.find((n) => n.id === '1')!.y).toBeLessThan(
+      tbBoxes.find((n) => n.id === '4')!.y,
+    );
+    assertClean();
+  });
+
+  test('subgraph-isolation hides unrelated nodes and clears cleanly', async ({
+    page,
+  }) => {
+    const assertClean = attachInvariants(page);
+    await page.goto('/examples/subgraph-isolation/index.html');
+    await page.waitForTimeout(700);
+
+    expect((await getNodeBoxes(page)).length).toBe(7);
+    await page.click('#isolate-process');
+    await page.waitForTimeout(300);
+
+    const isolatedIds = (await getNodeBoxes(page)).map((n) => n.id);
+    expect(isolatedIds).toContain('b');
+    expect(isolatedIds).not.toContain('orphan');
+
+    await page.click('#clear');
+    await page.waitForTimeout(300);
+    expect((await getNodeBoxes(page)).length).toBe(7);
+    assertClean();
+  });
+});
