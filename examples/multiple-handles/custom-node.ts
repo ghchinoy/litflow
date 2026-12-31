@@ -34,7 +34,7 @@ export class MultipleHandlesNode extends LitElement {
           <lit-handle
             type="target"
             data-handlepos="${Position.Left}"
-            handleId="a"
+            data-handleid="a"
             data-nodeid="${this.nodeId}"
           ></lit-handle>
           <span class="label" style="font-size: 12px; pointer-events: none;"
@@ -48,7 +48,7 @@ export class MultipleHandlesNode extends LitElement {
           <lit-handle
             type="target"
             data-handlepos="${Position.Left}"
-            handleId="b"
+            data-handleid="b"
             data-nodeid="${this.nodeId}"
           ></lit-handle>
           <span class="label" style="font-size: 12px; pointer-events: none;"
@@ -68,7 +68,7 @@ export class MultipleHandlesNode extends LitElement {
           <lit-handle
             type="source"
             data-handlepos="${Position.Right}"
-            handleId="out"
+            data-handleid="out"
             data-nodeid="${this.nodeId}"
           ></lit-handle>
         </div>

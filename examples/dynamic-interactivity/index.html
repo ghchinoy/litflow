@@ -69,27 +69,30 @@
         <button id="clear-edges" class="secondary">Clear Edges</button>
       </div>
       <div class="flow-container">
-        <lit-flow id="my-flow"></lit-flow>
+        <lit-flow id="my-flow" layout-direction="LR" show-controls></lit-flow>
       </div>
     </div>
     <script type="module">
       import '../../src/index.ts';
       const flow = document.getElementById('my-flow');
       
-      let nodeId = 1;
+      let nodeId = 2;
       
       const initialNodes = [
-        { id: '0', position: { x: 250, y: 150 }, data: { label: 'Node 0' } }
+        { id: '0', type: 'input', position: { x: 180, y: 180 }, data: { label: 'Node 0' } },
+        { id: '1', position: { x: 420, y: 180 }, data: { label: 'Node 1' } }
       ];
       
       flow.nodes = initialNodes;
-      flow.edges = [];
+      flow.edges = [{ id: 'e0-1', source: '0', target: '1', markerEnd: 'arrowclosed' }];
+
+      setTimeout(() => flow.fitView(), 150);
 
       document.getElementById('add-node').onclick = () => {
         const id = `${nodeId++}`;
         const newNode = {
           id,
-          position: { x: Math.random() * 400, y: Math.random() * 400 },
+          position: { x: 120 + Math.random() * 480, y: 80 + Math.random() * 320 },
           data: { label: `Node ${id}` }
         };
         flow.nodes = [...flow.nodes, newNode];

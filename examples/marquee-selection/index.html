@@ -23,7 +23,7 @@
       <div id="stats" class="selection-stats">Selected: 0 nodes, 0 edges</div>
     </div>
     <div class="flow-container">
-      <lit-flow id="selection-flow" show-controls show-grid></lit-flow>
+      <lit-flow id="selection-flow" layout-direction="LR" show-controls show-grid auto-fit></lit-flow>
     </div>
   </div>
 
@@ -34,11 +34,11 @@
     const stats = document.getElementById('stats');
 
     flow.nodes = [
-      { id: '1', position: { x: 50, y: 50 }, data: { label: 'Node 1' } },
-      { id: '2', position: { x: 200, y: 50 }, data: { label: 'Node 2' } },
-      { id: '3', position: { x: 50, y: 150 }, data: { label: 'Node 3' } },
-      { id: '4', position: { x: 200, y: 150 }, data: { label: 'Node 4' } },
-      { id: '5', position: { x: 350, y: 100 }, data: { label: 'Node 5' } },
+      { id: '1', type: 'input', position: { x: 50, y: 50 }, data: { label: 'Node 1' } },
+      { id: '2', position: { x: 270, y: 50 }, data: { label: 'Node 2' } },
+      { id: '3', type: 'input', position: { x: 50, y: 170 }, data: { label: 'Node 3' } },
+      { id: '4', position: { x: 270, y: 170 }, data: { label: 'Node 4' } },
+      { id: '5', type: 'output', position: { x: 490, y: 110 }, data: { label: 'Node 5' } },
     ];
 
     flow.edges = [

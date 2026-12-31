@@ -13,6 +13,9 @@ export class GroupNode extends LitElement {
   @property({type: String, reflect: true})
   type = 'group';
 
+  @property({type: String, reflect: true})
+  orientation: 'vertical' | 'horizontal' = 'horizontal';
+
   @property({type: Boolean})
   collapsed = false;
 
@@ -94,12 +97,16 @@ export class GroupNode extends LitElement {
                 </div>
                 <lit-handle
                   type="target"
-                  data-handlepos="top"
+                  data-handlepos="${
+                    this.orientation === 'horizontal' ? 'left' : 'top'
+                  }"
                   data-nodeid="${this.nodeId}"
                 ></lit-handle>
                 <lit-handle
                   type="source"
-                  data-handlepos="bottom"
+                  data-handlepos="${
+                    this.orientation === 'horizontal' ? 'right' : 'bottom'
+                  }"
                   data-nodeid="${this.nodeId}"
                 ></lit-handle>
               `

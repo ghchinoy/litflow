@@ -60,6 +60,9 @@ describe('LitSchemaNode', () => {
 
     const handles = el.querySelectorAll('lit-handle[type="target"]');
     expect(handles.length).toBe(2);
+    handles.forEach((h) => {
+      expect(h.getAttribute('data-handlepos')).toBe('left');
+    });
   });
 
   test('renders output handles based on schema', async () => {
@@ -84,5 +87,6 @@ describe('LitSchemaNode', () => {
 
     const handles = el.querySelectorAll('lit-handle[type="source"]');
     expect(handles.length).toBe(1);
+    expect(handles[0].getAttribute('data-handlepos')).toBe('right');
   });
 });

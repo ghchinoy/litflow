@@ -11,12 +11,8 @@ export class CustomToolbarNode extends LitElement {
   @property({type: String}) nodeId = '';
   @property({type: Boolean}) selected = false;
   @property({type: Boolean}) resizable = false;
-
-  willUpdate(_changedProperties: Map<string, any>) {
-    if (this.hasAttribute('selected') !== this.selected) {
-      this.selected = this.hasAttribute('selected');
-    }
-  }
+  @property({type: String, reflect: true})
+  orientation: 'vertical' | 'horizontal' = 'horizontal';
 
   render() {
     const label = this.data ? this.data.label : '';
@@ -26,6 +22,7 @@ export class CustomToolbarNode extends LitElement {
         .nodeId="${this.nodeId}"
         ?selected="${this.selected}"
         ?resizable="${this.resizable}"
+        .orientation="${this.orientation}"
         label="${label}"
       >
         ${

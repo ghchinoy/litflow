@@ -5,16 +5,28 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>LitFlow - Schema Node</title>
   <style>
-    body { margin: 0; padding: 0; font-family: sans-serif; height: 100vh; width: 100vw; overflow: hidden; }
+    body, html { margin: 0; padding: 0; font-family: sans-serif; height: 100vh; width: 100vw; overflow: hidden; }
+    #app { display: flex; flex-direction: column; width: 100vw; height: 100vh; }
+    .toolbar { padding: 10px 16px; background: #fff; border-bottom: 1px solid #ccc; display: flex; align-items: center; gap: 16px; z-index: 20; }
+    .back-link { text-decoration: none; color: #333; font-size: 14px; font-weight: bold; }
+    .info { font-size: 13px; color: #666; }
+    .flow-container { flex-grow: 1; position: relative; }
     lit-flow { width: 100%; height: 100%; }
   </style>
 </head>
 <body>
-  <lit-flow id="flow" show-controls show-minimap></lit-flow>
-  <div style="position: absolute; top: 10px; right: 10px; z-index: 100;">
-    <button id="run-btn" style="padding: 8px 16px; background: #005ac1; color: white; border: none; border-radius: 4px; cursor: pointer;">
-      Run Flow
-    </button>
+  <div id="app">
+    <div class="toolbar">
+      <a href="../index.html" class="back-link">← Back to Examples</a>
+      <div class="info">Breadboard-compatible JSON Schema nodes with live execution simulation.</div>
+      <span style="flex-grow: 1"></span>
+      <button id="run-btn" style="padding: 8px 16px; background: #005ac1; color: white; border: none; border-radius: 4px; cursor: pointer;">
+        Run Flow
+      </button>
+    </div>
+    <div class="flow-container">
+      <lit-flow id="flow" layout-direction="LR" show-controls show-minimap auto-fit></lit-flow>
+    </div>
   </div>
 
   <script type="module">
@@ -65,7 +77,7 @@
           {
             id: 'prompt',
             type: 'schema',
-            position: { x: 50, y: 150 },
+            position: { x: 40, y: 150 },
             data: {
               label: 'User Input',
               inputSchema: { properties: {} },
@@ -76,7 +88,7 @@
           {
             id: 'gemini',
             type: 'schema',
-            position: { x: 350, y: 150 },
+            position: { x: 380, y: 130 },
             data: {
               label: 'Gemini 3 Flash Preview',
               inputSchema: llmSchema,
@@ -87,7 +99,7 @@
           {
             id: 'output',
             type: 'schema',
-            position: { x: 650, y: 150 },
+            position: { x: 760, y: 150 },
             data: {
               label: 'Output',
               inputSchema: finalOutputSchema,
@@ -97,8 +109,8 @@
         ];
     
         flow.edges = [
-          { id: 'e1', source: 'prompt', target: 'gemini', targetHandle: 'prompt', markerEnd: 'arrow' },
-          { id: 'e2', source: 'gemini', target: 'output', targetHandle: 'result', markerEnd: 'arrow' }
+          { id: 'e1', source: 'prompt', target: 'gemini', targetHandle: 'prompt', markerEnd: 'arrowclosed' },
+          { id: 'e2', source: 'gemini', target: 'output', targetHandle: 'result', markerEnd: 'arrowclosed' }
         ];
     runBtn.addEventListener('click', async () => {
       console.log('Starting run...');

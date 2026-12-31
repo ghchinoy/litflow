@@ -48,7 +48,7 @@
         <a href="../index.html" class="back-link">← Back to Examples</a>
       </div>
       <div class="flow-container">
-        <lit-flow id="my-flow"></lit-flow>
+        <lit-flow id="my-flow" layout-direction="LR" show-controls auto-fit></lit-flow>
       </div>
     </div>
     <script type="module">
@@ -63,16 +63,16 @@
       };
 
       flow.nodes = [
-        { id: '1', type: 'input', position: { x: 50, y: 50 }, data: { label: 'Source A' } },
-        { id: '2', type: 'input', position: { x: 50, y: 150 }, data: { label: 'Source B' } },
-        { id: '3', type: 'special', position: { x: 300, y: 100 }, data: { label: 'Logic Gate' } },
-        { id: '4', type: 'output', position: { x: 550, y: 125 }, data: { label: 'Result' } },
+        { id: '1', type: 'input', position: { x: 50, y: 40 }, data: { label: 'Source A' } },
+        { id: '2', type: 'input', position: { x: 50, y: 170 }, data: { label: 'Source B' } },
+        { id: '3', type: 'special', position: { x: 300, y: 80 }, data: { label: 'Logic Gate' } },
+        { id: '4', type: 'output', position: { x: 560, y: 120 }, data: { label: 'Result' } },
       ];
 
       flow.edges = [
-        { id: 'e1-3a', source: '1', target: '3', targetHandle: 'a' },
-        { id: 'e2-3b', source: '2', target: '3', targetHandle: 'b' },
-        { id: 'e3-4', source: '3', sourceHandle: 'out', target: '4' },
+        { id: 'e1-3a', source: '1', target: '3', targetHandle: 'a', markerEnd: 'arrowclosed' },
+        { id: 'e2-3b', source: '2', target: '3', targetHandle: 'b', markerEnd: 'arrowclosed' },
+        { id: 'e3-4', source: '3', sourceHandle: 'out', target: '4', markerEnd: 'arrowclosed' },
       ];
     </script>
   </body>

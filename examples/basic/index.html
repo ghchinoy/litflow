@@ -48,29 +48,23 @@
         <a href="../index.html" class="back-link">← Back to Examples</a>
       </div>
       <div class="flow-container">
-        <lit-flow id="my-flow">
-          <lit-node data-id="5" position-x="250" position-y="300">
-            <div slot="headline">Slotted Content</div>
-            <div slot="supporting-text">This content is projected into the new M3 slots.</div>
-          </lit-node>
-        </lit-flow>
+        <lit-flow id="my-flow" layout-direction="TB" show-controls auto-fit></lit-flow>
       </div>
     </div>
     <script type="module">
       import '../../src/index.ts';
       const flow = document.getElementById('my-flow');
       flow.nodes = [
-        { id: '1', type: 'input', position: { x: 250, y: 5 }, data: { label: 'Input Node' } },
-        { id: '2', position: { x: 100, y: 100 }, data: { label: 'Default Node' } },
-        { id: '3', position: { x: 400, y: 100 }, data: { label: 'Another Node' } },
-        { id: '4', type: 'output', position: { x: 250, y: 200 }, data: { label: 'Output Node' } },
+        { id: '1', type: 'input', position: { x: 250, y: 20 }, data: { label: 'Input Node' } },
+        { id: '2', position: { x: 100, y: 140 }, data: { label: 'Default Node' } },
+        { id: '3', position: { x: 400, y: 140 }, data: { label: 'Another Node' } },
+        { id: '4', type: 'output', position: { x: 250, y: 260 }, data: { label: 'Output Node' } },
       ];
       flow.edges = [
         { id: 'e1-2', source: '1', target: '2', markerEnd: 'arrowclosed' },
         { id: 'e1-3', source: '1', target: '3', markerEnd: 'arrowclosed' },
         { id: 'e2-4', source: '2', target: '4', markerEnd: 'arrowclosed' },
         { id: 'e3-4', source: '3', target: '4', markerEnd: 'arrowclosed' },
-        { id: 'e4-5', source: '4', target: '5', markerEnd: 'arrowclosed' },
       ];
     </script>
   </body>

@@ -7,6 +7,9 @@ import './lit-chiclet';
 
 @customElement('lit-schema-node')
 export class LitSchemaNode extends LitElement {
+  @property({type: String, attribute: 'data-id', reflect: true})
+  nodeId = '';
+
   @property({type: String})
   label = 'Node';
 
@@ -167,8 +170,9 @@ export class LitSchemaNode extends LitElement {
                         <div class="port input">
                           <lit-handle
                             type="target"
-                            position="left"
+                            data-handlepos="left"
                             data-handleid="${name}"
+                            data-nodeid="${this.nodeId}"
                             id="${name}"
                           ></lit-handle>
                           ${
@@ -212,8 +216,9 @@ export class LitSchemaNode extends LitElement {
                           }
                           <lit-handle
                             type="source"
-                            position="right"
+                            data-handlepos="right"
                             data-handleid="${name}"
+                            data-nodeid="${this.nodeId}"
                             id="${name}"
                           ></lit-handle>
                         </div>

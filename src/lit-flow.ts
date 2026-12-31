@@ -513,16 +513,14 @@ export class LitFlow extends (
         const root = stratifier(nodesToLayout);
 
         const isHorizontal = this.layoutDirection === 'LR';
-        const verticalSpacing = this.layoutPadding * 2;
-        const crossSpacing = 250;
+        const siblingSpacing = isHorizontal
+          ? Math.max(this.layoutPadding * 2, 90)
+          : 210;
+        const depthSpacing = isHorizontal
+          ? 250
+          : Math.max(this.layoutPadding * 3, 130);
 
-        const treeLayout = d3h
-          .tree()
-          .nodeSize(
-            isHorizontal
-              ? [verticalSpacing, crossSpacing]
-              : [crossSpacing, verticalSpacing],
-          );
+        const treeLayout = d3h.tree().nodeSize([siblingSpacing, depthSpacing]);
 
         treeLayout(root);
 
@@ -839,8 +837,8 @@ export class LitFlow extends (
 
     visibleNodes.forEach((node) => {
       const {x, y} = node.internals.positionAbsolute;
-      const width = node.measured.width || 0;
-      const height = node.measured.height || 0;
+      const width = node.measured.width || 150;
+      const height = node.measured.height || 50;
 
       minX = Math.min(minX, x);
       minY = Math.min(minY, y);
@@ -1865,15 +1863,19 @@ export class LitFlow extends (
                 <marker
                   id="lit-flow__arrow"
                   viewBox="0 0 10 10"
-                  refX="9"
+                  refX="8"
                   refY="5"
                   markerWidth="6"
                   markerHeight="6"
                   orient="auto-start-reverse"
                 >
                   <path
-                    d="M 0 0 L 10 5 L 0 10 z"
-                    fill="var(--md-sys-color-outline-variant)"
+                    d="M 1.5 1.5 L 8.5 5 L 1.5 8.5"
+                    fill="none"
+                    stroke="var(--md-sys-color-outline-variant)"
+                    stroke-width="1.5"
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
                   />
                 </marker>
                 <marker
@@ -1893,15 +1895,19 @@ export class LitFlow extends (
                 <marker
                   id="lit-flow__arrow-selected"
                   viewBox="0 0 10 10"
-                  refX="9"
+                  refX="8"
                   refY="5"
                   markerWidth="6"
                   markerHeight="6"
                   orient="auto-start-reverse"
                 >
                   <path
-                    d="M 0 0 L 10 5 L 0 10 z"
-                    fill="var(--md-sys-color-primary)"
+                    d="M 1.5 1.5 L 8.5 5 L 1.5 8.5"
+                    fill="none"
+                    stroke="var(--md-sys-color-primary)"
+                    stroke-width="1.5"
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
                   />
                 </marker>
                 <marker

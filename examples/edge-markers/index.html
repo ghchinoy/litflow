@@ -20,7 +20,7 @@
       <div style="font-size: 12px; color: #666;">Showcasing different marker types and positions.</div>
     </div>
     <div class="flow-container">
-      <lit-flow id="marker-flow" show-controls></lit-flow>
+      <lit-flow id="marker-flow" layout-direction="LR" show-controls auto-fit></lit-flow>
     </div>
   </div>
 
@@ -30,12 +30,12 @@
     const flow = document.getElementById('marker-flow');
 
     flow.nodes = [
-      { id: '1', position: { x: 50, y: 50 }, data: { label: 'Start' } },
-      { id: '2', position: { x: 300, y: 50 }, data: { label: 'End (Arrow)' } },
-      { id: '3', position: { x: 50, y: 150 }, data: { label: 'Start (Closed)' } },
-      { id: '4', position: { x: 300, y: 150 }, data: { label: 'End (Closed)' } },
-      { id: '5', position: { x: 50, y: 250 }, data: { label: 'Bidirectional' } },
-      { id: '6', position: { x: 300, y: 250 }, data: { label: 'Bidirectional' } },
+      { id: '1', type: 'input', position: { x: 50, y: 50 }, data: { label: 'Start' } },
+      { id: '2', type: 'output', position: { x: 380, y: 50 }, data: { label: 'End (Open Arrow)' } },
+      { id: '3', type: 'input', position: { x: 50, y: 160 }, data: { label: 'Start (Closed)' } },
+      { id: '4', type: 'output', position: { x: 380, y: 160 }, data: { label: 'End (Closed)' } },
+      { id: '5', position: { x: 50, y: 270 }, data: { label: 'Bidirectional' } },
+      { id: '6', position: { x: 380, y: 270 }, data: { label: 'Bidirectional' } },
     ];
 
     flow.edges = [
