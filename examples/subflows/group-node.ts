@@ -67,10 +67,9 @@ export class GroupNode extends LitElement {
       "
       >
         <div
-          style="display: flex; width: 100%; justify-content: space-between; align-items: center; margin-bottom: ${this
-            .collapsed
-            ? '4px'
-            : '10px'};"
+          style="display: flex; width: 100%; justify-content: space-between; align-items: center; margin-bottom: ${
+            this.collapsed ? '4px' : '10px'
+          };"
         >
           <div
             style="font-size: 11px; color: var(--md-sys-color-on-surface-variant); text-transform: uppercase; font-weight: bold; pointer-events: none;"
@@ -85,25 +84,27 @@ export class GroupNode extends LitElement {
           </button>
         </div>
 
-        ${this.collapsed
-          ? html`
-              <div
-                style="flex-grow: 1; display: flex; align-items: center; justify-content: center; color: #666; font-size: 11px; text-align: center; line-height: 1.2;"
-              >
-                ${this.collapsedLabel}
-              </div>
-              <lit-handle
-                type="target"
-                data-handlepos="top"
-                data-nodeid="${this.nodeId}"
-              ></lit-handle>
-              <lit-handle
-                type="source"
-                data-handlepos="bottom"
-                data-nodeid="${this.nodeId}"
-              ></lit-handle>
-            `
-          : ''}
+        ${
+          this.collapsed
+            ? html`
+                <div
+                  style="flex-grow: 1; display: flex; align-items: center; justify-content: center; color: #666; font-size: 11px; text-align: center; line-height: 1.2;"
+                >
+                  ${this.collapsedLabel}
+                </div>
+                <lit-handle
+                  type="target"
+                  data-handlepos="top"
+                  data-nodeid="${this.nodeId}"
+                ></lit-handle>
+                <lit-handle
+                  type="source"
+                  data-handlepos="bottom"
+                  data-nodeid="${this.nodeId}"
+                ></lit-handle>
+              `
+            : ''
+        }
       </div>
     `;
   }

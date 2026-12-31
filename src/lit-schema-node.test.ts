@@ -1,9 +1,28 @@
-import {expect, test, describe} from 'vitest';
-import {html, fixture} from '@open-wc/testing';
+import {expect, test, describe, afterEach} from 'vitest';
+import {html, render, type TemplateResult} from 'lit';
 import './lit-schema-node';
 import {LitSchemaNode} from './lit-schema-node';
 
+async function fixture<T extends HTMLElement>(
+  template: TemplateResult,
+): Promise<T> {
+  const container = document.createElement('div');
+  document.body.appendChild(container);
+  render(template, container);
+  const el = container.firstElementChild as T & {
+    updateComplete?: Promise<boolean>;
+  };
+  if (el?.updateComplete) {
+    await el.updateComplete;
+  }
+  return el;
+}
+
 describe('LitSchemaNode', () => {
+  afterEach(() => {
+    document.body.innerHTML = '';
+  });
+
   test('is defined', () => {
     const el = document.createElement('lit-schema-node');
     expect(el).toBeInstanceOf(LitSchemaNode);

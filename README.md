@@ -8,8 +8,8 @@ LitFlow is a demonstration and starter kit for using the [xyflow](https://xyflow
 ## 🚀 Quick Start
 
 ### Prerequisites
-- Node.js (v18+)
-- npm or pnpm
+- Node.js (v22.23.4+)
+- pnpm (v12+)
 
 ### Installation
 ```bash

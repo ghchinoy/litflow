@@ -12,13 +12,19 @@ import type {
   EditHistoryEntry,
   GraphDescriptor,
 } from '@breadboard-ai/types';
-import {signal} from 'signal-utils';
+import {Signal} from 'signal-polyfill';
 import {SignalArray} from 'signal-utils/array';
 
 export class GraphEditHistory implements EditHistory {
   readonly #controller: EditHistoryController;
   readonly #entries = new SignalArray<EditHistoryEntry>();
-  @signal accessor #index = 0;
+  readonly #indexState = new Signal.State(0);
+  get #index(): number {
+    return this.#indexState.get();
+  }
+  set #index(value: number) {
+    this.#indexState.set(value);
+  }
 
   constructor(controller: EditHistoryController) {
     this.#controller = controller;

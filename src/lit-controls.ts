@@ -11,7 +11,6 @@ export class LitControls extends (
 )(LitElement) {
   static styles = css`
     :host {
-      display: block;
       position: absolute;
       left: 16px;
       bottom: 16px;
@@ -77,16 +76,33 @@ export class LitControls extends (
 
   render() {
     return html`
-      <button @click="${this._zoomIn}" title="Zoom In">
-        <svg viewBox="0 0 24 24">
+      <button
+        type="button"
+        @click="${this._zoomIn}"
+        title="Zoom In"
+        aria-label="Zoom In"
+      >
+        <svg viewBox="0 0 24 24" aria-hidden="true">
           <path d="M19 13h-6v6h-2v-6H5v-2h6V5h2v6h6v2z" />
         </svg>
       </button>
-      <button @click="${this._zoomOut}" title="Zoom Out">
-        <svg viewBox="0 0 24 24"><path d="M19 13H5v-2h14v2z" /></svg>
+      <button
+        type="button"
+        @click="${this._zoomOut}"
+        title="Zoom Out"
+        aria-label="Zoom Out"
+      >
+        <svg viewBox="0 0 24 24" aria-hidden="true">
+          <path d="M19 13H5v-2h14v2z" />
+        </svg>
       </button>
-      <button @click="${this._fitView}" title="Fit View">
-        <svg viewBox="0 0 24 24">
+      <button
+        type="button"
+        @click="${this._fitView}"
+        title="Fit View"
+        aria-label="Fit View"
+      >
+        <svg viewBox="0 0 24 24" aria-hidden="true">
           <path
             d="M6 16h12V8H6v8zm2-6h8v4H8v-4zM4 4h16v16H4V4zm2 2v12h12V6H6z"
           />

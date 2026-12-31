@@ -143,7 +143,9 @@ export class LitFlow extends (
       /* Remove default styling for schema nodes which handle their own layout */
       .xyflow__node[type='schema'],
       .xyflow__node[type='gemini-prompt'],
-      .xyflow__node[type='gemini-image'] {
+      .xyflow__node[type='gemini-image'],
+      .xyflow__node[type='geminiPrompt'],
+      .xyflow__node[type='geminiImage'] {
         padding: 0;
         border: none;
         background: none;
@@ -277,7 +279,12 @@ export class LitFlow extends (
     output: 'lit-node',
   };
 
-  @property({type: Boolean, attribute: 'show-controls', reflect: true})
+  @property({
+    type: Boolean,
+    attribute: 'show-controls',
+    reflect: true,
+    converter: boolConverter,
+  })
   showControls = false;
 
   @property({
@@ -468,7 +475,7 @@ export class LitFlow extends (
         id:
           el.id ||
           el.getAttribute('id') ||
-          `node-${Math.random().toString(36).substr(2, 9)}`,
+          `node-${Math.random().toString(36).slice(2, 11)}`,
         type: el.type || el.getAttribute('type') || 'default',
         position: {
           x: parseFloat(el.getAttribute('position-x') || '0'),
@@ -492,11 +499,6 @@ export class LitFlow extends (
     edgesToLayout: any[],
   ): LayoutNode[] {
     if (nodesToLayout.length === 0) return [];
-    console.log(`LitFlow: Performing layout using ${this.layoutStrategy}`, {
-      nodes: nodesToLayout.length,
-      edges: edgesToLayout.length,
-      measuring: this._isMeasuring,
-    });
 
     if (this.layoutStrategy === 'tree') {
       try {
@@ -710,9 +712,22 @@ export class LitFlow extends (
     this._resizeObserver.observe(this);
   }
 
+  private _boundOnPointerDown = (e: PointerEvent) => this._onPointerDown(e);
+
   disconnectedCallback() {
     super.disconnectedCallback();
     this._resizeObserver?.disconnect();
+    this._renderer?.removeEventListener(
+      'pointerdown',
+      this._boundOnPointerDown,
+      {capture: true},
+    );
+    this._panZoom?.destroy();
+    this._panZoom = undefined;
+    for (const drag of this._drags.values()) {
+      drag.destroy();
+    }
+    this._drags.clear();
   }
 
   private async _updateNodeDimensions(id: string, element: HTMLElement) {
@@ -764,7 +779,6 @@ export class LitFlow extends (
           source: sourceBounds,
           target: targetBounds,
         };
-        console.log(`Node ${id} handleBounds:`, node.internals.handleBounds);
       }
 
       // Update absolute positions without clearing the lookup
@@ -841,11 +855,13 @@ export class LitFlow extends (
 
     if (containerWidth === 0 || containerHeight === 0) return;
 
-    const zoomX = (containerWidth - padding * 2) / graphWidth;
-    const zoomY = (containerHeight - padding * 2) / graphHeight;
+    const zoomX =
+      graphWidth > 0 ? (containerWidth - padding * 2) / graphWidth : 1;
+    const zoomY =
+      graphHeight > 0 ? (containerHeight - padding * 2) / graphHeight : 1;
 
     // Smart Zoom: Only zoom out if it doesn't fit at 1:1. Never zoom in past 1:1.
-    const zoom = Math.min(zoomX, zoomY, 1);
+    const zoom = Math.max(0.1, Math.min(zoomX, zoomY, 1));
 
     const x = (containerWidth - graphWidth * zoom) / 2 - minX * zoom;
     const y = (containerHeight - graphHeight * zoom) / 2 - minY * zoom;
@@ -944,11 +960,9 @@ export class LitFlow extends (
       this._resizeObserver?.observe(this._renderer);
 
       // Add capture listener for selection to intercept before D3
-      this._renderer.addEventListener(
-        'pointerdown',
-        (e) => this._onPointerDown(e),
-        {capture: true},
-      );
+      this._renderer.addEventListener('pointerdown', this._boundOnPointerDown, {
+        capture: true,
+      });
 
       this._panZoom = XYPanZoom({
         domNode: this._renderer,
@@ -1343,11 +1357,6 @@ export class LitFlow extends (
     const isSelectionAction = e.shiftKey || this.selectionMode === 'select';
 
     if (isPaneClick && isSelectionAction) {
-      console.log('LitFlow: Selection started', {
-        x: e.clientX,
-        y: e.clientY,
-        shift: e.shiftKey,
-      });
       const rect = this._renderer!.getBoundingClientRect();
       this._selectionStart = {
         x: e.clientX - rect.left,
@@ -1390,7 +1399,6 @@ export class LitFlow extends (
 
   private _onPointerUp(e: PointerEvent) {
     if (this._selectionStart) {
-      console.log('LitFlow: Selection ended', this._selectionRect);
       // Final selection (already updated live, but good to ensure final state)
       this._performSelection(e.shiftKey);
 
@@ -1786,12 +1794,9 @@ export class LitFlow extends (
       >
         <div
           class="xyflow__reveal-container"
-          style="width: 100%; height: 100%; transition: opacity 0.4s ease-in-out, transform 0.4s ease-out; opacity: ${this
-            ._isMeasuring
-            ? '0'
-            : '1'}; transform: ${this._isMeasuring
-            ? 'scale(0.98)'
-            : 'scale(1)'};"
+          style="width: 100%; height: 100%; transition: opacity 0.4s ease-in-out, transform 0.4s ease-out; opacity: ${
+            this._isMeasuring ? '0' : '1'
+          }; transform: ${this._isMeasuring ? 'scale(0.98)' : 'scale(1)'};"
         >
           <div
             class="xyflow__viewport"
@@ -1816,9 +1821,9 @@ export class LitFlow extends (
                 const styleString = Object.entries(style)
                   .map(
                     ([k, v]) =>
-                      `${k.replace(/([A-Z])/g, '-$1').toLowerCase()}: ${typeof v === 'number' ? `${v}px` : v}`,
+                      `${k.replace(/([A-Z])/g, '-$1').toLowerCase()}: ${typeof v === 'number' ? `${v}px` : v};`,
                   )
-                  .join('; ');
+                  .join(' ');
 
                 const width = (node as any).width || style.width;
                 const height = (node as any).height || style.height;
@@ -1918,35 +1923,43 @@ export class LitFlow extends (
               ${this._renderConnectionLine(connectionInProgress)}
             </svg>
           </div>
-          ${this._selectionRect
-            ? html`
-                <div
-                  class="xyflow__selection"
-                  style="transform: translate(${this._selectionRect.x}px, ${this
-                    ._selectionRect.y}px); width: ${this._selectionRect
-                    .width}px; height: ${this._selectionRect.height}px;"
-                ></div>
-              `
-            : ''}
+          ${
+            this._selectionRect
+              ? html`
+                  <div
+                    class="xyflow__selection"
+                    style="transform: translate(${this._selectionRect.x}px, ${
+                      this._selectionRect.y
+                    }px); width: ${
+                      this._selectionRect.width
+                    }px; height: ${this._selectionRect.height}px;"
+                  ></div>
+                `
+              : ''
+          }
         </div>
-        ${this.showControls
-          ? html`<lit-controls
-              .panZoom="${this._panZoom}"
-              @fit-view="${() => this.fitView()}"
-            ></lit-controls>`
-          : ''}
-        ${this.showMinimap
-          ? html`
-              <lit-minimap
+        ${
+          this.showControls
+            ? html`<lit-controls
                 .panZoom="${this._panZoom}"
-                .nodeLookup="${this._state.nodeLookup}"
-                .transform="${this._state.transform.get()}"
-                .translateExtent="${this._state.nodeExtent}"
-                .width="${this._width}"
-                .height="${this._height}"
-              ></lit-minimap>
-            `
-          : ''}
+                @fit-view="${() => this.fitView()}"
+              ></lit-controls>`
+            : ''
+        }
+        ${
+          this.showMinimap
+            ? html`
+                <lit-minimap
+                  .panZoom="${this._panZoom}"
+                  .nodeLookup="${this._state.nodeLookup}"
+                  .transform="${this._state.transform.get()}"
+                  .translateExtent="${this._state.nodeExtent}"
+                  .width="${this._width}"
+                  .height="${this._height}"
+                ></lit-minimap>
+              `
+            : ''
+        }
         <slot style="display: none;"></slot>
       </div>
     `;

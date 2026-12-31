@@ -157,62 +157,72 @@ export class LitSchemaNode extends LitElement {
           <span>${this.data?.label || this.label}</span>
         </div>
         <div class="content">
-          ${inputs.length > 0
-            ? html`
-                <div class="inputs">
-                  ${map(
-                    inputs,
-                    ([name, schema]: [string, any]) => html`
-                      <div class="port input">
-                        <lit-handle
-                          type="target"
-                          position="left"
-                          data-handleid="${name}"
-                          id="${name}"
-                        ></lit-handle>
-                        ${this.data?.[name]
-                          ? html`<lit-chiclet
-                              type="input"
-                              .label="${schema.title || name}"
-                              .value="${this.data[name]}"
-                              icon="${schema.behavior?.includes('llm-content')
-                                ? '✨'
-                                : '📄'}"
-                            ></lit-chiclet>`
-                          : html`<label>${schema.title || name}</label>`}
-                      </div>
-                    `,
-                  )}
-                </div>
-              `
-            : ''}
-          ${outputs.length > 0
-            ? html`
-                <div class="outputs">
-                  ${map(
-                    outputs,
-                    ([name, schema]: [string, any]) => html`
-                      <div class="port output">
-                        ${this.data?.[name]
-                          ? html`<lit-chiclet
-                              type="generative"
-                              .label="${schema.title || name}"
-                              .value="${this.data[name]}"
-                              icon="🪄"
-                            ></lit-chiclet>`
-                          : html`<label>${schema.title || name}</label>`}
-                        <lit-handle
-                          type="source"
-                          position="right"
-                          data-handleid="${name}"
-                          id="${name}"
-                        ></lit-handle>
-                      </div>
-                    `,
-                  )}
-                </div>
-              `
-            : ''}
+          ${
+            inputs.length > 0
+              ? html`
+                  <div class="inputs">
+                    ${map(
+                      inputs,
+                      ([name, schema]: [string, any]) => html`
+                        <div class="port input">
+                          <lit-handle
+                            type="target"
+                            position="left"
+                            data-handleid="${name}"
+                            id="${name}"
+                          ></lit-handle>
+                          ${
+                            this.data?.[name]
+                              ? html`<lit-chiclet
+                                  type="input"
+                                  .label="${schema.title || name}"
+                                  .value="${this.data[name]}"
+                                  icon="${
+                                    schema.behavior?.includes('llm-content')
+                                      ? '✨'
+                                      : '📄'
+                                  }"
+                                ></lit-chiclet>`
+                              : html`<label>${schema.title || name}</label>`
+                          }
+                        </div>
+                      `,
+                    )}
+                  </div>
+                `
+              : ''
+          }
+          ${
+            outputs.length > 0
+              ? html`
+                  <div class="outputs">
+                    ${map(
+                      outputs,
+                      ([name, schema]: [string, any]) => html`
+                        <div class="port output">
+                          ${
+                            this.data?.[name]
+                              ? html`<lit-chiclet
+                                  type="generative"
+                                  .label="${schema.title || name}"
+                                  .value="${this.data[name]}"
+                                  icon="🪄"
+                                ></lit-chiclet>`
+                              : html`<label>${schema.title || name}</label>`
+                          }
+                          <lit-handle
+                            type="source"
+                            position="right"
+                            data-handleid="${name}"
+                            id="${name}"
+                          ></lit-handle>
+                        </div>
+                      `,
+                    )}
+                  </div>
+                `
+              : ''
+          }
         </div>
       </div>
     `;

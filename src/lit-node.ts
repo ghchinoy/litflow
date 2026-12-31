@@ -39,27 +39,18 @@ export class LitNode extends (
   @property({type: Number, attribute: 'position-y'})
   positionY = 0;
 
-  willUpdate(changedProperties: Map<string, any>) {
-    if (changedProperties.has('selected')) {
-      console.log(`LitNode ${this.nodeId} selected changed:`, this.selected);
-    }
-    // In Light DOM, sometimes boolean attributes need manual sync from the element attribute
-    if (this.hasAttribute('selected') !== this.selected) {
-      this.selected = this.hasAttribute('selected');
-    }
-  }
-
   render() {
     return html`
-      <div
-        class="node-toolbar-container"
-        style="position: absolute; top: -45px; left: 50%; transform: translateX(-50%); z-index: 100; pointer-events: all; display: ${this
-          .selected
-          ? 'block'
-          : 'none'};"
-      >
-        <slot name="toolbar"></slot>
-      </div>
+      ${
+        this.selected
+          ? html`<div
+              class="node-toolbar-container"
+              style="position: absolute; top: -45px; left: 50%; transform: translateX(-50%); z-index: 100; pointer-events: all;"
+            >
+              <slot name="toolbar"></slot>
+            </div>`
+          : ''
+      }
       <div
         class="content-wrapper"
         style="padding: 12px; display: flex; flex-direction: column; gap: 4px; pointer-events: none;"
@@ -78,35 +69,41 @@ export class LitNode extends (
         </div>
         <slot></slot>
       </div>
-      ${this.resizable && this.selected
-        ? html`<div
-            class="resize-handle"
-            style="position: absolute; right: 4px; bottom: 4px; width: 10px; height: 10px; border-right: 2px solid var(--md-sys-color-primary); border-bottom: 2px solid var(--md-sys-color-primary); cursor: nwse-resize; pointer-events: all; z-index: 100;"
-            @pointerdown="${this._onResizeStart}"
-          ></div>`
-        : ''}
-      ${this.type === 'input' || this.type === 'default'
-        ? html`<lit-handle
-            type="source"
-            .position="${this.orientation === 'horizontal'
-              ? 'right'
-              : 'bottom'}"
-            data-handlepos="${this.orientation === 'horizontal'
-              ? 'right'
-              : 'bottom'}"
-            data-nodeid="${this.nodeId}"
-          ></lit-handle>`
-        : ''}
-      ${this.type === 'output' || this.type === 'default'
-        ? html`<lit-handle
-            type="target"
-            .position="${this.orientation === 'horizontal' ? 'left' : 'top'}"
-            data-handlepos="${this.orientation === 'horizontal'
-              ? 'left'
-              : 'top'}"
-            data-nodeid="${this.nodeId}"
-          ></lit-handle>`
-        : ''}
+      ${
+        this.resizable && this.selected
+          ? html`<div
+              class="resize-handle"
+              style="position: absolute; right: 4px; bottom: 4px; width: 10px; height: 10px; border-right: 2px solid var(--md-sys-color-primary); border-bottom: 2px solid var(--md-sys-color-primary); cursor: nwse-resize; pointer-events: all; z-index: 100;"
+              @pointerdown="${this._onResizeStart}"
+            ></div>`
+          : ''
+      }
+      ${
+        this.type === 'input' || this.type === 'default'
+          ? html`<lit-handle
+              type="source"
+              .position="${
+                this.orientation === 'horizontal' ? 'right' : 'bottom'
+              }"
+              data-handlepos="${
+                this.orientation === 'horizontal' ? 'right' : 'bottom'
+              }"
+              data-nodeid="${this.nodeId}"
+            ></lit-handle>`
+          : ''
+      }
+      ${
+        this.type === 'output' || this.type === 'default'
+          ? html`<lit-handle
+              type="target"
+              .position="${this.orientation === 'horizontal' ? 'left' : 'top'}"
+              data-handlepos="${
+                this.orientation === 'horizontal' ? 'left' : 'top'
+              }"
+              data-nodeid="${this.nodeId}"
+            ></lit-handle>`
+          : ''
+      }
     `;
   }
 

@@ -165,8 +165,9 @@ export class LitMinimap extends (
         })}
         <path
           class="minimap-mask"
-          d="M${x - offset},${y - offset}h${width + offset * 2}v${height +
-          offset * 2}h${-width - offset * 2}z
+          d="M${x - offset},${y - offset}h${width + offset * 2}v${
+            height + offset * 2
+          }h${-width - offset * 2}z
              M${viewBB.x},${viewBB.y}h${viewBB.width}v${viewBB.height}h${-viewBB.width}z"
         />
       </svg>

@@ -6,8 +6,11 @@ on:
     paths:
       - 'src/**'
       - 'docs/**'
+      - 'examples/**'
+      - 'scripts/sync-docs-examples.sh'
       - 'package.json'
       - 'pnpm-lock.yaml'
+      - 'pnpm-workspace.yaml'
 
 permissions:
   contents: read
@@ -19,53 +22,36 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      
+
       - uses: pnpm/action-setup@v4
         with:
-          version: 10
-          
+          version: 12
+
       - uses: actions/setup-node@v4
         with:
-          node-version: 20
+          node-version: '22.23.4'
           cache: 'pnpm'
-          
+
       - name: Install dependencies (root)
-        run: pnpm install
-        
+        run: pnpm install --frozen-lockfile
+
       - name: Build Library
-        run: pnpm build
-        
+        run: pnpm run build
+
       - name: Install dependencies (docs)
-        run: cd docs && pnpm install
-        
-      - name: Prepare Docs Public Assets
-        run: |
-          mkdir -p docs/src/public
-          cp dist/litflow.js docs/src/public/
-          cp dist/theme.js docs/src/public/
-          
-      - name: Build Eleventy
-        run: cd docs && pnpm build
-        
-      - name: Copy and Fix Examples
-        run: |
-          mkdir -p docs/_site/examples
-          cp -r examples/* docs/_site/examples/
-          # Fix imports in all index.html files in examples
-          find docs/_site/examples -name "index.html" -exec sed -i "s|import '../../src/index.ts';|import '../../public/litflow.js';|g" {} +
-          find docs/_site/examples -name "index.html" -exec sed -i "s|import '../src/index.ts';|import '../public/litflow.js';|g" {} +
-          find docs/_site/examples -name "index.html" -exec sed -i "s|import '../../../src/index.ts';|import '../../../public/litflow.js';|g" {} +
-          # Add import map to examples to handle dependencies
-          find docs/_site/examples -name "index.html" -exec sed -i '/<head>/a \    <script type="importmap">{ "imports": { "lit": "https://esm.sh/lit?bundle", "lit/": "https://esm.sh/lit/", "@lit-labs/signals": "https://esm.sh/@lit-labs/signals", "@xyflow/system": "https://esm.sh/@xyflow/system", "d3-drag": "https://esm.sh/d3-drag", "d3-force": "https://esm.sh/d3-force", "d3-hierarchy": "https://esm.sh/d3-hierarchy", "d3-interpolate": "https://esm.sh/d3-interpolate", "d3-selection": "https://esm.sh/d3-selection", "d3-zoom": "https://esm.sh/d3-zoom" } }</script>' {} +
-          
+        run: pnpm --dir docs install --frozen-lockfile
+
+      - name: Build Docs & Sync Examples
+        run: pnpm run docs:build
+
       - name: Setup Pages
         uses: actions/configure-pages@v4
-        
+
       - name: Upload artifact
         uses: actions/upload-pages-artifact@v3
         with:
           path: 'docs/_site'
-          
+
       - name: Deploy to GitHub Pages
         id: deployment
         uses: actions/deploy-pages@v4

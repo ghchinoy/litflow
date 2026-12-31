@@ -196,8 +196,13 @@ class PlanRunner
     }
   }
 
-  /* @signal */
-  accessor #orchestrator: Orchestrator;
+  #orchestratorState = new Signal.State<Orchestrator>(null!);
+  get #orchestrator(): Orchestrator {
+    return this.#orchestratorState.get();
+  }
+  set #orchestrator(value: Orchestrator) {
+    this.#orchestratorState.set(value);
+  }
 
   /* @signal */
   get state(): OrchestratorState {
@@ -224,7 +229,7 @@ class PlanRunner
     return new Map(orchestrator.allWaiting);
   }
 
-  accessor breakpoints = new SignalMap<NodeIdentifier, BreakpointSpec>();
+  breakpoints = new SignalMap<NodeIdentifier, BreakpointSpec>();
 
   constructor(config: RunConfig) {
     super();

@@ -28,19 +28,21 @@ export class CustomToolbarNode extends LitElement {
         ?resizable="${this.resizable}"
         label="${label}"
       >
-        ${this.selected
-          ? html` <lit-node-toolbar slot="toolbar">
-              <button @click="${(e: MouseEvent) => this._duplicate(e)}">
-                Duplicate
-              </button>
-              <button
-                @click="${(e: MouseEvent) => this._delete(e)}"
-                style="color: var(--md-sys-color-error)"
-              >
-                Delete
-              </button>
-            </lit-node-toolbar>`
-          : ''}
+        ${
+          this.selected
+            ? html` <lit-node-toolbar slot="toolbar">
+                <button @click="${(e: MouseEvent) => this._duplicate(e)}">
+                  Duplicate
+                </button>
+                <button
+                  @click="${(e: MouseEvent) => this._delete(e)}"
+                  style="color: var(--md-sys-color-error)"
+                >
+                  Delete
+                </button>
+              </lit-node-toolbar>`
+            : ''
+        }
         <div style="padding: 10px; font-size: 12px; color: #666;">
           Custom content area.
         </div>

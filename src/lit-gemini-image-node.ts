@@ -69,22 +69,25 @@ export class LitGeminiImageNode extends LitElement {
           border: 1px dashed var(--md-sys-color-outline);
         "
         >
-          ${this.status === 'loading'
-            ? html`<div
-                style="font-size: 12px; color: var(--md-sys-color-outline);"
-              >
-                Generating...
-              </div>`
-            : this.imageUrl
-              ? html`<img
-                  src="${this.imageUrl}"
-                  style="width: 100%; height: 100%; object-fit: cover;"
-                />`
-              : html`<div
+          ${
+            this.status === 'loading'
+              ? html`<div
                   style="font-size: 12px; color: var(--md-sys-color-outline);"
                 >
-                  No image generated
-                </div>`}
+                  Generating...
+                </div>`
+              : this.imageUrl
+                ? html`<img
+                    src="${this.imageUrl}"
+                    alt="Generated image"
+                    style="width: 100%; height: 100%; object-fit: cover;"
+                  />`
+                : html`<div
+                    style="font-size: 12px; color: var(--md-sys-color-outline);"
+                  >
+                    No image generated
+                  </div>`
+          }
         </div>
 
         <lit-handle

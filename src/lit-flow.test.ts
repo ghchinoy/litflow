@@ -1,0 +1,286 @@
+import {expect, test, describe, beforeAll, afterEach, vi} from 'vitest';
+import {html, render, type TemplateResult} from 'lit';
+import './index';
+import {LitFlow} from './lit-flow';
+import {LitNode} from './lit-node';
+import {LitControls} from './lit-controls';
+import {createInitialState} from './store';
+
+beforeAll(() => {
+  if (typeof globalThis.ResizeObserver === 'undefined') {
+    globalThis.ResizeObserver = class ResizeObserver {
+      observe() {}
+      unobserve() {}
+      disconnect() {}
+    };
+  }
+});
+
+async function fixture<T extends HTMLElement>(
+  template: TemplateResult,
+): Promise<T> {
+  const container = document.createElement('div');
+  document.body.appendChild(container);
+  render(template, container);
+  const el = container.firstElementChild as T & {
+    updateComplete?: Promise<boolean>;
+  };
+  if (el?.updateComplete) {
+    await el.updateComplete;
+  }
+  return el;
+}
+
+describe('store', () => {
+  test('creates initial state with expected defaults', () => {
+    const state = createInitialState();
+    expect(state.nodes.get()).toEqual([]);
+    expect(state.edges.get()).toEqual([]);
+    expect(state.transform.get()).toEqual([0, 0, 1]);
+    expect(state.nodesDraggable).toBe(true);
+    expect(state.connectionInProgress.get()).toBeNull();
+  });
+});
+
+describe('LitFlow', () => {
+  afterEach(() => {
+    document.body.innerHTML = '';
+  });
+
+  test('is defined and respects boolean attribute converters', async () => {
+    const flow = await fixture<LitFlow>(html`
+      <lit-flow
+        show-controls="false"
+        show-minimap="false"
+        show-grid="false"
+        pan-on-drag="false"
+        nodes-draggable="false"
+      ></lit-flow>
+    `);
+
+    expect(flow).toBeInstanceOf(LitFlow);
+    expect(flow.showControls).toBe(false);
+    expect(flow.showMinimap).toBe(false);
+    expect(flow.showGrid).toBe(false);
+    expect(flow.panOnDrag).toBe(false);
+    expect(flow.nodesDraggable).toBe(false);
+  });
+
+  test('renders nodes and emits change events', async () => {
+    const flow = await fixture<LitFlow>(html`<lit-flow></lit-flow>`);
+    const onChange = vi.fn();
+    flow.addEventListener('change', onChange);
+
+    flow.nodes = [
+      {id: '1', type: 'input', position: {x: 10, y: 20}, data: {label: 'One'}},
+      {
+        id: '2',
+        type: 'output',
+        position: {x: 200, y: 40},
+        data: {label: 'Two'},
+      },
+    ];
+    flow.edges = [{id: 'e1-2', source: '1', target: '2'}];
+    await flow.updateComplete;
+
+    expect(onChange).toHaveBeenCalled();
+    const renderedNodes = flow.shadowRoot?.querySelectorAll('.xyflow__node');
+    expect(renderedNodes?.length).toBe(2);
+    const renderedEdges = flow.shadowRoot?.querySelectorAll('.xyflow__edge');
+    expect(renderedEdges?.length).toBe(1);
+  });
+
+  test('separates inline style properties from width and height cleanly', async () => {
+    const flow = await fixture<LitFlow>(html`<lit-flow></lit-flow>`);
+    flow.nodes = [
+      {
+        id: 'styled',
+        position: {x: 50, y: 60},
+        data: {label: 'Styled'},
+        style: {backgroundColor: 'rgb(255, 0, 0)'},
+        width: 240,
+        height: 120,
+      } as any,
+    ];
+    await flow.updateComplete;
+
+    const nodeEl = flow.shadowRoot?.querySelector(
+      '.xyflow__node[data-id="styled"]',
+    ) as HTMLElement | null;
+    expect(nodeEl).not.toBeNull();
+    expect(nodeEl?.style.backgroundColor).toBe('rgb(255, 0, 0)');
+    expect(nodeEl?.style.width).toBe('240px');
+    expect(nodeEl?.style.height).toBe('120px');
+  });
+
+  test('projects screen coordinates to canvas space', async () => {
+    const flow = await fixture<LitFlow>(html`<lit-flow></lit-flow>`);
+    (flow as any)._state.transform.set([100, 50, 2]);
+    const projected = flow.project({x: 300, y: 250});
+    expect(projected).toEqual({x: 100, y: 100});
+  });
+
+  test('isolates downstream, upstream, and bidirectional subgraphs', async () => {
+    const flow = await fixture<LitFlow>(html`<lit-flow></lit-flow>`);
+    flow.nodes = [
+      {id: 'a', position: {x: 0, y: 0}, data: {label: 'A'}},
+      {id: 'b', position: {x: 100, y: 0}, data: {label: 'B'}},
+      {id: 'c', position: {x: 200, y: 0}, data: {label: 'C'}},
+      {id: 'd', position: {x: 300, y: 0}, data: {label: 'D'}},
+    ];
+    flow.edges = [
+      {id: 'e1', source: 'a', target: 'b'},
+      {id: 'e2', source: 'b', target: 'c'},
+    ];
+
+    flow.isolateSubgraph('b', 'downstream');
+    expect(flow.nodes.filter((n) => !n.hidden).map((n) => n.id)).toEqual([
+      'b',
+      'c',
+    ]);
+
+    flow.isolateSubgraph('b', 'upstream');
+    expect(flow.nodes.filter((n) => !n.hidden).map((n) => n.id)).toEqual([
+      'a',
+      'b',
+    ]);
+
+    flow.isolateSubgraph('b', 'both');
+    expect(flow.nodes.filter((n) => !n.hidden).map((n) => n.id)).toEqual([
+      'a',
+      'b',
+      'c',
+    ]);
+
+    flow.clearIsolation();
+    expect(flow.nodes.every((n) => !n.hidden)).toBe(true);
+    expect(flow.edges.every((e) => !e.hidden)).toBe(true);
+  });
+
+  test('computes non-overlapping positions across hierarchical, organic, and tree layouts', async () => {
+    const flow = await fixture<LitFlow>(html`<lit-flow></lit-flow>`);
+    const baseNodes = [
+      {
+        id: 'root',
+        type: 'input',
+        position: {x: 0, y: 0},
+        measured: {width: 140, height: 50},
+        data: {label: 'Root'},
+      },
+      {
+        id: 'child1',
+        position: {x: 0, y: 0},
+        measured: {width: 140, height: 50},
+        data: {label: 'Child 1'},
+      },
+      {
+        id: 'child2',
+        type: 'output',
+        position: {x: 0, y: 0},
+        measured: {width: 140, height: 50},
+        data: {label: 'Child 2'},
+      },
+    ];
+    const baseEdges = [
+      {id: 'e1', source: 'root', target: 'child1'},
+      {id: 'e2', source: 'root', target: 'child2'},
+    ];
+
+    for (const strategy of ['hierarchical', 'organic', 'tree'] as const) {
+      flow.layoutStrategy = strategy;
+      const laidOut = (flow as any)._performLayout(baseNodes, baseEdges);
+      expect(laidOut).toHaveLength(3);
+      const uniqueCoords = new Set(
+        laidOut.map(
+          (n: any) => `${Math.round(n.position.x)},${Math.round(n.position.y)}`,
+        ),
+      );
+      expect(uniqueCoords.size).toBe(3);
+    }
+  });
+
+  test('handles Delete and Arrow key shortcuts on selected nodes', async () => {
+    const flow = await fixture<LitFlow>(html`<lit-flow></lit-flow>`);
+    flow.nodes = [
+      {
+        id: '1',
+        position: {x: 10, y: 20},
+        selected: true,
+        data: {label: 'One'},
+      },
+      {id: '2', position: {x: 100, y: 20}, data: {label: 'Two'}},
+    ];
+    flow.edges = [{id: 'e1-2', source: '1', target: '2'}];
+    await flow.updateComplete;
+
+    const renderer = flow.shadowRoot?.querySelector(
+      '.xyflow__renderer',
+    ) as HTMLElement;
+    renderer.dispatchEvent(
+      new KeyboardEvent('keydown', {
+        key: 'ArrowRight',
+        shiftKey: true,
+        bubbles: true,
+      }),
+    );
+    expect(flow.nodes[0].position.x).toBe(20);
+
+    renderer.dispatchEvent(
+      new KeyboardEvent('keydown', {key: 'Delete', bubbles: true}),
+    );
+    expect(flow.nodes.map((n) => n.id)).toEqual(['2']);
+    expect(flow.edges).toEqual([]);
+  });
+});
+
+describe('LitNode and LitControls', () => {
+  afterEach(() => {
+    document.body.innerHTML = '';
+  });
+
+  test('LitNode renders orientation-aware handles and conditional toolbar/resizer', async () => {
+    const node = await fixture<LitNode>(html`
+      <lit-node
+        data-id="n1"
+        label="Demo"
+        orientation="horizontal"
+        resizable
+      ></lit-node>
+    `);
+
+    expect(node.querySelector('.node-toolbar-container')).toBeNull();
+    expect(node.querySelector('.resize-handle')).toBeNull();
+    expect(
+      node
+        .querySelector('lit-handle[type="source"]')
+        ?.getAttribute('data-handlepos'),
+    ).toBe('right');
+    expect(
+      node
+        .querySelector('lit-handle[type="target"]')
+        ?.getAttribute('data-handlepos'),
+    ).toBe('left');
+
+    node.selected = true;
+    await node.updateComplete;
+    expect(node.querySelector('.node-toolbar-container')).not.toBeNull();
+    expect(node.querySelector('.resize-handle')).not.toBeNull();
+  });
+
+  test('LitControls exposes accessible buttons and dispatches fit-view', async () => {
+    const controls = await fixture<LitControls>(
+      html`<lit-controls></lit-controls>`,
+    );
+    const buttons = controls.shadowRoot?.querySelectorAll('button');
+    expect(buttons?.length).toBe(3);
+    buttons?.forEach((btn) => {
+      expect(btn.getAttribute('type')).toBe('button');
+      expect(btn.getAttribute('aria-label')).toBeTruthy();
+    });
+
+    const onFit = vi.fn();
+    controls.addEventListener('fit-view', onFit);
+    (buttons?.[2] as HTMLButtonElement).click();
+    expect(onFit).toHaveBeenCalledTimes(1);
+  });
+});

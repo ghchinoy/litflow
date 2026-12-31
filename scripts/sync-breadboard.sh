@@ -60,7 +60,8 @@ if [ -f "$PLAN_RUNNER" ]; then
   # This is a bit complex for sed, so we might need perl or just a simple replace if the lines match exactly
   # Note: The previous patch changed #orchestrator to _orchestrator already
   sed -i 's|@signal|/* @signal */|g' "$PLAN_RUNNER"
-  sed -i 's|accessor _orchestrator: Orchestrator;|#orchestratorState = new Signal.State<Orchestrator>(null!);\n  get _orchestrator() { return this.#orchestratorState.get(); }\n  set _orchestrator(value) { this.#orchestratorState.set(value); }|' "$PLAN_RUNNER"
+  sed -i 's|accessor #orchestrator: Orchestrator;|#orchestratorState = new Signal.State<Orchestrator>(null!);\n  get #orchestrator(): Orchestrator { return this.#orchestratorState.get(); }\n  set #orchestrator(value: Orchestrator) { this.#orchestratorState.set(value); }|' "$PLAN_RUNNER"
+  sed -i 's|accessor breakpoints =|breakpoints =|' "$PLAN_RUNNER"
   
   echo "   Patched $PLAN_RUNNER"
 fi
