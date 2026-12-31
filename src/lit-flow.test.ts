@@ -88,6 +88,12 @@ describe('LitFlow', () => {
     expect(renderedNodes?.length).toBe(2);
     const renderedEdges = flow.shadowRoot?.querySelectorAll('.xyflow__edge');
     expect(renderedEdges?.length).toBe(1);
+    const edgePath = flow.shadowRoot?.querySelector(
+      '.xyflow__edge path',
+    ) as SVGPathElement | null;
+    expect(edgePath?.getAttribute('stroke')).toContain(
+      '--lit-flow-edge-stroke',
+    );
   });
 
   test('separates inline style properties from width and height cleanly', async () => {
@@ -304,6 +310,9 @@ describe('LitNode and LitControls', () => {
     await node.updateComplete;
     expect(node.querySelector('.node-toolbar-container')).not.toBeNull();
     expect(node.querySelector('.resize-handle')).not.toBeNull();
+
+    const headline = node.querySelector('.headline') as HTMLElement | null;
+    expect(headline?.style.whiteSpace).toBe('pre-line');
   });
 
   test('LitControls exposes accessible buttons and dispatches fit-view', async () => {

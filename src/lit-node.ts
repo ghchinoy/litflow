@@ -57,13 +57,13 @@ export class LitNode extends (
       >
         <div
           class="headline"
-          style="font-size: var(--md-sys-typescale-title-small-size); font-weight: var(--md-sys-typescale-title-small-weight); color: var(--md-sys-color-on-surface); font-family: var(--md-sys-typescale-title-small-font);"
+          style="font-size: var(--md-sys-typescale-title-small-size); font-weight: var(--md-sys-typescale-title-small-weight); color: var(--md-sys-color-on-surface); font-family: var(--md-sys-typescale-title-small-font); white-space: pre-line; line-height: 1.35;"
         >
           <slot name="headline">${this.label}</slot>
         </div>
         <div
           class="supporting-text"
-          style="font-size: var(--md-sys-typescale-body-medium-size); color: var(--md-sys-color-on-surface-variant); font-family: var(--md-sys-typescale-body-medium-font);"
+          style="font-size: var(--md-sys-typescale-body-medium-size); color: var(--md-sys-color-on-surface-variant); font-family: var(--md-sys-typescale-body-medium-font); white-space: pre-line; line-height: 1.35;"
         >
           <slot name="supporting-text"></slot>
         </div>

@@ -60,6 +60,9 @@ export const m3Tokens = css`
     --lit-flow-handle-target: var(--md-sys-color-primary);
     --lit-flow-handle-outline: var(--md-sys-color-surface);
 
+    --lit-flow-edge-stroke: var(--md-sys-color-outline-variant);
+    --lit-flow-edge-selected-stroke: var(--md-sys-color-primary);
+
     --lit-flow-controls-bg: var(--md-sys-color-surface);
     --lit-flow-controls-button-text: var(--md-sys-color-on-surface);
 

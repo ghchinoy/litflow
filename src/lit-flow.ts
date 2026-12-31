@@ -238,7 +238,10 @@ export class LitFlow extends (
         font-size: var(--md-sys-typescale-label-small-size);
         font-family: var(--md-sys-typescale-body-medium-font);
         border: 1px solid var(--md-sys-color-outline-variant);
-        white-space: nowrap;
+        white-space: pre-line;
+        text-align: center;
+        line-height: 1.25;
+        max-width: 210px;
         pointer-events: all;
         user-select: none;
         box-shadow: var(--md-sys-elevation-1);
@@ -1305,7 +1308,7 @@ export class LitFlow extends (
         <path
           d="${path}"
           fill="none"
-          stroke="${edge.selected ? 'var(--md-sys-color-primary)' : 'var(--md-sys-color-outline-variant)'}"
+          stroke="${edge.selected ? 'var(--lit-flow-edge-selected-stroke, var(--md-sys-color-primary))' : 'var(--lit-flow-edge-stroke, var(--md-sys-color-outline-variant))'}"
           stroke-width="${edge.selected ? '3' : '2'}"
           marker-end="${markerEndId ? `url(#${markerEndId})` : ''}"
           marker-start="${markerStartId ? `url(#${markerStartId})` : ''}"
@@ -1315,10 +1318,11 @@ export class LitFlow extends (
           edge.label
             ? svg`
             <foreignObject
-              width="100"
-              height="30"
-              x="${labelX - 50}"
-              y="${labelY - 15}"
+              width="220"
+              height="64"
+              x="${labelX - 110}"
+              y="${labelY - 32}"
+              style="overflow: visible; pointer-events: none;"
               requiredExtensions="http://www.w3.org/1999/xhtml"
             >
               <div style="display: flex; align-items: center; justify-content: center; width: 100%; height: 100%;">
@@ -1873,7 +1877,7 @@ export class LitFlow extends (
                   <path
                     d="M 1.5 1.5 L 8.5 5 L 1.5 8.5"
                     fill="none"
-                    stroke="var(--md-sys-color-outline-variant)"
+                    stroke="var(--lit-flow-edge-stroke, var(--md-sys-color-outline-variant))"
                     stroke-width="1.5"
                     stroke-linecap="round"
                     stroke-linejoin="round"
@@ -1890,7 +1894,7 @@ export class LitFlow extends (
                 >
                   <path
                     d="M 0 0 L 10 5 L 0 10 z"
-                    fill="var(--md-sys-color-outline-variant)"
+                    fill="var(--lit-flow-edge-stroke, var(--md-sys-color-outline-variant))"
                   />
                 </marker>
                 <marker
@@ -1905,7 +1909,7 @@ export class LitFlow extends (
                   <path
                     d="M 1.5 1.5 L 8.5 5 L 1.5 8.5"
                     fill="none"
-                    stroke="var(--md-sys-color-primary)"
+                    stroke="var(--lit-flow-edge-selected-stroke, var(--md-sys-color-primary))"
                     stroke-width="1.5"
                     stroke-linecap="round"
                     stroke-linejoin="round"
@@ -1922,7 +1926,7 @@ export class LitFlow extends (
                 >
                   <path
                     d="M 0 0 L 10 5 L 0 10 z"
-                    fill="var(--md-sys-color-primary)"
+                    fill="var(--lit-flow-edge-selected-stroke, var(--md-sys-color-primary))"
                   />
                 </marker>
               </defs>

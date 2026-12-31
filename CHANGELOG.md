@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.6.1] - 2026-12-30
+
+### Fixed
+- **Multi-line Node & Edge Labels**: Added `white-space: pre-line` and `line-height: 1.35` to `<lit-node>` `.headline` and `.supporting-text` so embedded `\n` newlines render cleanly as multi-line labels instead of collapsing into wide single lines. Expanded edge-label `<foreignObject>` containers (`220×64`, `white-space: pre-line`, `overflow: visible`) so multi-line edge labels no longer clip.
+- **Dedicated Edge Stroke Tokens**: Added `--lit-flow-edge-stroke` and `--lit-flow-edge-selected-stroke` CSS tokens in `src/theme.ts` and wired edge paths and SVG arrow markers to use them (with fallbacks to M3 outline/primary tokens), allowing dark-mode themes to tune edge contrast independently of subtle grid dots and borders.
+
 ## [0.6.0] - 2026-12-30
 
 ### Core & Dependencies
