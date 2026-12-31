@@ -447,4 +447,29 @@ describe('applyNodeChanges, applyEdgeChanges, snapToGrid, and selection', () => 
     expect(onSelection).toHaveBeenCalledTimes(1);
     expect(onSelection.mock.calls[0][0].detail.edges[0].id).toBe('e1-2');
   });
+
+  test('converts interim connection line target from container pixels to flow space under pan/zoom', async () => {
+    const flow = await fixture<LitFlow>(html`<lit-flow></lit-flow>`);
+    // Viewport transform: tx=200, ty=100, zoom=2
+    (flow as any)._state.transform.set([200, 100, 2]);
+    // Container pointer at (500, 300) corresponds to flow point ((500-200)/2, (300-100)/2) = (150, 100)
+    (flow as any)._state.connectionInProgress.set({
+      inProgress: true,
+      isValid: null,
+      from: {x: 50, y: 40},
+      fromPosition: 'bottom',
+      to: {x: 500, y: 300},
+      toPosition: 'top',
+    });
+    await flow.updateComplete;
+
+    const connPath = flow.shadowRoot?.querySelector(
+      '.xyflow__connection-path',
+    ) as SVGPathElement | null;
+    expect(connPath).not.toBeNull();
+    const d = connPath?.getAttribute('d') || '';
+    // SVG path should start near (50,40) and end at flow coords (150,100), not raw (500,300)
+    expect(d).toMatch(/M\s*50[,\s]+40/);
+    expect(d).toMatch(/150[,\s]+100$/);
+  });
 });

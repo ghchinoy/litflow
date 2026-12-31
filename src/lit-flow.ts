@@ -21,6 +21,7 @@ import {
   getBezierPath,
   getSmoothStepPath,
   getStraightPath,
+  pointToRendererPoint,
   snapPosition,
 } from '@xyflow/system';
 import {createInitialState, type FlowState} from './store';
@@ -1660,7 +1661,9 @@ export class LitFlow extends (
     }
 
     const bounds = handleDomNode.getBoundingClientRect();
-    const nodeRect = handleDomNode.parentElement?.getBoundingClientRect();
+    const nodeEl =
+      handleDomNode.closest('.xyflow__node') || handleDomNode.parentElement;
+    const nodeRect = nodeEl?.getBoundingClientRect();
     const zoom = this._state.transform.get()[2];
 
     const fromHandle = {
@@ -1857,12 +1860,16 @@ export class LitFlow extends (
   private _renderConnectionLine(conn: any) {
     if (!conn) return null;
 
+    // XYHandle reports `conn.from` in flow coordinates and `conn.to` in container
+    // pixel coordinates; convert `conn.to` into flow space to match `.xyflow__viewport`.
+    const to = pointToRendererPoint(conn.to, this._state.transform.get());
+
     const [path] = getBezierPath({
       sourceX: conn.from.x,
       sourceY: conn.from.y,
       sourcePosition: conn.fromPosition,
-      targetX: conn.to.x,
-      targetY: conn.to.y,
+      targetX: to.x,
+      targetY: to.y,
       targetPosition: conn.toPosition,
     });
 

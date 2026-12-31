@@ -566,4 +566,53 @@ test.describe('Deep behavioral & regression tests', () => {
     expect((await getNodeBoxes(page)).length).toBe(0);
     assertClean();
   });
+
+  test('designer interim connection line tracks mouse pointer accurately under pan/zoom', async ({
+    page,
+  }) => {
+    const assertClean = attachInvariants(page);
+    await page.goto('/examples/designer/index.html');
+    await page.waitForTimeout(500);
+
+    const handleCenter = await page.evaluate(() => {
+      const flow = document.getElementById('flow')!;
+      const handle = flow.shadowRoot!.querySelector(
+        '.xyflow__node[data-id="1"] lit-handle[type="source"]',
+      ) as HTMLElement;
+      const r = handle.getBoundingClientRect();
+      return {x: r.x + r.width / 2, y: r.y + r.height / 2};
+    });
+
+    // Drag 120px right and 90px down from the handle
+    const targetX = handleCenter.x + 120;
+    const targetY = handleCenter.y + 90;
+
+    await page.mouse.move(handleCenter.x, handleCenter.y);
+    await page.mouse.down();
+    await page.mouse.move(targetX, targetY, {steps: 8});
+    await page.waitForTimeout(100);
+
+    const endpoint = await page.evaluate(() => {
+      const flow = document.getElementById('flow')!;
+      const path = flow.shadowRoot!.querySelector(
+        '.xyflow__connection-path',
+      ) as SVGPathElement | null;
+      if (!path) return null;
+      const len = path.getTotalLength();
+      const pt = path.getPointAtLength(len);
+      const ctm = path.getScreenCTM();
+      if (!ctm) return null;
+      return {
+        screenX: pt.x * ctm.a + pt.y * ctm.c + ctm.e,
+        screenY: pt.x * ctm.b + pt.y * ctm.d + ctm.f,
+      };
+    });
+
+    await page.mouse.up();
+
+    expect(endpoint).not.toBeNull();
+    expect(Math.abs(endpoint!.screenX - targetX)).toBeLessThan(8);
+    expect(Math.abs(endpoint!.screenY - targetY)).toBeLessThan(8);
+    assertClean();
+  });
 });

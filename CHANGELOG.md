@@ -2,6 +2,11 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.7.1] - 2026-12-31
+
+### Fixed
+- **Interim Connection Line Coordinate Space (`litflow-2lr`)**: Converted `XYHandle`'s container-space `conn.to` coordinates into flow space via `pointToRendererPoint` inside `_renderConnectionLine()` so the dragged `.xyflow__connection-path` tracks the pointer accurately under any pan/zoom transform (e.g. after `fitView()` in `examples/designer`). Also resolved `fromHandle` offsets against `closest('.xyflow__node')` for nested custom-node handles. Added unit and Playwright drag-to-connect coordinate accuracy tests.
+
 ## [0.7.0] - 2026-12-31
 
 ### Added
