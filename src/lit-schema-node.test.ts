@@ -52,9 +52,9 @@ describe('LitSchemaNode', () => {
     const inputs = el.querySelectorAll('.port.input');
     expect(inputs.length).toBe(2);
 
-    const labels = Array.from(el.querySelectorAll('.port.input label')).map(
-      (l) => l.textContent,
-    );
+    const labels = Array.from(
+      el.querySelectorAll('.port.input .port-label'),
+    ).map((l) => l.textContent);
     expect(labels).toContain('User Prompt');
     expect(labels).toContain('Temperature');
 
@@ -80,13 +80,38 @@ describe('LitSchemaNode', () => {
     const outputs = el.querySelectorAll('.port.output');
     expect(outputs.length).toBe(1);
 
-    const labels = Array.from(el.querySelectorAll('.port.output label')).map(
-      (l) => l.textContent,
-    );
+    const labels = Array.from(
+      el.querySelectorAll('.port.output .port-label'),
+    ).map((l) => l.textContent);
     expect(labels).toContain('Result Text');
 
     const handles = el.querySelectorAll('lit-handle[type="source"]');
     expect(handles.length).toBe(1);
     expect(handles[0].getAttribute('data-handlepos')).toBe('right');
+  });
+
+  test('renders non-color text status pills for working, success, and error', async () => {
+    const el = await fixture<LitSchemaNode>(html`
+      <lit-schema-node status="working"></lit-schema-node>
+    `);
+    expect(el.querySelector('.status-pill.working')?.textContent).toContain(
+      'Running',
+    );
+
+    el.status = 'success';
+    await el.updateComplete;
+    expect(el.querySelector('.status-pill.success')?.textContent).toContain(
+      'Done',
+    );
+
+    el.status = 'error';
+    await el.updateComplete;
+    expect(el.querySelector('.status-pill.error')?.textContent).toContain(
+      'Error',
+    );
+
+    el.status = 'idle';
+    await el.updateComplete;
+    expect(el.querySelector('.status-pill')).toBeNull();
   });
 });

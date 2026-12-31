@@ -33,6 +33,8 @@ export class LitSidebar extends LitElement {
       }
 
       .palette-item {
+        width: 100%;
+        text-align: left;
         padding: 12px;
         background: var(--md-sys-color-surface-container-low);
         border: 1px solid var(--md-sys-color-outline-variant);
@@ -43,6 +45,11 @@ export class LitSidebar extends LitElement {
         color: var(--md-sys-color-on-surface);
         user-select: none;
         transition: background-color 0.2s ease;
+      }
+
+      .palette-item:focus-visible {
+        outline: 2px solid var(--md-sys-color-primary, #005ac1);
+        outline-offset: 2px;
       }
 
       .palette-item:hover {
@@ -69,19 +76,32 @@ export class LitSidebar extends LitElement {
     }
   }
 
+  private _emitAddNode(nodeType: string) {
+    this.dispatchEvent(
+      new CustomEvent('palette-add-node', {
+        detail: {type: nodeType},
+        bubbles: true,
+        composed: true,
+      }),
+    );
+  }
+
   render() {
     return html`
       <div class="sidebar-title">Node Palette</div>
       <div class="node-palette">
         ${this.nodeTypes.map(
           (node) => html`
-            <div
+            <button
+              type="button"
               class="palette-item"
               draggable="true"
+              aria-label="Add ${node.label}"
+              @click="${() => this._emitAddNode(node.type)}"
               @dragstart="${(e: DragEvent) => this._onDragStart(e, node.type)}"
             >
               ${node.label}
-            </div>
+            </button>
           `,
         )}
       </div>

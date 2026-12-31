@@ -1,5 +1,7 @@
 import {LitElement, css, svg} from 'lit';
 import {html, unsafeStatic} from 'lit/static-html.js';
+import {styleMap, type StyleInfo} from 'lit/directives/style-map.js';
+import {repeat} from 'lit/directives/repeat.js';
 import {customElement, property, query, state} from 'lit/decorators.js';
 import {SignalWatcher} from '@lit-labs/signals';
 import {
@@ -34,11 +36,78 @@ import {
 import {m3Tokens} from './theme';
 import './lit-node';
 import './lit-edge';
-import dagre from 'dagre';
+import type dagreType from 'dagre';
 import * as d3 from 'd3-force';
 import * as d3h from 'd3-hierarchy';
 
+let cachedDagre: typeof dagreType | null = null;
+let dagreLoadPromise: Promise<typeof dagreType> | null = null;
+
+async function loadDagre(): Promise<typeof dagreType> {
+  if (cachedDagre) return cachedDagre;
+  if (!dagreLoadPromise) {
+    dagreLoadPromise = import('dagre').then((mod) => {
+      cachedDagre =
+        (mod as unknown as {default?: typeof dagreType}).default ??
+        (mod as unknown as typeof dagreType);
+      return cachedDagre;
+    });
+  }
+  return dagreLoadPromise;
+}
+
 type Constructor<T> = new (...args: any[]) => T;
+
+const CUSTOM_ELEMENT_TAG_RE = /^[a-z][a-z0-9._-]*-[a-z0-9._-]*$/;
+
+const ALLOWED_NODE_STYLE_PROPS = new Set([
+  'background',
+  'backgroundColor',
+  'border',
+  'borderColor',
+  'borderRadius',
+  'borderStyle',
+  'borderWidth',
+  'boxShadow',
+  'color',
+  'fontFamily',
+  'fontSize',
+  'fontWeight',
+  'height',
+  'maxHeight',
+  'maxWidth',
+  'minHeight',
+  'minWidth',
+  'opacity',
+  'padding',
+  'textAlign',
+  'width',
+  'zIndex',
+]);
+
+const PX_NUMERIC_STYLE_PROPS = new Set([
+  'width',
+  'height',
+  'minWidth',
+  'minHeight',
+  'maxWidth',
+  'maxHeight',
+  'borderRadius',
+  'borderWidth',
+  'fontSize',
+  'padding',
+]);
+
+const UNSAFE_CSS_VALUE_RE =
+  /url\s*\(|expression\s*\(|-moz-binding|@import|[;{}<>\\]/i;
+
+function isSafeCssValue(val: string): boolean {
+  if (UNSAFE_CSS_VALUE_RE.test(val)) return false;
+  for (let i = 0; i < val.length; i++) {
+    if (val.charCodeAt(i) < 32) return false;
+  }
+  return true;
+}
 
 const boolConverter = {
   fromAttribute: (value: string | null) => value !== 'false' && value !== null,
@@ -85,6 +154,18 @@ export class LitFlow extends (
 
       .xyflow__renderer:focus-visible {
         box-shadow: inset 0 0 0 2px var(--md-sys-color-primary);
+      }
+
+      .sr-only {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        padding: 0;
+        margin: -1px;
+        overflow: hidden;
+        clip: rect(0, 0, 0, 0);
+        white-space: nowrap;
+        border: 0;
       }
 
       .xyflow__renderer.has-grid {
@@ -183,6 +264,26 @@ export class LitFlow extends (
         margin: -2px; /* Offset the border width increase to prevent layout shift */
       }
 
+      .xyflow__node:focus-visible {
+        outline: 2px solid var(--md-sys-color-primary, #005ac1);
+        outline-offset: 2px;
+        box-shadow:
+          0 0 0 4px var(--lit-flow-bg, #ffffff),
+          var(--lit-flow-node-selected-shadow, var(--md-sys-elevation-3));
+      }
+
+      .xyflow__edge:focus-visible {
+        outline: none;
+      }
+
+      .xyflow__edge:focus-visible .xyflow__edge-path {
+        stroke: var(
+          --lit-flow-edge-selected-stroke,
+          var(--md-sys-color-primary, #005ac1)
+        );
+        stroke-width: 4;
+      }
+
       .xyflow__node[type='input'] {
         border-top: 4px solid
           var(--lit-flow-node-input-accent, var(--md-sys-color-primary));
@@ -191,6 +292,15 @@ export class LitFlow extends (
       .xyflow__node[type='output'] {
         border-bottom: 4px solid
           var(--lit-flow-node-output-accent, var(--md-sys-color-secondary));
+      }
+
+      .xyflow__node lit-node-toolbar[slot='toolbar'] {
+        position: absolute;
+        top: -45px;
+        left: 50%;
+        transform: translateX(-50%);
+        z-index: 100;
+        pointer-events: all;
       }
 
       .xyflow__node:active {
@@ -214,6 +324,29 @@ export class LitFlow extends (
 
       .lit-flow__handle:hover {
         transform: scale(1.2);
+      }
+
+      .lit-flow__handle:focus-visible {
+        outline: 2px solid var(--md-sys-color-primary, #005ac1);
+        outline-offset: 2px;
+      }
+
+      /* WCAG 2.2 Target Size (>= 24x24px pointer target around 10x10px handle) */
+      .lit-flow__handle::after,
+      .resize-handle::after {
+        content: '';
+        position: absolute;
+        inset: -9px;
+      }
+
+      .lit-flow__handle::after {
+        border-radius: 50%;
+      }
+
+      .lit-flow__handle.pending-connect {
+        outline: 2px solid var(--md-sys-color-primary, #005ac1);
+        outline-offset: 2px;
+        box-shadow: 0 0 0 4px var(--lit-flow-bg, #ffffff);
       }
 
       .lit-flow__handle.source {
@@ -491,7 +624,20 @@ export class LitFlow extends (
     height: number;
   } | null = null;
 
+  @state()
+  private _liveAnnouncement = '';
+
   private _selectionStart: {x: number; y: number} | null = null;
+  private _ignoreNextPaneClick = false;
+  private _graphVersion = 0;
+  private _hiddenNodeIds = new Set<string>();
+  private _pendingConnectHandle: {
+    nodeId: string;
+    handleId?: string | null;
+    type: 'source' | 'target';
+    el: HTMLElement;
+  } | null = null;
+  private _dragElements = new Map<string, HTMLElement>();
 
   @state()
   private _width = 0;
@@ -519,6 +665,10 @@ export class LitFlow extends (
       this._isMeasuring = true;
     }
 
+    this._graphVersion++;
+    this._hiddenNodeIds = new Set(
+      nodesWithPosition.filter((n) => n.hidden).map((n) => n.id),
+    );
     this._state.nodes.set(nodesWithPosition);
     adoptUserNodes(
       nodesWithPosition,
@@ -558,21 +708,34 @@ export class LitFlow extends (
 
     const childNodes = Array.from(this.querySelectorAll('lit-node')) as any[];
     if (childNodes.length > 0) {
-      const nodes: NodeBase[] = childNodes.map((el) => ({
-        id:
-          el.id ||
-          el.getAttribute('id') ||
-          `node-${Math.random().toString(36).slice(2, 11)}`,
-        type: el.type || el.getAttribute('type') || 'default',
-        position: {
-          x: parseFloat(el.getAttribute('position-x') || '0'),
-          y: parseFloat(el.getAttribute('position-y') || '0'),
-        },
-        data: {
-          label: el.label || el.getAttribute('label') || '',
-          ...el.data,
-        },
-      }));
+      const nodes: NodeBase[] = childNodes.map((el) => {
+        const headlineSlot = el.querySelector?.('[slot="headline"]');
+        const supportingSlot = el.querySelector?.('[slot="supporting-text"]');
+        const supportingText =
+          supportingSlot?.textContent?.trim() ||
+          el.getAttribute('supporting-text') ||
+          undefined;
+        return {
+          id:
+            el.id ||
+            el.getAttribute('id') ||
+            `node-${Math.random().toString(36).slice(2, 11)}`,
+          type: el.type || el.getAttribute('type') || 'default',
+          position: {
+            x: parseFloat(el.getAttribute('position-x') || '0'),
+            y: parseFloat(el.getAttribute('position-y') || '0'),
+          },
+          data: {
+            label:
+              el.label ||
+              el.getAttribute('label') ||
+              headlineSlot?.textContent?.trim() ||
+              '',
+            ...(supportingText ? {supportingText} : {}),
+            ...el.data,
+          },
+        };
+      });
       this.nodes = nodes;
       // Force update of internal nodeId for child elements
       childNodes.forEach((el, i) => {
@@ -581,10 +744,12 @@ export class LitFlow extends (
     }
   }
 
-  private _performLayout(
+  private _layoutGeneration = 0;
+
+  private async _performLayout(
     nodesToLayout: NodeBase[],
     edgesToLayout: any[],
-  ): LayoutNode[] {
+  ): Promise<LayoutNode[]> {
     if (nodesToLayout.length === 0) return [];
 
     if (this.layoutStrategy === 'tree') {
@@ -690,8 +855,30 @@ export class LitFlow extends (
         )
         .stop();
 
-      // Run simulation synchronously
-      for (let i = 0; i < 300; ++i) simulation.tick();
+      // Time-slice D3-Force simulation across animation frames with convergence check
+      const gen = this._layoutGeneration;
+      let tick = 0;
+      const maxTicks = 300;
+      const minAlpha = simulation.alphaMin();
+      while (tick < maxTicks && simulation.alpha() > minAlpha) {
+        if (gen !== this._layoutGeneration) {
+          return nodesToLayout as LayoutNode[];
+        }
+        const sliceStart = performance.now();
+        while (
+          tick < maxTicks &&
+          simulation.alpha() > minAlpha &&
+          (tick < 20 || performance.now() - sliceStart < 10)
+        ) {
+          simulation.tick();
+          tick++;
+        }
+        if (tick < maxTicks && simulation.alpha() > minAlpha) {
+          await new Promise<void>((resolve) =>
+            requestAnimationFrame(() => resolve()),
+          );
+        }
+      }
 
       return nodesToLayout.map((node, i) => {
         const simNode = simulationNodes[i];
@@ -706,6 +893,7 @@ export class LitFlow extends (
     }
 
     // Hierarchical Layout (Dagre) - Default
+    const dagre = await loadDagre();
     const g = new dagre.graphlib.Graph({multigraph: true});
     g.setGraph({});
 
@@ -773,25 +961,39 @@ export class LitFlow extends (
     return this._state.edges.get();
   }
 
-  @property({type: Object})
-  viewport: Viewport = {x: 0, y: 0, zoom: 1};
+  private _viewportState: Viewport = {x: 0, y: 0, zoom: 1};
+
+  set viewport(val: Viewport) {
+    this._viewportState = val;
+    this._state.transform.set([val.x, val.y, val.zoom]);
+    if (this._viewport) {
+      this._viewport.style.transform = `translate(${val.x}px, ${val.y}px) scale(${val.zoom})`;
+    }
+  }
+
+  get viewport(): Viewport {
+    return this._viewportState;
+  }
 
   connectedCallback() {
     super.connectedCallback();
     this._discoverNodes();
     this._resizeObserver = new ResizeObserver((entries) => {
+      const nodeTargets: Array<{id: string; el: HTMLElement}> = [];
       for (const entry of entries) {
         if (entry.target === this) {
           this._width = entry.contentRect.width;
           this._height = entry.contentRect.height;
-        } else if (entry.target === this._renderer) {
-          // Handle renderer resize if needed
-        } else {
-          const id = (entry.target as HTMLElement).dataset.id;
+        } else if (entry.target !== this._renderer) {
+          const el = entry.target as HTMLElement;
+          const id = el.dataset.id;
           if (id) {
-            this._updateNodeDimensions(id, entry.target as HTMLElement);
+            nodeTargets.push({id, el});
           }
         }
+      }
+      if (nodeTargets.length > 0) {
+        this._batchUpdateNodeDimensions(nodeTargets);
       }
     });
     this._resizeObserver.observe(this);
@@ -813,39 +1015,48 @@ export class LitFlow extends (
       drag.destroy();
     }
     this._drags.clear();
+    this._dragElements.clear();
   }
 
-  private async _updateNodeDimensions(id: string, element: HTMLElement) {
-    const node = this._state.nodeLookup.get(id);
-    if (node) {
-      // Wait for Lit element to finish rendering its shadow DOM
-      if ('updateComplete' in element) {
-        await (element as any).updateComplete;
-      }
+  private async _batchUpdateNodeDimensions(
+    targets: Array<{id: string; el: HTMLElement}>,
+  ) {
+    if (targets.length === 0) return;
+    await Promise.all(
+      targets.map(async ({el}) => {
+        if ((el as any).updateComplete) {
+          await (el as any).updateComplete;
+        }
+      }),
+    );
 
-      const {width, height} = element.getBoundingClientRect();
-      const zoom = this._state.transform.get()[2];
+    const zoom = this._state.transform.get()[2] || 1;
+    const userNodeMap = new Map(this.nodes.map((n) => [n.id, n]));
+    let anyUpdated = false;
+
+    for (const {id, el} of targets) {
+      const node = this._state.nodeLookup.get(id);
+      if (!node) continue;
+
+      const {width, height} = el.getBoundingClientRect();
       node.measured = {
         width: width / zoom,
         height: height / zoom,
       };
 
-      // Sync back to user node to preserve dimensions across adoptUserNodes calls
-      const userNode = this.nodes.find((n) => n.id === id);
+      const userNode = userNodeMap.get(id);
       if (userNode) {
         userNode.measured = node.measured;
       }
 
-      // Update handle bounds
-      // Since lit-node is now light-DOM, we look in the element itself, not shadowRoot
-      const handles = element.querySelectorAll('lit-handle');
+      const handles = el.querySelectorAll('lit-handle');
       if (handles && handles.length > 0) {
         const sourceBounds: any[] = [];
         const targetBounds: any[] = [];
+        const nodeRect = el.getBoundingClientRect();
 
         handles.forEach((h: any) => {
           const bounds = h.getBoundingClientRect();
-          const nodeRect = element.getBoundingClientRect();
           const handleData = {
             id: h.handleId || h.getAttribute('data-handleid') || null,
             type: h.type || h.getAttribute('type'),
@@ -866,7 +1077,10 @@ export class LitFlow extends (
         };
       }
 
-      // Update absolute positions without clearing the lookup
+      anyUpdated = true;
+    }
+
+    if (anyUpdated) {
       updateAbsolutePositions(
         this._state.nodeLookup,
         this._state.parentLookup,
@@ -875,19 +1089,31 @@ export class LitFlow extends (
           nodeExtent: this._state.nodeExtent,
         },
       );
-
-      // Trigger update via signal
+      this._graphVersion++;
       this._state.nodes.set([...this.nodes]);
       this._notifyChange();
     }
   }
 
+  private _announce(message: string) {
+    this._liveAnnouncement = message;
+  }
+
   private _notifySelectionChange() {
+    const selectedNodes = this.nodes.filter((n) => n.selected);
+    const selectedEdges = this.edges.filter((e) => e.selected);
+    if (selectedNodes.length > 0 || selectedEdges.length > 0) {
+      this._announce(
+        `Selected ${selectedNodes.length} node${selectedNodes.length === 1 ? '' : 's'}, ${selectedEdges.length} edge${selectedEdges.length === 1 ? '' : 's'}`,
+      );
+    } else {
+      this._announce('Selection cleared');
+    }
     this.dispatchEvent(
       new CustomEvent('selection-change', {
         detail: {
-          nodes: this.nodes.filter((n) => n.selected),
-          edges: this.edges.filter((e) => e.selected),
+          nodes: selectedNodes,
+          edges: selectedEdges,
         },
         bubbles: true,
         composed: true,
@@ -1068,8 +1294,37 @@ export class LitFlow extends (
     await this._panZoom.setViewport({x, y, zoom}, {duration});
   }
 
+  private _collectReachable(
+    startId: string,
+    allEdges: any[],
+    dir: 'downstream' | 'upstream',
+  ): Set<string> {
+    const adj = new Map<string, string[]>();
+    for (const edge of allEdges) {
+      const key = dir === 'downstream' ? edge.source : edge.target;
+      const val = dir === 'downstream' ? edge.target : edge.source;
+      const list = adj.get(key);
+      if (list) list.push(val);
+      else adj.set(key, [val]);
+    }
+    const visited = new Set<string>([startId]);
+    const queue: string[] = [startId];
+    for (let head = 0; head < queue.length; head++) {
+      const neighbors = adj.get(queue[head]) || [];
+      for (const nextId of neighbors) {
+        if (!visited.has(nextId)) {
+          visited.add(nextId);
+          queue.push(nextId);
+        }
+      }
+    }
+    return visited;
+  }
+
   /**
    * Isolates a subgraph by hiding all nodes and edges not connected to the specified node.
+   * For `'both'`, unions downstream descendants and upstream ancestors independently so
+   * unrelated sibling branches are excluded.
    * @param nodeId The ID of the node to focus on.
    * @param direction The direction of the traversal ('downstream', 'upstream', or 'both').
    */
@@ -1079,32 +1334,14 @@ export class LitFlow extends (
   ) {
     const allNodes = this._state.nodes.get();
     const allEdges = this._state.edges.get();
-    const nodesToKeep = new Set<string>();
-    const queue: string[] = [nodeId];
+    let nodesToKeep: Set<string>;
 
-    nodesToKeep.add(nodeId);
-
-    let head = 0;
-    while (head < queue.length) {
-      const currentId = queue[head++];
-
-      if (direction === 'downstream' || direction === 'both') {
-        allEdges.forEach((edge) => {
-          if (edge.source === currentId && !nodesToKeep.has(edge.target)) {
-            nodesToKeep.add(edge.target);
-            queue.push(edge.target);
-          }
-        });
-      }
-
-      if (direction === 'upstream' || direction === 'both') {
-        allEdges.forEach((edge) => {
-          if (edge.target === currentId && !nodesToKeep.has(edge.source)) {
-            nodesToKeep.add(edge.source);
-            queue.push(edge.source);
-          }
-        });
-      }
+    if (direction === 'both') {
+      const downstream = this._collectReachable(nodeId, allEdges, 'downstream');
+      const upstream = this._collectReachable(nodeId, allEdges, 'upstream');
+      nodesToKeep = new Set<string>([...downstream, ...upstream]);
+    } else {
+      nodesToKeep = this._collectReachable(nodeId, allEdges, direction);
     }
 
     this.nodes = allNodes.map((node) => ({
@@ -1168,16 +1405,17 @@ export class LitFlow extends (
         minZoom: this.minZoom,
         maxZoom: this.maxZoom,
         translateExtent: this._state.nodeExtent,
-        viewport: this.viewport,
+        viewport: this._viewportState,
         onDraggingChange: () => {},
         onPanZoom: (_, {x, y, zoom}) => {
           this.viewport = {x, y, zoom};
-          this._state.transform.set([x, y, zoom]);
-          if (this._viewport) {
-            this._viewport.style.transform = `translate(${x}px,${y}px) scale(${zoom})`;
-          }
         },
       });
+
+      if (this._viewport) {
+        const {x, y, zoom} = this._viewportState;
+        this._viewport.style.transform = `translate(${x}px, ${y}px) scale(${zoom})`;
+      }
 
       this._updatePanZoom();
       this._state.panZoom = this._panZoom;
@@ -1218,18 +1456,23 @@ export class LitFlow extends (
             (n) => n.measured?.width && n.measured.width > 0,
           );
           if (allMeasured) {
-            this._isMeasuring = false;
-            const newNodes = this._performLayout(this.nodes, this.edges);
-            this.nodes = newNodes;
+            const generation = ++this._layoutGeneration;
+            void this._performLayout(this.nodes, this.edges).then(
+              (newNodes) => {
+                if (generation !== this._layoutGeneration) return;
+                this._isMeasuring = false;
+                this.nodes = newNodes;
 
-            if (this.autoFit) {
-              setTimeout(() => this.fitView(), 50);
-            }
+                if (this.autoFit) {
+                  setTimeout(() => this.fitView(), 50);
+                }
 
-            this.dispatchEvent(
-              new CustomEvent('layout-complete', {
-                detail: {strategy: this.layoutStrategy},
-              }),
+                this.dispatchEvent(
+                  new CustomEvent('layout-complete', {
+                    detail: {strategy: this.layoutStrategy},
+                  }),
+                );
+              },
             );
           }
         });
@@ -1246,42 +1489,47 @@ export class LitFlow extends (
         changedProperties.has('layoutStrategy') ||
         changedProperties.has('layoutDirection'))
     ) {
-      const newNodes = this._performLayout(this.nodes, this.edges);
-      this.nodes = newNodes;
+      const generation = ++this._layoutGeneration;
+      const strategy = this.layoutStrategy;
+      const direction = this.layoutDirection;
+      void this._performLayout(this.nodes, this.edges).then((newNodes) => {
+        if (generation !== this._layoutGeneration) return;
+        this.nodes = newNodes;
 
-      if (this.autoFit) {
-        setTimeout(() => this.fitView(), 50);
-      }
-
-      // If strategy or direction changed, handles moved. Force re-measurement of all nodes.
-      if (
-        changedProperties.has('layoutStrategy') ||
-        changedProperties.has('layoutDirection')
-      ) {
-        const nodes = this.shadowRoot?.querySelectorAll('.xyflow__node');
-        if (nodes) {
-          (async () => {
-            const promises = Array.from(nodes).map((el) => {
-              const id = (el as HTMLElement).dataset.id;
-              return id
-                ? this._updateNodeDimensions(id, el as HTMLElement)
-                : Promise.resolve();
-            });
-            await Promise.all(promises);
-            // After all handles are measured, trigger an update to re-render edges with new handle positions
-            this.requestUpdate();
-          })();
+        if (this.autoFit) {
+          setTimeout(() => this.fitView(), 50);
         }
-      }
 
-      this.dispatchEvent(
-        new CustomEvent('layout-complete', {
-          detail: {
-            strategy: this.layoutStrategy,
-            direction: this.layoutDirection,
-          },
-        }),
-      );
+        this.dispatchEvent(
+          new CustomEvent('layout-complete', {
+            detail: {
+              strategy,
+              direction,
+            },
+          }),
+        );
+      });
+    }
+
+    // Re-measure handles whenever layoutStrategy or layoutDirection changes,
+    // even when layoutEnabled is false (e.g. interactive toggle in Designer).
+    if (
+      !this._isMeasuring &&
+      (changedProperties.has('layoutStrategy') ||
+        changedProperties.has('layoutDirection'))
+    ) {
+      const nodes = this.shadowRoot?.querySelectorAll('.xyflow__node');
+      if (nodes && nodes.length > 0) {
+        const targets = Array.from(nodes)
+          .map((el) => {
+            const hEl = el as HTMLElement;
+            return hEl.dataset.id ? {id: hEl.dataset.id, el: hEl} : null;
+          })
+          .filter((t): t is {id: string; el: HTMLElement} => t !== null);
+        this._batchUpdateNodeDimensions(targets).then(() =>
+          this.requestUpdate(),
+        );
+      }
     }
 
     // Handle Auto-Fit on graph changes
@@ -1313,114 +1561,125 @@ export class LitFlow extends (
     const currentIds = new Set<string>();
 
     nodeElements?.forEach((el) => {
-      const id = (el as HTMLElement).dataset.id;
-      if (id) {
-        currentIds.add(id);
-        this._resizeObserver?.observe(el);
+      const nodeEl = el as HTMLElement;
+      const id = nodeEl.dataset.id;
+      if (!id) return;
 
-        // Add click listener for selection
-        (el as HTMLElement).onclick = (e) => {
+      currentIds.add(id);
+      const prevEl = this._dragElements.get(id);
+      if (prevEl !== nodeEl) {
+        if (prevEl) {
+          this._resizeObserver?.unobserve(prevEl);
+        }
+        this._resizeObserver?.observe(nodeEl);
+        this._dragElements.set(id, nodeEl);
+        nodeEl.onclick = (e) => {
           e.stopPropagation();
           this._selectNode(id, e.shiftKey || e.metaKey);
         };
+      }
 
-        // Update cursor based on draggability
-        (el as HTMLElement).style.cursor = this.nodesDraggable
-          ? 'grab'
-          : 'default';
+      // Update cursor based on draggability
+      nodeEl.style.cursor = this.nodesDraggable ? 'grab' : 'default';
 
-        if (!this.nodesDraggable) {
+      if (!this.nodesDraggable) {
+        const existing = this._drags.get(id);
+        if (existing) {
+          existing.destroy();
           this._drags.delete(id);
-          return;
         }
+        return;
+      }
 
-        let dragInstance = this._drags.get(id);
-        if (!dragInstance) {
-          dragInstance = XYDrag({
-            getStoreItems: () => ({
-              ...this._state,
-              snapToGrid: this.snapToGrid,
-              snapGrid: this.snapGrid,
-              nodes: this._state.nodes.get(),
-              edges: this._state.edges.get(),
-              transform: this._state.transform.get(),
-              panBy: async (delta) => {
-                const {panZoom, nodeExtent} = this._state;
-                const transform = this._state.transform.get();
-                if (!panZoom) return false;
-                const nextViewport = await panZoom.setViewportConstrained(
-                  {
-                    x: transform[0] + delta.x,
-                    y: transform[1] + delta.y,
-                    zoom: transform[2],
-                  },
-                  [
-                    [0, 0],
-                    [this.offsetWidth, this.offsetHeight],
-                  ],
-                  nodeExtent,
-                );
-                return !!nextViewport;
-              },
-              updateNodePositions: (dragItems) => {
-                const posChanges: NodeChange[] = [];
-                dragItems.forEach((item, id) => {
-                  const node = this._state.nodeLookup.get(id);
-                  if (node) {
-                    node.position = item.position;
-                    node.internals.positionAbsolute =
-                      item.internals.positionAbsolute;
-                    const userNode = this.nodes.find((n) => n.id === id);
-                    if (userNode) userNode.position = item.position;
-                    posChanges.push({
-                      id,
-                      type: 'position',
-                      position: item.position,
-                      dragging: true,
-                    });
+      let dragInstance = this._drags.get(id);
+      if (!dragInstance) {
+        dragInstance = XYDrag({
+          getStoreItems: () => ({
+            ...this._state,
+            snapToGrid: this.snapToGrid,
+            snapGrid: this.snapGrid,
+            nodes: this._state.nodes.get(),
+            edges: this._state.edges.get(),
+            transform: this._state.transform.get(),
+            panBy: async (delta) => {
+              const {panZoom, nodeExtent} = this._state;
+              const transform = this._state.transform.get();
+              if (!panZoom) return false;
+              const nextViewport = await panZoom.setViewportConstrained(
+                {
+                  x: transform[0] + delta.x,
+                  y: transform[1] + delta.y,
+                  zoom: transform[2],
+                },
+                [
+                  [0, 0],
+                  [this.offsetWidth, this.offsetHeight],
+                ],
+                nodeExtent,
+              );
+              return !!nextViewport;
+            },
+            updateNodePositions: (dragItems) => {
+              const posChanges: NodeChange[] = [];
+              const userNodeMap = new Map(this.nodes.map((n) => [n.id, n]));
+              dragItems.forEach((item, dragId) => {
+                const node = this._state.nodeLookup.get(dragId);
+                if (node) {
+                  node.position = item.position;
+                  node.internals.positionAbsolute =
+                    item.internals.positionAbsolute;
+                  const userNode = userNodeMap.get(dragId);
+                  if (userNode) userNode.position = item.position;
+                  posChanges.push({
+                    id: dragId,
+                    type: 'position',
+                    position: item.position,
+                    dragging: true,
+                  });
 
-                    // Performance: Directly update DOM transform to eliminate lag vs edges
-                    const el = this.shadowRoot?.querySelector(
-                      `.xyflow__node[data-id="${id}"]`,
-                    ) as HTMLElement;
-                    if (el) {
-                      el.style.transform = `translate(${item.position.x}px, ${item.position.y}px)`;
-                    }
+                  // Performance: Directly update DOM transform to eliminate lag vs edges
+                  const domEl = this._dragElements.get(dragId);
+                  if (domEl) {
+                    domEl.style.transform = `translate(${item.position.x}px, ${item.position.y}px)`;
                   }
-                });
+                }
+              });
 
-                // Recalculate all absolute positions to ensure children follow parents
-                updateAbsolutePositions(
-                  this._state.nodeLookup,
-                  this._state.parentLookup,
-                  {
-                    nodeOrigin: this._state.nodeOrigin,
-                    nodeExtent: this._state.nodeExtent,
-                  },
-                );
+              updateAbsolutePositions(
+                this._state.nodeLookup,
+                this._state.parentLookup,
+                {
+                  nodeOrigin: this._state.nodeOrigin,
+                  nodeExtent: this._state.nodeExtent,
+                },
+              );
 
-                // Trigger update via signal (asynchronously)
-                this._state.nodes.set([...this.nodes]);
-                this._emitNodeChanges(posChanges);
-                this._notifyChange();
-              },
-              unselectNodesAndEdges: () => {},
-            }),
-          });
-          this._drags.set(id, dragInstance);
-        }
-
-        dragInstance.update({
-          domNode: el as HTMLElement,
-          nodeId: id,
+              this._graphVersion++;
+              this._state.nodes.set([...this.nodes]);
+              this._emitNodeChanges(posChanges);
+              this._notifyChange();
+            },
+            unselectNodesAndEdges: () => {},
+          }),
         });
+        this._drags.set(id, dragInstance);
+        dragInstance.update({domNode: nodeEl, nodeId: id});
+      } else if (prevEl !== nodeEl) {
+        dragInstance.update({domNode: nodeEl, nodeId: id});
       }
     });
 
-    // Clean up stale drag instances
-    for (const id of this._drags.keys()) {
+    // Clean up stale drag instances and observers
+    for (const [id, drag] of this._drags.entries()) {
       if (!currentIds.has(id)) {
+        drag.destroy();
         this._drags.delete(id);
+      }
+    }
+    for (const [id, prevEl] of this._dragElements.entries()) {
+      if (!currentIds.has(id)) {
+        this._resizeObserver?.unobserve(prevEl);
+        this._dragElements.delete(id);
       }
     }
   }
@@ -1430,10 +1689,12 @@ export class LitFlow extends (
     const targetNode = this._state.nodeLookup.get(edge.target);
     if (!sourceNode || !targetNode) return null;
 
-    // Check if either node is hidden in the user-facing nodes array
-    const userSource = this.nodes.find((n) => n.id === edge.source);
-    const userTarget = this.nodes.find((n) => n.id === edge.target);
-    if (userSource?.hidden || userTarget?.hidden) return null;
+    if (
+      this._hiddenNodeIds.has(edge.source) ||
+      this._hiddenNodeIds.has(edge.target)
+    ) {
+      return null;
+    }
 
     const sourceHandle = (sourceNode.internals.handleBounds?.source || []).find(
       (h: any) => h.id === (edge.sourceHandle || null),
@@ -1519,7 +1780,25 @@ export class LitFlow extends (
     const markerStartId = getMarkerId(edge.markerStart);
 
     return svg`
-      <g class="xyflow__edge ${edge.selected ? 'selected' : ''}" data-edge-id="${edge.id}">
+      <g
+        class="xyflow__edge ${edge.selected ? 'selected' : ''}"
+        data-edge-id="${edge.id}"
+        tabindex="0"
+        role="button"
+        aria-label="${
+          edge.label
+            ? `Edge ${edge.label}`
+            : `Edge from ${edge.source} to ${edge.target}`
+        }"
+        aria-selected="${edge.selected ? 'true' : 'false'}"
+        @keydown="${(e: KeyboardEvent) => {
+          if (e.key === 'Enter' || e.key === ' ') {
+            e.preventDefault();
+            e.stopPropagation();
+            this._selectEdge(edge.id, e.shiftKey || e.metaKey);
+          }
+        }}"
+      >
         <path
           class="xyflow__edge-interaction"
           d="${path}"
@@ -1567,8 +1846,9 @@ export class LitFlow extends (
     // If it's the renderer itself, it's a pane click
     if (target === this._renderer) return true;
 
-    // If it's the viewport or the edges SVG, it's a pane click
+    // If it's the viewport, reveal container, or the edges/nodes layers, it's a pane click
     if (
+      target.classList.contains('xyflow__reveal-container') ||
       target.classList.contains('xyflow__viewport') ||
       target.classList.contains('xyflow__edges') ||
       target.classList.contains('xyflow__nodes')
@@ -1627,6 +1907,16 @@ export class LitFlow extends (
     if (this._selectionStart) {
       // Final selection (already updated live, but good to ensure final state)
       this._performSelection(e.shiftKey);
+
+      if (
+        this._selectionRect &&
+        (this._selectionRect.width > 2 || this._selectionRect.height > 2)
+      ) {
+        this._ignoreNextPaneClick = true;
+        setTimeout(() => {
+          this._ignoreNextPaneClick = false;
+        }, 0);
+      }
 
       this._selectionStart = null;
       this._selectionRect = null;
@@ -1782,34 +2072,92 @@ export class LitFlow extends (
         this._state.connectionInProgress.set(null);
       },
       isValidConnection: this.isValidConnection,
-      onConnect: (connection) => {
-        if (this.isValidConnection && !this.isValidConnection(connection)) {
-          this.dispatchEvent(
-            new CustomEvent('connect-invalid', {
-              detail: connection,
-              bubbles: true,
-              composed: true,
-            }),
-          );
-          return;
-        }
-        this.dispatchEvent(
-          new CustomEvent('connect', {
-            detail: connection,
-            bubbles: true,
-            composed: true,
-          }),
-        );
-        // Default behavior: add the edge
-        const id = `e-${connection.source}${connection.sourceHandle || ''}-${connection.target}${connection.targetHandle || ''}`;
-        const newEdge: EdgeBase = {...connection, id};
-        this.edges = applyEdgeChanges(
-          [{type: 'add', item: newEdge}],
-          this.edges,
-        );
-        this._emitEdgeChanges([{type: 'add', item: newEdge}]);
-      },
+      onConnect: (connection) => this._completeConnection(connection),
       connectionRadius: 20,
+    });
+  }
+
+  private _clearPendingConnect() {
+    if (this._pendingConnectHandle) {
+      this._pendingConnectHandle.el.classList.remove('pending-connect');
+      this._pendingConnectHandle = null;
+    }
+  }
+
+  private _completeConnection(connection: {
+    source: string;
+    sourceHandle?: string | null;
+    target: string;
+    targetHandle?: string | null;
+  }) {
+    if (this.isValidConnection && !this.isValidConnection(connection as any)) {
+      this.dispatchEvent(
+        new CustomEvent('connect-invalid', {
+          detail: connection,
+          bubbles: true,
+          composed: true,
+        }),
+      );
+      this._announce('Invalid connection');
+      return;
+    }
+    this.dispatchEvent(
+      new CustomEvent('connect', {
+        detail: connection,
+        bubbles: true,
+        composed: true,
+      }),
+    );
+    const id = `e-${connection.source}${connection.sourceHandle || ''}-${connection.target}${connection.targetHandle || ''}`;
+    const newEdge: EdgeBase = {...(connection as any), id};
+    this.edges = applyEdgeChanges([{type: 'add', item: newEdge}], this.edges);
+    this._emitEdgeChanges([{type: 'add', item: newEdge}]);
+    this._announce(
+      `Connected node ${connection.source} to ${connection.target}`,
+    );
+  }
+
+  private _onHandleActivate(e: CustomEvent) {
+    if (!this.nodesConnectable) return;
+    const {handleId, nodeId, type, handleDomNode} = e.detail;
+    if (!nodeId || !(handleDomNode instanceof HTMLElement)) return;
+
+    const current = this._pendingConnectHandle;
+    if (!current) {
+      handleDomNode.classList.add('pending-connect');
+      this._pendingConnectHandle = {nodeId, handleId, type, el: handleDomNode};
+      this._announce(
+        `Selected ${type} handle on node ${nodeId}. Activate an opposite handle to connect, or press Escape to cancel.`,
+      );
+      return;
+    }
+
+    if (current.el === handleDomNode) {
+      this._clearPendingConnect();
+      this._announce('Connection cancelled');
+      return;
+    }
+
+    if (current.type === type) {
+      current.el.classList.remove('pending-connect');
+      handleDomNode.classList.add('pending-connect');
+      this._pendingConnectHandle = {nodeId, handleId, type, el: handleDomNode};
+      return;
+    }
+
+    const source = current.type === 'source' ? current.nodeId : nodeId;
+    const sourceHandle =
+      current.type === 'source' ? current.handleId : handleId;
+    const target = current.type === 'target' ? current.nodeId : nodeId;
+    const targetHandle =
+      current.type === 'target' ? current.handleId : handleId;
+
+    this._clearPendingConnect();
+    this._completeConnection({
+      source,
+      sourceHandle: sourceHandle || null,
+      target,
+      targetHandle: targetHandle || null,
     });
   }
 
@@ -1963,12 +2311,32 @@ export class LitFlow extends (
   }
 
   private _onKeyDown(e: KeyboardEvent) {
-    // Don't handle if we are in an input field
+    // Use composedPath so inputs inside nested Shadow DOM custom nodes are detected.
+    const activeEl =
+      (e.composedPath?.()[0] as HTMLElement | undefined) ||
+      (e.target as HTMLElement | null);
     if (
-      e.target instanceof HTMLInputElement ||
-      e.target instanceof HTMLTextAreaElement ||
-      (e.target as HTMLElement).isContentEditable
+      activeEl instanceof HTMLInputElement ||
+      activeEl instanceof HTMLTextAreaElement ||
+      activeEl instanceof HTMLSelectElement ||
+      activeEl?.isContentEditable
     ) {
+      return;
+    }
+
+    if (e.key === 'Escape') {
+      if (this._pendingConnectHandle) {
+        this._clearPendingConnect();
+        this._announce('Connection cancelled');
+      }
+      const hadSelection =
+        this.nodes.some((n) => n.selected) ||
+        this.edges.some((edge) => edge.selected);
+      if (hadSelection) {
+        this.nodes = this.nodes.map((n) => ({...n, selected: false}));
+        this.edges = this.edges.map((edge) => ({...edge, selected: false}));
+        this._notifySelectionChange();
+      }
       return;
     }
 
@@ -2047,14 +2415,71 @@ export class LitFlow extends (
     }
   }
 
+  private _resolveNodeTag(type?: string): string {
+    const key = type || 'default';
+    const rawTag = Object.hasOwn(this.nodeTypes, key)
+      ? this.nodeTypes[key]
+      : Object.hasOwn(this.nodeTypes, 'default')
+        ? this.nodeTypes.default
+        : 'lit-node';
+    if (typeof rawTag === 'string' && CUSTOM_ELEMENT_TAG_RE.test(rawTag)) {
+      return rawTag;
+    }
+    return 'lit-node';
+  }
+
+  private _sanitizeNodeStyle(
+    node: NodeBase,
+    pos: {x: number; y: number},
+  ): StyleInfo {
+    const info: StyleInfo = {
+      transform: `translate(${pos.x}px, ${pos.y}px)`,
+    };
+    const rawStyle = ((node as any).style || {}) as Record<string, unknown>;
+    for (const [k, v] of Object.entries(rawStyle)) {
+      if (!ALLOWED_NODE_STYLE_PROPS.has(k) || v === null || v === undefined) {
+        continue;
+      }
+      const cssKey = k.replace(/([A-Z])/g, '-$1').toLowerCase();
+      if (typeof v === 'number' && Number.isFinite(v)) {
+        info[cssKey] = PX_NUMERIC_STYLE_PROPS.has(k) ? `${v}px` : String(v);
+      } else if (typeof v === 'string' && isSafeCssValue(v)) {
+        info[cssKey] = v;
+      }
+    }
+
+    const width = (node as any).width ?? rawStyle.width;
+    if (typeof width === 'number' && Number.isFinite(width)) {
+      info.width = `${width}px`;
+    } else if (typeof width === 'string' && isSafeCssValue(width)) {
+      info.width = width;
+    }
+
+    const height = (node as any).height ?? rawStyle.height;
+    if (typeof height === 'number' && Number.isFinite(height)) {
+      info.height = `${height}px`;
+    } else if (typeof height === 'string' && isSafeCssValue(height)) {
+      info.height = height;
+    }
+
+    const zIndex = (node as any).zIndex;
+    if (typeof zIndex === 'number' && Number.isFinite(zIndex)) {
+      info['z-index'] = String(zIndex);
+    }
+
+    return info;
+  }
+
   render() {
-    const transform = this._state.transform.get();
     const connectionInProgress = this._state.connectionInProgress.get();
+    const visibleNodes = this.nodes.filter((n) => !n.hidden);
 
     return html`
       <slot style="display: none;"></slot>
       <div
         class="xyflow__renderer ${this.showGrid ? 'has-grid' : ''}"
+        role="region"
+        aria-label="Flow graph canvas"
         tabindex="0"
         @keydown="${this._onKeyDown}"
         @dragover="${this._onDragOver}"
@@ -2062,6 +2487,10 @@ export class LitFlow extends (
         @pointermove="${this._onPointerMove}"
         @pointerup="${this._onPointerUp}"
         @click="${(e: MouseEvent) => {
+          if (this._ignoreNextPaneClick) {
+            this._ignoreNextPaneClick = false;
+            return;
+          }
           if (this._isPaneClick(e.target)) {
             const hadSelection =
               this.nodes.some((n) => n.selected) ||
@@ -2080,67 +2509,74 @@ export class LitFlow extends (
             this._isMeasuring ? '0' : '1'
           }; transform: ${this._isMeasuring ? 'scale(0.98)' : 'scale(1)'};"
         >
-          <div
-            class="xyflow__viewport"
-            style="transform: translate(${transform[0]}px, ${transform[1]}px) scale(${transform[2]})"
-          >
+          <div class="xyflow__viewport">
             <div
               class="xyflow__nodes"
               @handle-pointer-down="${this._onHandlePointerDown}"
+              @handle-activate="${this._onHandleActivate}"
               @node-resize-start="${this._onNodeResizeStart}"
             >
-              ${this.nodes.map((node) => {
-                if (node.hidden) return null;
-                const internalNode = this._state.nodeLookup.get(node.id);
-                const pos = internalNode?.internals.positionAbsolute ||
-                  node.position || {x: 0, y: 0};
-                const tagName =
-                  this.nodeTypes[node.type || 'default'] ||
-                  this.nodeTypes.default;
-                const tag = unsafeStatic(tagName);
+              ${repeat(
+                visibleNodes,
+                (node) => node.id,
+                (node) => {
+                  const internalNode = this._state.nodeLookup.get(node.id);
+                  const pos = internalNode?.internals.positionAbsolute ||
+                    node.position || {x: 0, y: 0};
+                  const tagName = this._resolveNodeTag(node.type);
+                  const tag = unsafeStatic(tagName);
+                  const nodeStyle = this._sanitizeNodeStyle(node, pos);
 
-                const style = (node as any).style || {};
-                const styleString = Object.entries(style)
-                  .map(
-                    ([k, v]) =>
-                      `${k.replace(/([A-Z])/g, '-$1').toLowerCase()}: ${typeof v === 'number' ? `${v}px` : v};`,
-                  )
-                  .join(' ');
+                  const autoOrientation =
+                    this.layoutDirection === 'LR' ? 'horizontal' : 'vertical';
+                  const orientation =
+                    (node as any).orientation || autoOrientation;
 
-                const width = (node as any).width || style.width;
-                const height = (node as any).height || style.height;
-                const widthStyle = width
-                  ? `width: ${typeof width === 'number' ? `${width}px` : width};`
-                  : '';
-                const heightStyle = height
-                  ? `height: ${typeof height === 'number' ? `${height}px` : height};`
-                  : '';
-                const zIndex = (node as any).zIndex
-                  ? `z-index: ${(node as any).zIndex};`
-                  : '';
-
-                const autoOrientation =
-                  this.layoutDirection === 'LR' ? 'horizontal' : 'vertical';
-                const orientation =
-                  (node as any).orientation || autoOrientation;
-
-                return html`
+                  return html`
                 <${tag}
                   class="xyflow__node"
                   data-id="${node.id}"
                   type="${node.type || 'default'}"
+                  tabindex="0"
+                  role="group"
+                  aria-label="${
+                    (node.data as any)?.label
+                      ? `Node ${(node.data as any).label}`
+                      : `Node ${node.id}`
+                  }"
+                  aria-selected="${node.selected ? 'true' : 'false'}"
                   .nodeId="${node.id}"
-                  style="transform: translate(${pos.x}px, ${pos.y}px); ${styleString} ${widthStyle} ${heightStyle} ${zIndex}"
+                  style="${styleMap(nodeStyle)}"
                   .data="${node.data}"
                   .label="${(node.data as any).label}"
                   .type="${node.type || 'default'}"
                   ?selected="${node.selected}"
                   ?resizable="${(node as any).resizable}"
                   .orientation="${orientation}"
+                  @keydown="${(e: KeyboardEvent) => {
+                    if (e.key !== 'Enter' && e.key !== ' ') return;
+                    const activeEl =
+                      (e.composedPath?.()[0] as HTMLElement | undefined) ||
+                      (e.target as HTMLElement | null);
+                    if (
+                      activeEl !== e.currentTarget &&
+                      (activeEl instanceof HTMLInputElement ||
+                        activeEl instanceof HTMLTextAreaElement ||
+                        activeEl instanceof HTMLSelectElement ||
+                        activeEl instanceof HTMLButtonElement ||
+                        activeEl?.isContentEditable)
+                    ) {
+                      return;
+                    }
+                    e.preventDefault();
+                    e.stopPropagation();
+                    this._selectNode(node.id, e.shiftKey || e.metaKey);
+                  }}"
                 >
                 </${tag}>
               `;
-              })}
+                },
+              )}
             </div>
             <svg class="xyflow__edges">
               <defs>
@@ -2209,7 +2645,11 @@ export class LitFlow extends (
                   />
                 </marker>
               </defs>
-              ${this.edges.map((edge) => this._renderEdge(edge))}
+              ${repeat(
+                this.edges,
+                (edge) => edge.id,
+                (edge) => this._renderEdge(edge),
+              )}
               ${this._renderConnectionLine(connectionInProgress)}
             </svg>
           </div>
@@ -2242,7 +2682,8 @@ export class LitFlow extends (
                 <lit-minimap
                   .panZoom="${this._panZoom}"
                   .nodeLookup="${this._state.nodeLookup}"
-                  .transform="${this._state.transform.get()}"
+                  .nodesVersion="${this._graphVersion}"
+                  .transformSignal="${this._state.transform}"
                   .translateExtent="${this._state.nodeExtent}"
                   .width="${this._width}"
                   .height="${this._height}"
@@ -2250,6 +2691,9 @@ export class LitFlow extends (
               `
             : ''
         }
+        <div class="sr-only" aria-live="polite" aria-atomic="true">
+          ${this._liveAnnouncement}
+        </div>
       </div>
     `;
   }

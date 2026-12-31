@@ -13,7 +13,7 @@ export default defineConfig({
     screenshot: 'only-on-failure',
   },
   webServer: {
-    command: 'pnpm exec vite --host 127.0.0.1 --port 5173 --strictPort',
+    command: './node_modules/.bin/vite --host 127.0.0.1 --port 5173 --strictPort',
     url: 'http://127.0.0.1:5173/examples/index.html',
     reuseExistingServer: !process.env.CI,
     timeout: 30_000,

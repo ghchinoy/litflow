@@ -72,7 +72,7 @@ export const m3Tokens = css`
     --lit-flow-grid-dot-color: var(--md-sys-color-outline-variant);
 
     --lit-flow-node-bg: var(--md-sys-color-surface);
-    --lit-flow-node-border: var(--md-sys-color-outline-variant);
+    --lit-flow-node-border: var(--md-sys-color-outline);
     --lit-flow-node-selected-border: var(--md-sys-color-primary);
     --lit-flow-node-text: var(--md-sys-color-on-surface);
     --lit-flow-node-input-accent: var(--md-sys-color-primary);
@@ -86,15 +86,15 @@ export const m3Tokens = css`
     --lit-flow-handle-target: var(--md-sys-color-primary);
     --lit-flow-handle-outline: var(--md-sys-color-surface);
 
-    --lit-flow-edge-stroke: var(--md-sys-color-outline-variant);
+    --lit-flow-edge-stroke: var(--md-sys-color-outline);
     --lit-flow-edge-selected-stroke: var(--md-sys-color-primary);
     --lit-flow-edge-label-bg: var(--md-sys-color-surface);
     --lit-flow-edge-label-text: var(--md-sys-color-on-surface);
-    --lit-flow-edge-label-border: var(--md-sys-color-outline-variant);
+    --lit-flow-edge-label-border: var(--md-sys-color-outline);
     --lit-flow-connection-valid: #16a34a;
 
     --lit-flow-controls-bg: var(--md-sys-color-surface);
-    --lit-flow-controls-border: var(--md-sys-color-outline-variant);
+    --lit-flow-controls-border: var(--md-sys-color-outline);
     --lit-flow-controls-button-text: var(--md-sys-color-on-surface-variant);
     --lit-flow-controls-button-hover-bg: var(
       --md-sys-color-secondary-container
@@ -104,9 +104,9 @@ export const m3Tokens = css`
     );
 
     --lit-flow-minimap-bg: var(--md-sys-color-surface);
-    --lit-flow-minimap-border: var(--md-sys-color-outline-variant);
-    --lit-flow-minimap-node-fill: var(--md-sys-color-surface-variant);
-    --lit-flow-minimap-node-stroke: var(--md-sys-color-outline-variant);
+    --lit-flow-minimap-border: var(--md-sys-color-outline);
+    --lit-flow-minimap-node-fill: #8e9099;
+    --lit-flow-minimap-node-stroke: var(--md-sys-color-outline);
     --lit-flow-minimap-mask: rgba(0, 0, 0, 0.08);
 
     --lit-flow-chiclet-generative-bg: var(--md-sys-color-tertiary-container);
@@ -162,6 +162,7 @@ export const m3Tokens = css`
       0px 4px 10px 3px rgba(0, 0, 0, 0.55), 0px 1px 3px 0px rgba(0, 0, 0, 0.7);
 
     --lit-flow-edge-stroke: var(--md-sys-color-outline);
+    --lit-flow-minimap-node-fill: #6f727b;
     --lit-flow-minimap-mask: rgba(255, 255, 255, 0.08);
     --lit-flow-connection-valid: #4ade80;
   }
@@ -213,8 +214,31 @@ export const m3Tokens = css`
         0px 4px 10px 3px rgba(0, 0, 0, 0.55), 0px 1px 3px 0px rgba(0, 0, 0, 0.7);
 
       --lit-flow-edge-stroke: var(--md-sys-color-outline);
+      --lit-flow-minimap-node-fill: #6f727b;
       --lit-flow-minimap-mask: rgba(255, 255, 255, 0.08);
       --lit-flow-connection-valid: #4ade80;
+    }
+  }
+
+  @media (forced-colors: active) {
+    :host {
+      --lit-flow-bg: Canvas;
+      --lit-flow-node-bg: Canvas;
+      --lit-flow-node-border: CanvasText;
+      --lit-flow-node-selected-border: Highlight;
+      --lit-flow-node-text: CanvasText;
+      --lit-flow-edge-stroke: CanvasText;
+      --lit-flow-edge-selected-stroke: Highlight;
+      --lit-flow-edge-label-bg: Canvas;
+      --lit-flow-edge-label-text: CanvasText;
+      --lit-flow-edge-label-border: CanvasText;
+      --lit-flow-controls-bg: Canvas;
+      --lit-flow-controls-border: ButtonBorder;
+      --lit-flow-controls-button-text: ButtonText;
+      --lit-flow-minimap-bg: Canvas;
+      --lit-flow-minimap-border: CanvasText;
+      --lit-flow-minimap-node-fill: Canvas;
+      --lit-flow-minimap-node-stroke: CanvasText;
     }
   }
 `;

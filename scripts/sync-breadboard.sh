@@ -66,6 +66,25 @@ if [ -f "$PLAN_RUNNER" ]; then
   echo "   Patched $PLAN_RUNNER"
 fi
 
+FS_INDEX="$DEST_DIR/file-system/index.ts"
+if [ -f "$FS_INDEX" ]; then
+  node -e '
+    const fs = require("fs");
+    const file = process.argv[1];
+    let src = fs.readFileSync(file, "utf8");
+    src = src.replace(
+      "      const sourcePath = Path.create(source);\n      if (!ok(sourcePath)) {\n        return sourcePath;\n      }",
+      "      const sourcePath = Path.create(source);\n      if (!ok(sourcePath)) {\n        return sourcePath;\n      }\n      if (move && !sourcePath.writable) {\n        return err(`Source \"${source}\" is not writable and cannot be moved`);\n      }",
+    );
+    src = src.replace(
+      "        destinationMap.set(path, new SimpleFile(sourceContents.data));\n        return this.#local.delete(this.#graphUrl, source, false);",
+      "        destinationMap.set(path, new SimpleFile([...sourceContents.data]));\n        if (move) {\n          return this.#local.delete(this.#graphUrl, source, false);\n        }\n        return;",
+    );
+    fs.writeFileSync(file, src);
+  ' "$FS_INDEX"
+  echo "   Patched $FS_INDEX"
+fi
+
 echo "✅ Sync Complete."
 echo "   Engine located at: $DEST_DIR"
 echo "   Please run 'pnpm test' to verify integration."

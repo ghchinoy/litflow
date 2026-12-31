@@ -57,6 +57,11 @@ export class LitControls extends (
       );
     }
 
+    button:focus-visible {
+      outline: 2px solid var(--md-sys-color-primary, #005ac1);
+      outline-offset: 2px;
+    }
+
     button svg {
       width: 20px;
       height: 20px;

@@ -1,6 +1,6 @@
 import {LitElement, html, css, svg} from 'lit';
 import {customElement, property, state} from 'lit/decorators.js';
-import {SignalWatcher} from '@lit-labs/signals';
+import {SignalWatcher, signal} from '@lit-labs/signals';
 import {
   getInternalNodesBounds,
   getBoundsOfRects,
@@ -61,8 +61,14 @@ export class LitMinimap extends (
   @property({type: Object})
   nodeLookup = new Map<string, InternalNodeBase>();
 
+  @property({type: Number})
+  nodesVersion = 0;
+
   @property({type: Array})
   transform: Transform = [0, 0, 1];
+
+  @property({attribute: false})
+  transformSignal?: ReturnType<typeof signal<Transform>>;
 
   @property({type: Array})
   translateExtent: [[number, number], [number, number]] = [
@@ -79,6 +85,49 @@ export class LitMinimap extends (
   @state()
   private _minimapInstance?: XYMinimapInstance;
 
+  private _cachedVersion = -1;
+  private _cachedSize = -1;
+  private _cachedNodesBounds: Rect | null = null;
+  private _cachedRects: Array<{x: number; y: number; w: number; h: number}> =
+    [];
+
+  disconnectedCallback() {
+    super.disconnectedCallback();
+    this._minimapInstance?.destroy();
+    this._minimapInstance = undefined;
+  }
+
+  private _getCurrentTransform(): Transform {
+    return this.transformSignal ? this.transformSignal.get() : this.transform;
+  }
+
+  private _ensureNodeCache() {
+    const version = this.nodesVersion;
+    const size = this.nodeLookup.size;
+    if (
+      this._cachedVersion === version &&
+      this._cachedSize === size &&
+      this._cachedNodesBounds !== null
+    ) {
+      return;
+    }
+    this._cachedVersion = version;
+    this._cachedSize = size;
+    this._cachedNodesBounds =
+      size > 0 ? getInternalNodesBounds(this.nodeLookup) : null;
+    const rects: Array<{x: number; y: number; w: number; h: number}> = [];
+    for (const node of this.nodeLookup.values()) {
+      const {x, y} = node.internals.positionAbsolute;
+      rects.push({
+        x,
+        y,
+        w: node.measured.width || 0,
+        h: node.measured.height || 0,
+      });
+    }
+    this._cachedRects = rects;
+  }
+
   updated(changedProperties: Map<string, any>) {
     if (!this._minimapInstance && this.panZoom) {
       const svgEl = this.shadowRoot?.querySelector('svg');
@@ -86,7 +135,7 @@ export class LitMinimap extends (
         this._minimapInstance = XYMinimap({
           domNode: svgEl,
           panZoom: this.panZoom,
-          getTransform: () => this.transform,
+          getTransform: () => this._getCurrentTransform(),
           getViewScale: () => {
             const boundingRect = this._getBoundingRect();
             return Math.max(
@@ -113,25 +162,28 @@ export class LitMinimap extends (
   }
 
   private _getBoundingRect(): Rect {
+    this._ensureNodeCache();
+    const t = this._getCurrentTransform();
     const viewBB: Rect = {
-      x: -this.transform[0] / this.transform[2],
-      y: -this.transform[1] / this.transform[2],
-      width: this.width / this.transform[2],
-      height: this.height / this.transform[2],
+      x: -t[0] / t[2],
+      y: -t[1] / t[2],
+      width: this.width / t[2],
+      height: this.height / t[2],
     };
 
-    return this.nodeLookup.size > 0
-      ? getBoundsOfRects(getInternalNodesBounds(this.nodeLookup), viewBB)
+    return this._cachedNodesBounds
+      ? getBoundsOfRects(this._cachedNodesBounds, viewBB)
       : viewBB;
   }
 
   render() {
     const boundingRect = this._getBoundingRect();
+    const t = this._getCurrentTransform();
     const viewBB: Rect = {
-      x: -this.transform[0] / this.transform[2],
-      y: -this.transform[1] / this.transform[2],
-      width: this.width / this.transform[2],
-      height: this.height / this.transform[2],
+      x: -t[0] / t[2],
+      y: -t[1] / t[2],
+      width: this.width / t[2],
+      height: this.height / t[2],
     };
 
     const elementWidth = 200;
@@ -150,26 +202,25 @@ export class LitMinimap extends (
 
     return html`
       <svg
+        role="region"
+        aria-label="Graph minimap"
         width="${elementWidth}"
         height="${elementHeight}"
         viewBox="${x} ${y} ${width} ${height}"
       >
-        ${Array.from(this.nodeLookup.values()).map((node) => {
-          const {x, y} = node.internals.positionAbsolute;
-          const w = node.measured.width || 0;
-          const h = node.measured.height || 0;
-          return svg`
+        ${this._cachedRects.map(
+          (r) => svg`
             <rect
               class="minimap-node"
-              x="${x}"
-              y="${y}"
-              width="${w}"
-              height="${h}"
+              x="${r.x}"
+              y="${r.y}"
+              width="${r.w}"
+              height="${r.h}"
               rx="2"
               ry="2"
             />
-          `;
-        })}
+          `,
+        )}
         <path
           class="minimap-mask"
           d="M${x - offset},${y - offset}h${width + offset * 2}v${

@@ -196,7 +196,7 @@ describe('LitFlow', () => {
 
     for (const strategy of ['hierarchical', 'organic', 'tree'] as const) {
       flow.layoutStrategy = strategy;
-      const laidOut = (flow as any)._performLayout(baseNodes, baseEdges);
+      const laidOut = await (flow as any)._performLayout(baseNodes, baseEdges);
       expect(laidOut).toHaveLength(3);
       const uniqueCoords = new Set(
         laidOut.map(
@@ -240,7 +240,7 @@ describe('LitFlow', () => {
     expect(flow.edges).toEqual([]);
   });
 
-  test('discovers declarative lit-node children without leaking them into the first rendered node slot', async () => {
+  test('discovers declarative lit-node children with only one root hidden slot (no per-node slots)', async () => {
     const flow = await fixture<LitFlow>(html`
       <lit-flow>
         <lit-node
@@ -267,16 +267,78 @@ describe('LitFlow', () => {
     );
     expect(renderedNodes).toHaveLength(2);
 
-    // Ensure the hidden <slot> at the root of <lit-flow>'s shadowRoot precedes
-    // any <slot> rendered inside Light-DOM <lit-node> elements so declarative
-    // children are never assigned into the first node's slot.
+    // Light-DOM <lit-node> must render zero <slot> elements to prevent quadratic
+    // slot reassignment and child leakage across large graphs.
     const allSlots = Array.from(
       flow.shadowRoot?.querySelectorAll('slot') || [],
     );
-    const unnamedSlots = allSlots.filter((s) => !s.getAttribute('name'));
-    expect(unnamedSlots.length).toBeGreaterThanOrEqual(2);
-    expect(unnamedSlots[0].closest('.xyflow__node')).toBeNull();
-    expect(unnamedSlots[0].style.display).toBe('none');
+    expect(allSlots).toHaveLength(1);
+    expect(allSlots[0].closest('.xyflow__node')).toBeNull();
+    expect(allSlots[0].style.display).toBe('none');
+  });
+
+  test('validates nodeTypes tag names and sanitizes node inline styles against CSS/HTML injection', async () => {
+    const flow = await fixture<LitFlow>(html`<lit-flow></lit-flow>`);
+    flow.nodeTypes = Object.create({toString: 'script'});
+    flow.nodeTypes.bad = 'div data-injected="1"';
+    flow.nodeTypes.missingHyphen = 'div';
+
+    flow.nodes = [
+      {
+        id: '1',
+        type: 'bad',
+        position: {x: 0, y: 0},
+        data: {label: 'InjectedTag'},
+        style: {
+          background: 'url(https://evil.example/a.png); color: red',
+          backgroundColor: 'rgb(10, 20, 30)',
+        },
+        width: 180,
+      } as any,
+      {
+        id: '2',
+        type: 'toString',
+        position: {x: 200, y: 0},
+        data: {label: 'ProtoLookup'},
+      },
+    ];
+    await flow.updateComplete;
+
+    const n1 = flow.shadowRoot?.querySelector(
+      '.xyflow__node[data-id="1"]',
+    ) as HTMLElement | null;
+    const n2 = flow.shadowRoot?.querySelector(
+      '.xyflow__node[data-id="2"]',
+    ) as HTMLElement | null;
+
+    expect(n1?.tagName.toLowerCase()).toBe('lit-node');
+    expect(n2?.tagName.toLowerCase()).toBe('lit-node');
+    expect(n1?.hasAttribute('data-injected')).toBe(false);
+    expect(n1?.style.backgroundColor).toBe('rgb(10, 20, 30)');
+    expect(n1?.getAttribute('style') || '').not.toContain('evil.example');
+    expect(n1?.style.width).toBe('180px');
+  });
+
+  test('bidirectional isolateSubgraph excludes unrelated sibling branches', async () => {
+    const flow = await fixture<LitFlow>(html`<lit-flow></lit-flow>`);
+    flow.nodes = [
+      {id: 'a', position: {x: 0, y: 0}, data: {label: 'A'}},
+      {id: 'b', position: {x: 150, y: 0}, data: {label: 'B'}},
+      {id: 'c', position: {x: 150, y: 120}, data: {label: 'C'}},
+      {id: 'd', position: {x: 300, y: 0}, data: {label: 'D'}},
+    ];
+    flow.edges = [
+      {id: 'e1', source: 'a', target: 'b'},
+      {id: 'e2', source: 'a', target: 'c'},
+      {id: 'e3', source: 'b', target: 'd'},
+    ];
+
+    flow.isolateSubgraph('b', 'both');
+    expect(flow.nodes.filter((n) => !n.hidden).map((n) => n.id)).toEqual([
+      'a',
+      'b',
+      'd',
+    ]);
   });
 });
 
@@ -310,15 +372,14 @@ describe('LitNode and LitControls', () => {
 
     node.selected = true;
     await node.updateComplete;
-    expect(node.querySelector('.node-toolbar-container')).not.toBeNull();
     expect(node.querySelector('.resize-handle')).not.toBeNull();
+    expect(node.querySelectorAll('slot')).toHaveLength(0);
 
-    const headline = node.querySelector('.headline') as HTMLElement | null;
-    expect(headline?.style.whiteSpace).not.toBe('pre-line');
-    const headlineSlot = node.querySelector(
-      'slot[name="headline"]',
+    const headlineSpan = node.querySelector(
+      '.headline span',
     ) as HTMLElement | null;
-    expect(headlineSlot?.style.whiteSpace).toBe('pre-line');
+    expect(headlineSpan?.style.whiteSpace).toBe('pre-line');
+    expect(headlineSpan?.textContent).toBe('Demo');
   });
 
   test('LitControls exposes accessible buttons and dispatches fit-view', async () => {
@@ -556,5 +617,109 @@ describe('applyNodeChanges, applyEdgeChanges, snapToGrid, and selection', () => 
     flow.maxZoom = 4;
     await flow.updateComplete;
     expect(setScaleExtent).toHaveBeenCalledWith([0.1, 4]);
+  });
+
+  test('supports keyboard ARIA selection, click-to-connect handles, and Shadow DOM input isolation', async () => {
+    const flow = await fixture<LitFlow>(html`<lit-flow></lit-flow>`);
+    flow.nodes = [
+      {
+        id: 'n1',
+        type: 'input',
+        position: {x: 0, y: 0},
+        data: {label: 'Alpha'},
+      },
+      {
+        id: 'n2',
+        type: 'output',
+        position: {x: 200, y: 0},
+        data: {label: 'Beta'},
+      },
+    ];
+    flow.edges = [{id: 'e1-2', source: 'n1', target: 'n2', label: 'Flow'}];
+    await flow.updateComplete;
+
+    const node1 = flow.shadowRoot?.querySelector(
+      '.xyflow__node[data-id="n1"]',
+    ) as HTMLElement;
+    expect(node1.getAttribute('tabindex')).toBe('0');
+    expect(node1.getAttribute('role')).toBe('group');
+    expect(node1.getAttribute('aria-label')).toBe('Node Alpha');
+
+    node1.dispatchEvent(
+      new KeyboardEvent('keydown', {key: 'Enter', bubbles: true}),
+    );
+    await flow.updateComplete;
+    expect(flow.nodes[0].selected).toBe(true);
+    expect(
+      flow.shadowRoot?.querySelector('[aria-live="polite"]')?.textContent,
+    ).toContain('Selected 1 node');
+
+    const edgeEl = flow.shadowRoot?.querySelector(
+      '.xyflow__edge[data-edge-id="e1-2"]',
+    ) as SVGGElement;
+    expect(edgeEl.getAttribute('tabindex')).toBe('0');
+    expect(edgeEl.getAttribute('aria-label')).toBe('Edge Flow');
+    edgeEl.dispatchEvent(
+      new KeyboardEvent('keydown', {key: ' ', bubbles: true}),
+    );
+    await flow.updateComplete;
+    expect(flow.edges[0].selected).toBe(true);
+
+    // Click-to-connect / keyboard-activate source then target handles
+    const sourceHandle = flow.shadowRoot?.querySelector(
+      '.xyflow__node[data-id="n1"] lit-handle[type="source"]',
+    ) as HTMLElement;
+    const targetHandle = flow.shadowRoot?.querySelector(
+      '.xyflow__node[data-id="n2"] lit-handle[type="target"]',
+    ) as HTMLElement;
+    expect(sourceHandle.getAttribute('tabindex')).toBe('0');
+    expect(sourceHandle.getAttribute('role')).toBe('button');
+
+    sourceHandle.dispatchEvent(
+      new KeyboardEvent('keydown', {key: 'Enter', bubbles: true}),
+    );
+    expect(sourceHandle.classList.contains('pending-connect')).toBe(true);
+
+    targetHandle.dispatchEvent(
+      new KeyboardEvent('keydown', {key: 'Enter', bubbles: true}),
+    );
+    await flow.updateComplete;
+    expect(sourceHandle.classList.contains('pending-connect')).toBe(false);
+    expect(flow.edges).toHaveLength(2);
+  });
+
+  test('ignores Delete shortcut when typing inside Shadow DOM prompt textarea', async () => {
+    const flow = await fixture<LitFlow>(html`<lit-flow></lit-flow>`);
+    flow.nodeTypes = {'gemini-prompt': 'lit-gemini-prompt-node'};
+    flow.nodes = [
+      {
+        id: 'gp1',
+        type: 'gemini-prompt',
+        position: {x: 0, y: 0},
+        selected: true,
+        data: {label: 'Prompt'},
+      },
+    ];
+    await flow.updateComplete;
+
+    const promptNode = flow.shadowRoot?.querySelector(
+      'lit-gemini-prompt-node',
+    ) as any;
+    await promptNode?.updateComplete;
+    const textarea = (promptNode?.shadowRoot || promptNode)?.querySelector(
+      'textarea',
+    ) as HTMLTextAreaElement;
+    expect(textarea).toBeTruthy();
+    expect(textarea.getAttribute('aria-label')).toBe('Gemini prompt');
+
+    textarea.dispatchEvent(
+      new KeyboardEvent('keydown', {
+        key: 'Delete',
+        bubbles: true,
+        composed: true,
+      }),
+    );
+    await flow.updateComplete;
+    expect(flow.nodes).toHaveLength(1);
   });
 });

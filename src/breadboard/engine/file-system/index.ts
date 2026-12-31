@@ -310,6 +310,9 @@ class FileSystemImpl implements FileSystem {
       if (!ok(sourcePath)) {
         return sourcePath;
       }
+      if (move && !sourcePath.writable) {
+        return err(`Source "${source}" is not writable and cannot be moved`);
+      }
 
       if (parsedPath.mounted) {
         return err('Copying/moving files to mounted is not yet implemented');
@@ -383,8 +386,11 @@ class FileSystemImpl implements FileSystem {
         if (!sourceContents.data) {
           return err(`Source file "${path}" is empty`);
         }
-        destinationMap.set(path, new SimpleFile(sourceContents.data));
-        return this.#local.delete(this.#graphUrl, source, false);
+        destinationMap.set(path, new SimpleFile([...sourceContents.data]));
+        if (move) {
+          return this.#local.delete(this.#graphUrl, source, false);
+        }
+        return;
       }
 
       if (sourcePath.mounted) {

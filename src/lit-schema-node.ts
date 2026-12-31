@@ -160,16 +160,52 @@ export class LitSchemaNode extends LitElement {
           transform: translateY(-50%);
         }
 
-        lit-schema-node label {
+        lit-schema-node .port-label {
           font-size: 12px;
           color: var(--md-sys-color-on-surface-variant, #44474f);
           pointer-events: none;
         }
+
+        lit-schema-node .status-pill {
+          margin-left: auto;
+          font-size: 10px;
+          font-weight: 600;
+          padding: 2px 6px;
+          border-radius: 999px;
+          border: 1px solid currentColor;
+          text-transform: uppercase;
+          letter-spacing: 0.04em;
+        }
+
+        lit-schema-node .status-pill.working {
+          color: var(--md-sys-color-primary, #005ac1);
+        }
+
+        lit-schema-node .status-pill.success {
+          color: var(--lit-flow-connection-valid, #16a34a);
+        }
+
+        lit-schema-node .status-pill.error {
+          color: var(--md-sys-color-error, #ba1a1a);
+        }
       </style>
       <div class="node-container ${this.status}">
         <div class="header">
-          <span class="icon">🧩</span>
+          <span class="icon" aria-hidden="true">🧩</span>
           <span>${this.data?.label || this.label}</span>
+          ${
+            this.status !== 'idle'
+              ? html`<span class="status-pill ${this.status}"
+                  >${
+                    this.status === 'working'
+                      ? '⏳ Running'
+                      : this.status === 'success'
+                        ? '✓ Done'
+                        : '⚠ Error'
+                  }</span
+                >`
+              : ''
+          }
         </div>
         <div class="content">
           ${
@@ -199,7 +235,9 @@ export class LitSchemaNode extends LitElement {
                                       : '📄'
                                   }"
                                 ></lit-chiclet>`
-                              : html`<label>${schema.title || name}</label>`
+                              : html`<span class="port-label"
+                                  >${schema.title || name}</span
+                                >`
                           }
                         </div>
                       `,
@@ -224,7 +262,9 @@ export class LitSchemaNode extends LitElement {
                                   .value="${this.data[name]}"
                                   icon="🪄"
                                 ></lit-chiclet>`
-                              : html`<label>${schema.title || name}</label>`
+                              : html`<span class="port-label"
+                                  >${schema.title || name}</span
+                                >`
                           }
                           <lit-handle
                             type="source"

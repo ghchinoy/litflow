@@ -664,4 +664,56 @@ test.describe('Deep behavioral & regression tests', () => {
     expect(blueprint.nodeBg).toBe('rgb(12, 39, 72)');
     assertClean();
   });
+
+  test('marquee selection persists after mouseup and Designer reflows at 320px', async ({
+    page,
+  }) => {
+    const assertClean = attachInvariants(page);
+    await page.goto('/examples/marquee-selection/index.html');
+    await page.waitForTimeout(400);
+
+    await page.keyboard.down('Shift');
+    await page.mouse.move(40, 70);
+    await page.mouse.down();
+    await page.mouse.move(1100, 720, {steps: 6});
+    await page.mouse.up();
+    await page.keyboard.up('Shift');
+    await page.waitForTimeout(150);
+
+    const selectedNodes = await page.evaluate(() => {
+      const flow = document.getElementById('selection-flow') as any;
+      return (flow?.nodes || []).filter((n: any) => n.selected).length;
+    });
+    expect(selectedNodes).toBeGreaterThan(0);
+
+    // Verify keyboard palette button + 320px mobile responsive layout in Designer
+    await page.setViewportSize({width: 320, height: 800});
+    await page.goto('/examples/designer/index.html');
+    await page.waitForTimeout(350);
+
+    const mobileMetrics = await page.evaluate(() => {
+      const flow = document.getElementById('flow')!;
+      const rect = flow.getBoundingClientRect();
+      return {
+        scrollWidth: document.documentElement.scrollWidth,
+        canvasWidth: Math.round(rect.width),
+        canvasHeight: Math.round(rect.height),
+        hasH1: !!document.querySelector('h1'),
+        hasMain: !!document.querySelector('main'),
+      };
+    });
+    expect(mobileMetrics.scrollWidth).toBeLessThanOrEqual(320);
+    expect(mobileMetrics.canvasWidth).toBeGreaterThanOrEqual(280);
+    expect(mobileMetrics.canvasHeight).toBeGreaterThanOrEqual(350);
+    expect(mobileMetrics.hasH1).toBe(true);
+    expect(mobileMetrics.hasMain).toBe(true);
+
+    // Verify invalid JSON shows inline role=alert banner instead of blocking alert
+    await page.click('#tab-json');
+    await page.fill('#json-editor', '{invalid-json');
+    await page.click('#apply-btn');
+    const errorVisible = await page.locator('#json-error').isVisible();
+    expect(errorVisible).toBe(true);
+    assertClean();
+  });
 });

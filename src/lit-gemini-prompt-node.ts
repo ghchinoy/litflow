@@ -57,13 +57,14 @@ export class LitGeminiPromptNode extends LitElement {
         <div
           style="display: flex; align-items: center; gap: 8px; margin-bottom: 4px;"
         >
-          <span style="font-size: 18px;">✨</span>
+          <span aria-hidden="true" style="font-size: 18px;">✨</span>
           <span
             style="font-size: 12px; font-weight: bold; color: var(--md-sys-color-primary);"
             >GEMINI PROMPT</span
           >
         </div>
         <textarea
+          aria-label="Gemini prompt"
           style="
             width: 100%;
             height: 80px;
@@ -82,6 +83,7 @@ export class LitGeminiPromptNode extends LitElement {
           @input="${this._onInput}"
         ></textarea>
         <button
+          type="button"
           style="
             width: 100%;
             padding: 8px;

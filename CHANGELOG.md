@@ -2,6 +2,28 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.10.0] - 2026-12-31
+
+### Added
+- **WCAG 2.2 Accessibility & Keyboard Operations (`litflow-ft8.6`, `litflow-ft8.8`, `litflow-ft8.10`)**:
+  - Added `tabindex="0"`, `role="group"` / `role="button"`, `aria-label`, `aria-selected`, and `Enter`/`Space` selection on `<lit-flow>` nodes and SVG edges, plus two-color `:focus-visible` focus rings across nodes, edges, handles, controls, and sidebar buttons.
+  - Added an `aria-live="polite"` status announcer inside `<lit-flow>` and fixed `_onKeyDown` using `composedPath()[0]` so inputs inside Shadow DOM or nested custom nodes are ignored cleanly.
+  - Upgraded `<lit-handle>` (`tabindex="0"`, `role="button"`, `aria-label`) with click-to-connect / keyboard-activate (`Enter`/`Space`) two-step node wiring, and expanded pointer hit areas to `>= 24×24px` (`24×24px` handles, `26×26px` resize grip) without changing visual handle geometry.
+  - Converted `<lit-sidebar>` palette items to accessible `<button>` elements emitting `palette-add-node`, labeled `<lit-gemini-prompt-node>`'s prompt textarea, replaced orphan `<label>` ports in `<lit-schema-node>` with `.port-label`, and added non-color status pills (`⏳ Running`, `✓ Done`, `⚠ Error`).
+  - Strengthened `--lit-flow-*` light/dark contrast defaults (`--md-sys-color-outline`), added `@media (forced-colors: active)` support, and updated `examples/designer/index.html` with a `<= 900px` responsive breakpoint, semantic `<main>`/`<h1>`, and inline JSON validation banners.
+
+### Changed
+- **Lazy `dagre` Code Splitting (`litflow-ft8.4`)**: Loaded `dagre` on demand via dynamic `import('dagre')`, shrinking `dist/litflow.js` from `210.72 kB` (`46.61 kB` gzip) to `95.54 kB` (`21.48 kB` gzip) and deferring the `132.19 kB` `dagre` chunk until hierarchical layout runs.
+- **Imperative Pan/Zoom & Batched Measurements (`litflow-ft8.2`, `litflow-ft8.5`, `litflow-ft8.7`, `litflow-ft8.9`)**:
+  - Updated `_viewport.style.transform` and `_state.transform` imperatively so pan/zoom triggers `0` `<lit-flow>` renders per frame, and cached minimap node bounds & rects keyed by `nodesVersion` (with `disconnectedCallback` cleanup).
+  - Consolidated `<lit-node>` slot projections (1 root `<slot>` on `<lit-flow>`, `0` on `<lit-node>`), switched node/edge templates to keyed `repeat()`, batched `ResizeObserver` handle measurements via `_batchUpdateNodeDimensions`, tracked draggable elements incrementally, and time-sliced D3-Force organic layout across `requestAnimationFrame` frames with generation cancellation.
+
+### Fixed
+- **Security Hardening (`litflow-ft8.1`)**: Validated custom node tag names with `Object.hasOwn` and strict custom-element regex checks, and sanitized `node.style` via an allowlist and safe CSS value guard using Lit's `styleMap`.
+- **Correctness & File System Hardening (`litflow-ft8.3`, `litflow-ft8.11`)**:
+  - Fixed `marquee` selection persistence after pointer release (`_isPaneClick` now recognizes `.xyflow__reveal-container` and suppresses the post-release pane `click`).
+  - Fixed `isolateSubgraph('both')` leaking unrelated sibling branches, ensured handle re-measurement runs on `layoutStrategy`/`layoutDirection` changes when `layoutEnabled` is `false`, and fixed Breadboard `FileSystemImpl.write` read-only move enforcement and unconditional persistent-source deletion on copy (persisted in `scripts/sync-breadboard.sh`).
+
 ## [0.9.0] - 2026-12-31
 
 ### Added

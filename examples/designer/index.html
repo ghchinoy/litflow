@@ -15,11 +15,73 @@
       background-color: #f5f5f5;
     }
 
+    .sr-only {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      padding: 0;
+      margin: -1px;
+      overflow: hidden;
+      clip: rect(0, 0, 0, 0);
+      white-space: nowrap;
+      border: 0;
+    }
+
+    :focus-visible {
+      outline: 2px solid #0e639c;
+      outline-offset: 2px;
+    }
+
     .designer-container {
       display: grid;
       grid-template-columns: 240px 1fr 380px;
       height: 100vh;
       width: 100vw;
+    }
+
+    @media (max-width: 900px) {
+      body, html {
+        overflow-x: hidden;
+        overflow-y: auto;
+        height: auto;
+      }
+
+      .designer-container {
+        grid-template-columns: 1fr;
+        grid-template-rows: auto minmax(420px, 60vh) auto;
+        height: auto;
+        min-height: 100vh;
+        width: 100%;
+      }
+
+      .palette-pane {
+        border-right: none;
+        border-bottom: 1px solid #d4d4d8;
+        max-height: 280px;
+        overflow-y: auto;
+      }
+
+      .canvas-pane {
+        min-height: 420px;
+      }
+
+      .canvas-toolbar {
+        flex-wrap: wrap;
+        max-width: calc(100% - 24px);
+      }
+
+      .inspector-pane {
+        border-left: none;
+        border-top: 1px solid #333;
+        min-height: 320px;
+      }
+
+      .status-bar {
+        position: static;
+        flex-wrap: wrap;
+        height: auto;
+        padding: 4px 12px;
+      }
     }
 
     .palette-pane {
@@ -243,11 +305,12 @@
       border-radius: 4px;
       padding: 7px 9px;
       font-size: 13px;
-      outline: none;
     }
 
-    .field-group input:focus,
-    .field-group select:focus {
+    .field-group input:focus-visible,
+    .field-group select:focus-visible {
+      outline: 2px solid #38bdf8;
+      outline-offset: 1px;
       border-color: #0e639c;
     }
 
@@ -263,7 +326,7 @@
 
     #json-editor {
       width: 100%;
-      height: 100%;
+      height: calc(100% - 28px);
       background: transparent;
       color: #9cdcfe;
       border: none;
@@ -273,7 +336,24 @@
       font-size: 13px;
       line-height: 1.5;
       resize: none;
-      outline: none;
+    }
+
+    #json-editor:focus-visible {
+      outline: 2px solid #38bdf8;
+      outline-offset: -2px;
+    }
+
+    .json-error-banner {
+      display: none;
+      padding: 6px 12px;
+      background: #450a0a;
+      color: #fecaca;
+      border-bottom: 1px solid #dc2626;
+      font-size: 12px;
+    }
+
+    .json-error-banner.visible {
+      display: block;
     }
 
     .inspector-footer {
@@ -403,7 +483,8 @@
 </head>
 <body>
   <div class="designer-container">
-    <div class="palette-pane">
+    <h1 class="sr-only">LitFlow Graph Inspector Designer</h1>
+    <aside class="palette-pane" aria-label="Node Palette and View Settings">
       <lit-sidebar id="sidebar" style="flex: 1;"></lit-sidebar>
       <div class="settings-pane">
         <div class="settings-title">View Settings</div>
@@ -419,9 +500,9 @@
           </label>
         </div>
       </div>
-    </div>
+    </aside>
 
-    <div class="canvas-pane">
+    <main class="canvas-pane" aria-label="Graph Canvas">
       <div class="canvas-toolbar" role="toolbar" aria-label="Canvas Actions">
         <button type="button" id="action-delete" class="danger" disabled>Delete Selected</button>
         <button type="button" id="action-clear" class="danger">Clear Graph</button>
@@ -437,9 +518,9 @@
         selection-mode="select"
         layout-direction="TB"
       ></lit-flow>
-    </div>
+    </main>
 
-    <div class="inspector-pane">
+    <aside class="inspector-pane" aria-label="Graph Inspector">
       <div class="inspector-header">
         <h2>Graph Inspector</h2>
         <span id="sync-indicator" style="font-size: 10px; color: #6a9955;">LIVE SYNC ON</span>
@@ -511,7 +592,8 @@
         </div>
 
         <div id="panel-json" class="tab-panel" role="tabpanel">
-          <textarea id="json-editor" spellcheck="false"></textarea>
+          <div id="json-error" class="json-error-banner" role="alert"></div>
+          <textarea id="json-editor" aria-label="Raw JSON Graph" spellcheck="false"></textarea>
         </div>
       </div>
 
@@ -523,7 +605,7 @@
           <input type="checkbox" id="auto-apply"> Auto-apply
         </label>
       </div>
-    </div>
+    </aside>
   </div>
 
   <div class="status-bar">
@@ -673,6 +755,18 @@
       { type: 'default', label: 'Default Node' },
       { type: 'output', label: 'Output Node' },
     ];
+
+    sidebar.addEventListener('palette-add-node', (e) => {
+      const nodeType = e.detail?.type || 'default';
+      const idx = flow.nodes.length + 1;
+      const newNode = {
+        id: `${Date.now()}`,
+        type: nodeType,
+        data: { label: `${nodeType.charAt(0).toUpperCase() + nodeType.slice(1)} Node ${idx}` },
+        position: { x: 140 + (idx % 4) * 35, y: 80 + (idx % 5) * 35 },
+      };
+      flow.nodes = [...flow.nodes, newNode];
+    });
 
     const initialNodes = [
       { id: '1', type: 'input', data: { label: 'Input Node' }, position: { x: 180, y: 60 }, width: 150 },
@@ -840,13 +934,19 @@
     });
 
     function applyChanges() {
+      const errorBanner = document.getElementById('json-error');
       try {
         const graph = JSON.parse(editor.value);
+        if (errorBanner) {
+          errorBanner.textContent = '';
+          errorBanner.classList.remove('visible');
+        }
         if (graph.nodes) flow.nodes = graph.nodes;
         if (graph.edges) flow.edges = graph.edges;
       } catch (err) {
-        if (document.activeElement !== editor) {
-          alert('Invalid JSON: ' + err.message);
+        if (errorBanner) {
+          errorBanner.textContent = 'Invalid JSON: ' + err.message;
+          errorBanner.classList.add('visible');
         }
       }
     }

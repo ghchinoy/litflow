@@ -20,10 +20,50 @@ export class LitHandle extends LitElement {
   @property({type: String, reflect: true, attribute: 'data-nodeid'})
   nodeId?: string;
 
+  private _downPos: {x: number; y: number} | null = null;
+
   constructor() {
     super();
-    this.addEventListener('mousedown', (e) => this._onPointerDown(e));
+    this.addEventListener('mousedown', (e) => {
+      this._downPos = {x: e.clientX, y: e.clientY};
+      this._onPointerDown(e);
+    });
     this.addEventListener('touchstart', (e) => this._onPointerDown(e));
+    this.addEventListener('click', (e) => {
+      e.stopPropagation();
+      // Trigger single-pointer click-to-connect if pointer didn't drag (>5px) or via keyboard
+      const moved =
+        this._downPos &&
+        Math.hypot(e.clientX - this._downPos.x, e.clientY - this._downPos.y) >
+          5;
+      this._downPos = null;
+      if (!moved) {
+        this._emitActivate();
+      }
+    });
+    this.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter' || e.key === ' ') {
+        e.preventDefault();
+        e.stopPropagation();
+        this._emitActivate();
+      }
+    });
+  }
+
+  private _emitActivate() {
+    const nodeId = this.getAttribute('data-nodeid');
+    this.dispatchEvent(
+      new CustomEvent('handle-activate', {
+        bubbles: true,
+        composed: true,
+        detail: {
+          handleId: this.handleId,
+          nodeId,
+          type: this.type,
+          handleDomNode: this,
+        },
+      }),
+    );
   }
 
   private _onPointerDown(e: MouseEvent | TouchEvent) {
@@ -51,6 +91,20 @@ export class LitHandle extends LitElement {
     this.classList.add(this.type);
     this.classList.add('connectable');
     this.classList.add('connectableend');
+    if (!this.hasAttribute('tabindex')) {
+      this.setAttribute('tabindex', '0');
+    }
+    if (!this.hasAttribute('role')) {
+      this.setAttribute('role', 'button');
+    }
+    this._syncAriaLabel();
+  }
+
+  private _syncAriaLabel() {
+    const prefix = this.type === 'source' ? 'Output' : 'Input';
+    const suffix = this.handleId ? ` ${this.handleId}` : '';
+    const pos = this.position ? ` (${this.position})` : '';
+    this.setAttribute('aria-label', `${prefix} handle${suffix}${pos}`);
   }
 
   updated(changedProperties: Map<string, any>) {
@@ -63,6 +117,9 @@ export class LitHandle extends LitElement {
         'data-id',
         `lit-flow-${this.nodeId || ''}-${this.handleId || ''}-${this.type}`,
       );
+      this._syncAriaLabel();
+    } else if (changedProperties.has('position')) {
+      this._syncAriaLabel();
     }
   }
 

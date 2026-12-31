@@ -15,6 +15,9 @@ export class LitNode extends (
   @property({type: String})
   label = '';
 
+  @property({type: String, attribute: 'supporting-text'})
+  supportingText = '';
+
   @property({type: String, reflect: true})
   type = 'default';
 
@@ -39,18 +42,14 @@ export class LitNode extends (
   @property({type: Number, attribute: 'position-y'})
   positionY = 0;
 
+  private _preLine(text: string) {
+    return html`<span style="white-space: pre-line;">${text}</span>`;
+  }
+
   render() {
+    const supporting = this.supportingText || this.data?.supportingText || '';
+
     return html`
-      ${
-        this.selected
-          ? html`<div
-              class="node-toolbar-container"
-              style="position: absolute; top: -45px; left: 50%; transform: translateX(-50%); z-index: 100; pointer-events: all;"
-            >
-              <slot name="toolbar"></slot>
-            </div>`
-          : ''
-      }
       <div
         class="content-wrapper"
         style="padding: 2px 4px; display: flex; flex-direction: column; gap: 4px; pointer-events: none;"
@@ -59,17 +58,18 @@ export class LitNode extends (
           class="headline"
           style="font-size: var(--md-sys-typescale-title-small-size); font-weight: var(--md-sys-typescale-title-small-weight); color: var(--lit-flow-node-text, var(--md-sys-color-on-surface)); font-family: var(--md-sys-typescale-title-small-font); line-height: 1.35;"
         >
-          <slot name="headline" style="white-space: pre-line;"
-            >${this.label}</slot
-          >
+          ${this._preLine(this.label)}
         </div>
-        <div
-          class="supporting-text"
-          style="font-size: var(--md-sys-typescale-body-medium-size); color: var(--md-sys-color-on-surface-variant); font-family: var(--md-sys-typescale-body-medium-font); line-height: 1.35;"
-        >
-          <slot name="supporting-text" style="white-space: pre-line;"></slot>
-        </div>
-        <slot></slot>
+        ${
+          supporting
+            ? html`<div
+                class="supporting-text"
+                style="font-size: var(--md-sys-typescale-body-medium-size); color: var(--md-sys-color-on-surface-variant); font-family: var(--md-sys-typescale-body-medium-font); line-height: 1.35;"
+              >
+                ${this._preLine(supporting)}
+              </div>`
+            : ''
+        }
       </div>
       ${
         this.resizable && this.selected
