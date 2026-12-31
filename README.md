@@ -138,7 +138,7 @@ Explore our comprehensive documentation following the [Diataxis](https://diataxi
 - **[Reference](./docs/src/reference/index.md)**: Technical API documentation.
 - **[Examples](./docs/src/examples/index.md)**: Live interactive showcases.
 
-- [GEMINI.md](./GEMINI.md): 🤖 Project conventions and technical insights for AI agents.
+- [AGENTS.md](./AGENTS.md): 🤖 Project conventions, architecture notes, and developer/agent workflows.
 
 ## License
 

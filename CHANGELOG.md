@@ -2,6 +2,26 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.5.3] - 2026-12-30
+
+### Security & Dependencies
+- Resolved all 153 npm/pnpm advisories across root and `docs/` (`0` vulnerabilities).
+- Upgraded `vite` (`^7.3.8`), `vitest` (`^4.1.12`), `typescript` (`^5.9.3`), `@xyflow/system` (`^0.0.84`), `@lit-labs/signals` (`^0.3.0`), `lit` (`^3.3.3`), `d3-*`, `idb`, `signal-polyfill`, and `@11ty/eleventy` (`^3.2.0`).
+- Removed unused `@vitest/browser`, `@web/test-runner-playwright`, and `@open-wc/testing` dev dependencies, eliminating Node `DEP0151` warnings.
+- Enforced `engines.node >= 22.23.4` and configured `pnpm-workspace.yaml` for pnpm 12 compatibility.
+
+### Fixed
+- **Packaging & TypeScript Declarations**: Fixed `tsconfig.types.json` (`rootDir: "src"`, excluded `*.test.ts`) so `dist/index.d.ts`, `dist/theme.d.ts`, and `dist/breadboard/*.d.ts` match `package.json` `exports`; added `vite.config.ts` entries for `./breadboard/runner` and `./breadboard/lit-flow-runner`; included `LICENSE` and excluded test files from published tarballs.
+- **`LitNode` Selection Sync**: Removed the broken `willUpdate` attribute override that reset programmatic `node.selected = true` back to `false` before Lit reflected the attribute; switched toolbar container to conditional rendering.
+- **`LitFlow` Core**: Fixed missing semicolon in node `styleString` concatenation, added `boolConverter` to `show-controls`, guarded `fitView()` against zero-dimension graphs, cleaned up listeners/instances in `disconnectedCallback()`, removed debug `console.log` spam, and added WCAG `aria-label`/`type="button"` attributes to `LitControls`.
+- **Linting**: Added `eslint` directly to `devDependencies` so `gts lint` executes cleanly under pnpm's strict `node_modules` layout, and ignored vendored Breadboard engine/data paths.
+- **Live Docs (`litflow.dev`)**: Updated `scripts/sync-docs-examples.sh` to transpile example `.ts` modules to `.js`, publish `breadboard/runner.js`, pin `esm.sh` importmap versions, and preserve Eleventy's themed `/examples/` index across all 18 showcases.
+
+### Infrastructure
+- Added `.github/workflows/ci.yml`, `.github/workflows/release.yml` (tag-driven npm OIDC Trusted Publishing + provenance + GitHub Release), and upgraded all workflow actions to Node 24-native majors.
+- Expanded Vitest unit test coverage (`src/lit-flow.test.ts`, 15 passing tests).
+- Consolidated `GEMINI.md` into `AGENTS.md` and completed Beads v1.4.2 + Dolt migration.
+
 ## 2025-12-26
 - Packaging and Distribution (litflow-b9b)
 - Implement manual edge connections (litflow-ycn)

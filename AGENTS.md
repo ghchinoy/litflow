@@ -1,49 +1,111 @@
-# Agent Instructions
+# Agent Instructions — LitFlow (`@ghchinoy/litflow`)
 
-This project uses **bd** (beads) for issue tracking. Run `bd onboard` to get started.
+LitFlow integrates [`@xyflow/system`](https://xyflow.com/) with [Lit 3](https://lit.dev/) WebComponents and `@lit-labs/signals` to build framework-agnostic, Material 3 styled node-based UIs.
 
-## Quick Reference
+---
+
+## Issue Tracking (Beads v1.4.2 + Dolt)
+
+This project tracks work with **bd** (beads) backed by a local Dolt server (`.beads/`). Git hooks are managed by Beads (`bd hooks run ...`) — do not manually run legacy SQLite `bd sync` commands.
 
 ```bash
-bd ready              # Find available work
-bd show <id>          # View issue details
-bd update <id> --status in_progress  # Claim work
-bd close <id>         # Complete work
-bd sync               # Sync with git
+bd ready                                # Find unblocked work
+bd show <id>                            # View issue details
+bd create "Title" --type task -p 2      # Create an issue
+bd update <id> --status in_progress     # Claim work
+bd close <id> --reason "..."            # Complete work
 ```
+
+> **Sandbox note:** Because the Dolt server listens on a local loopback port (`127.0.0.1`), `bd` commands and `git commit` (which invokes the managed `bd hooks run pre-commit` hook) require loopback/git access outside restrictive sandboxes.
+
+---
+
+## Runtime, Package Management & Tooling
+
+- **Node.js**: `>=22.23.4` (enforced via `engines.node` in [package.json](./package.json) and [docs/package.json](./docs/package.json), and pinned in CI).
+- **Package Manager**: **pnpm v12+** (`pnpm install`, `pnpm dev`, `pnpm run build`).
+  - Build script approvals and transitive security overrides live in [pnpm-workspace.yaml](./pnpm-workspace.yaml) (`allowBuilds` + `overrides`) — pnpm 12 no longer reads `"pnpm"` keys from `package.json`.
+  - Keep `eslint` listed directly in `devDependencies` alongside `gts` so `gts lint` finds `./node_modules/.bin/eslint` under pnpm's strict `node_modules` isolation.
+- **Files Whitelist**: When updating `"files"` in `package.json`, always explicitly include `README.md`, `LICENSE`, and `CHANGELOG.md`, and exclude test files (`!src/**/*.test.ts`).
+- **Node.js Module Context**: Check the nearest `package.json` for `"type": "module"`. Both root and `docs/` use ESM (`import`, `export default`, `import.meta.url`). CommonJS config files use the `.cjs` extension (`eslint.config.cjs`, `eslint.ignores.cjs`).
+
+---
+
+## Architecture & Coding Conventions
+
+### Core Components
+- `<lit-flow>` ([src/lit-flow.ts](./src/lit-flow.ts)): Root viewport, `XYPanZoom`/`XYDrag`/`XYHandle` orchestration, automatic layout engines (Hierarchical/Dagre, Organic/D3-Force, Tree/D3-Hierarchy), marquee selection, keyboard shortcuts, and subgraph isolation.
+- `<lit-node>` ([src/lit-node.ts](./src/lit-node.ts)): Base reactive node using **Light DOM**.
+- `<lit-handle>` ([src/lit-handle.ts](./src/lit-handle.ts)): Connection port component using **Light DOM**.
+- `<lit-edge>` ([src/lit-edge.ts](./src/lit-edge.ts)): Standalone edge helper (canvas edges render via Lit `svg` templates inside `<lit-flow>`).
+- `<lit-controls>`, `<lit-minimap>`, `<lit-sidebar>`, `<lit-node-toolbar>`, `<lit-schema-node>`, `<lit-chiclet>`, `<lit-gemini-prompt-node>`, `<lit-gemini-image-node>`: Built-in UI & AI/schema components.
+- [src/store.ts](./src/store.ts): Fine-grained signal state container powered by `@lit-labs/signals`.
+- [src/theme.ts](./src/theme.ts): Material 3 CSS design tokens (`m3Tokens`).
+
+### Key Engineering Rules & Lessons Learned
+- **State & Signals**: Components observing signals must use the `SignalWatcher` mixin (type-cast `(SignalWatcher as <T extends Constructor<LitElement>>(base: T) => T)(LitElement)` to prevent `TS4020` declaration errors). Always unwrap signals (`.get()`) before passing state to `@xyflow/system`. Use `ReturnType<typeof signal<T>>` for store types.
+- **Light DOM for Nodes & Handles**: `<lit-node>`, `<lit-handle>`, and custom nodes override `createRenderRoot() { return this; }` so `@xyflow/system` DOM utilities (`elementFromPoint`, attribute queries) work reliably inside `<lit-flow>`'s Shadow Root.
+  - Because Light DOM has no Shadow Root, use **conditional rendering** (`${this.selected ? html\`...\` : ''}`) rather than CSS `display: none` for toolbars/resizers, and rely on Lit's `@property({type: Boolean, reflect: true})` rather than manually syncing `hasAttribute` inside `willUpdate`.
+  - Reflect critical attributes (`data-id`, `data-handlepos`, `data-handleid`, `data-nodeid`) so `@xyflow/system` sees them immediately.
+  - Stop propagation of `mousedown` and `touchstart` in `<lit-handle>` so starting a connection does not drag the node.
+- **Boolean Attribute Conversion**: Lit treats any present boolean attribute (even `attr="false"`) as `true`. Always attach `converter: boolConverter` to boolean attributes on `<lit-flow>` (`show-controls`, `show-minimap`, `show-grid`, `pan-on-drag`, etc.).
+- **Measurements & Two-Pass Layout (Render-Measure-Reflow)**: Measure handles in `_updateNodeDimensions` after `await element.updateComplete` and store them in `node.internals.handleBounds`. Sync `measured` dimensions and `position` back to user-facing node objects before `adoptUserNodes` calls; prefer `updateAbsolutePositions` for routine drag/resize updates. For auto-layout, render unmeasured nodes at `opacity: 0`, wait a double `requestAnimationFrame`, run layout with real dimensions, and reveal.
+- **Dagre Stability**: Always stringify node/edge IDs, initialize `new dagre.graphlib.Graph({multigraph: true})`, verify both endpoints exist via `g.hasNode(...)`, and pass `{}` to `g.setEdge(v, w, {}, name)`.
+- **Interactive Performance**: Update `el.style.transform` directly during dragging and disable CSS `transition` via `:active` / `.dragging` to eliminate node-vs-edge lag.
+- **Subflows & Z-Index**: Call `updateAbsolutePositions` immediately after `adoptUserNodes` for nested coordinates; use non-negative `zIndex` values (`0` for groups, `1` for children) so nodes stay above the canvas background.
+- **Keyboard & Accessibility**: Keep `tabindex="0"` on `.xyflow__renderer`, ignore shortcuts when `e.target` is an input/textarea/contentEditable, and include `type="button"` and `aria-label` on icon buttons.
+- **Global Observability & State Persistence**: Dispatch bubbling, composed `change` events via `_notifyChange()` on all graph mutations. Custom nodes should dispatch `node-data-change` and persist state through `flow.nodes = ...` rather than mutating leaf DOM properties.
+- **Decorators & Vendored Breadboard Code**: Root [tsconfig.json](./tsconfig.json) uses `experimentalDecorators: true` and `useDefineForClassFields: false` for Lit v3. Do not switch `tsconfig.json` to standard decorators; instead patch vendored files in `src/breadboard/` via [scripts/sync-breadboard.sh](./scripts/sync-breadboard.sh) (replacing TC39 `@signal accessor` with `Signal.State` getters/setters). Vendored `src/breadboard/data/` and `src/breadboard/engine/` are excluded in [eslint.ignores.cjs](./eslint.ignores.cjs).
+- **TypeScript Declarations & Exports**: [tsconfig.types.json](./tsconfig.types.json) sets `"rootDir": "src"`, `"composite": false`, `"incremental": false`, `"noEmitOnError": true`, and excludes `src/**/*.test.ts` so declarations emit cleanly to `dist/index.d.ts`, `dist/theme.d.ts`, and `dist/breadboard/*.d.ts` matching `package.json` `exports` and [vite.config.ts](./vite.config.ts).
+
+---
+
+## Docs & Live Examples (`litflow.dev`)
+
+- Documentation lives in `docs/` (Eleventy 3 + Diataxis structure) and deploys automatically via [.github/workflows/deploy-docs.yml](.github/workflows/deploy-docs.yml).
+- **Syncing Examples**: `pnpm run docs:build` runs `docs:prepare` → Eleventy → [scripts/sync-docs-examples.sh](./scripts/sync-docs-examples.sh).
+  - The sync script copies example subdirectories (preserving Eleventy's themed `/examples/index.html`), transpiles example `.ts` modules to `.js` via TypeScript (`experimentalDecorators: true`, `useDefineForClassFields: false`), rewrites `src/index.ts` / `src/lit-handle` / `src/breadboard/runner.ts` imports to `public/`, and injects version-pinned `esm.sh` importmaps.
+  - Keep the pinned versions in [docs/src/_includes/base.njk](./docs/src/_includes/base.njk) and [scripts/sync-docs-examples.sh](./scripts/sync-docs-examples.sh) aligned with `package.json` (`lit`, `@lit-labs/signals`, `@xyflow/system`, `d3-*`).
+- **Browser Compatibility**: Avoid TypeScript decorators inside inline `<script type="module">` tags in `examples/**/*.html`; keep custom element classes in separate `.ts` files (transpiled for GitHub Pages by `sync-docs-examples.sh`) or standard JS.
+
+---
 
 ## Stability & Quality Checklist
 
-Before completing a feature or bug fix, ensure the following:
+Before completing any feature, bug fix, or dependency update:
 
-1. **Build Check:** Always run `pnpm run build` to verify TypeScript types and compilation.
-2. **Auto-Layout Verification:** Check `examples/auto-layout/index.html`. Nodes should not stack at (0,0) and should slide smoothly into position.
-3. **Designer Stability:** Check `examples/designer/resizer.html`. Ensure toolbars are only visible on selection and node resizing works without visual lag.
-4. **Browser Compatibility:** If you created or modified an example in raw HTML, ensure it does not use TypeScript decorators or syntax requiring a build step in the `<script>` tag.
+1. **Typecheck & Build**: Run `pnpm run compile && pnpm run build` and confirm `dist/index.d.ts`, `dist/theme.d.ts`, `dist/litflow.js`, `dist/theme.js`, and `dist/breadboard/*.{js,d.ts}` emit cleanly.
+2. **Unit Tests & Lint**: Run `pnpm test` (runs `compile` → `vitest run` → `gts lint`). Write new component tests using Vitest + jsdom with Lit's native `render` fixture helper (avoid `@open-wc/testing`).
+3. **Docs & Package Verification**: Run `pnpm run docs:build` (verify zero raw `.ts` imports remain in `docs/_site/examples/`) and `pnpm pack --pack-destination /tmp/litflow-pack` when changing exports or `files`.
+4. **Live Browser Verification** (via Riptide or `pnpm dev`):
+   - `examples/auto-layout/index.html`: Nodes must not stack at `(0,0)` and must transition cleanly.
+   - `examples/designer/resizer.html`: Toolbars and resize handle appear only on selection; resizing updates edges without visual lag.
+   - `examples/overview/index.html`, `examples/designer/index.html`, `examples/schema-node/index.html`, `examples/dynamic-layout/index.html`: Verify rendering and core interactivity.
+
+---
+
+## Releasing & Publishing (`@ghchinoy/litflow`)
+
+Releases are automated via [.github/workflows/release.yml](.github/workflows/release.yml) using **npm OIDC Trusted Publishing** (with `--provenance --access public`) and automatic GitHub Release creation:
+
+1. Verify all quality gates pass (`pnpm run compile && pnpm run build && pnpm test && pnpm run docs:build`).
+2. Add a `## [X.Y.Z] - YYYY-MM-DD` section to [CHANGELOG.md](./CHANGELOG.md) (used to auto-populate GitHub Release notes).
+3. Bump `version` in `package.json`, commit on `main`, and create an annotated tag `vX.Y.Z` matching `package.json`.
+4. Push `main` and the tag (`git push origin main --tags`). `.github/workflows/release.yml` verifies tag parity, builds/tests, publishes to npm with provenance, and attaches the packed `.tgz` to a GitHub Release.
+
+---
 
 ## Landing the Plane (Session Completion)
 
-**When ending a work session**, you MUST complete ALL steps below. Work is NOT complete until `git push` succeeds.
+**When ending a work session**, complete all steps below. Work is not complete until `git push` succeeds:
 
-**MANDATORY WORKFLOW:**
-
-1. **File issues for remaining work** - Create issues for anything that needs follow-up
-2. **Run quality gates** (if code changed) - Tests, linters, builds
-3. **Update issue status** - Close finished work, update in-progress items
-4. **PUSH TO REMOTE** - This is MANDATORY:
+1. **File beads** for any follow-up or deferred work (`bd create ...`).
+2. **Run quality gates** (if code/config changed): `pnpm run compile && pnpm run build && pnpm test && pnpm run docs:build`.
+3. **Update issue status**: Close finished beads (`bd close <id> --reason "..."`) and update in-progress items.
+4. **Commit & Push to Remote** (stage explicit paths if unrelated local files exist):
    ```bash
    git pull --rebase
-   bd sync
    git push
-   git status  # MUST show "up to date with origin"
+   git status -sb   # Must show clean and up to date with origin/main
    ```
-5. **Clean up** - Clear stashes, prune remote branches
-6. **Verify** - All changes committed AND pushed
-7. **Hand off** - Provide context for next session
-
-**CRITICAL RULES:**
-- Work is NOT complete until `git push` succeeds
-- NEVER stop before pushing - that leaves work stranded locally
-- NEVER say "ready to push when you are" - YOU must push
-- If push fails, resolve and retry until it succeeds
-
+5. **Hand off**: Summarize verification results, pushed commit SHAs, and any open blockers.
