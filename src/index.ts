@@ -11,4 +11,5 @@ export * from './lit-gemini-image-node';
 export * from './lit-schema-node';
 export * from './lit-chiclet';
 export * from './store';
+export * from './changes';
 export * from './theme';

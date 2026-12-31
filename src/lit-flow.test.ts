@@ -5,6 +5,8 @@ import {LitFlow} from './lit-flow';
 import {LitNode} from './lit-node';
 import {LitControls} from './lit-controls';
 import {createInitialState} from './store';
+import type {EdgeBase, NodeBase} from '@xyflow/system';
+import {applyNodeChanges, applyEdgeChanges} from './changes';
 
 beforeAll(() => {
   if (typeof globalThis.ResizeObserver === 'undefined') {
@@ -89,7 +91,7 @@ describe('LitFlow', () => {
     const renderedEdges = flow.shadowRoot?.querySelectorAll('.xyflow__edge');
     expect(renderedEdges?.length).toBe(1);
     const edgePath = flow.shadowRoot?.querySelector(
-      '.xyflow__edge path',
+      '.xyflow__edge-path',
     ) as SVGPathElement | null;
     expect(edgePath?.getAttribute('stroke')).toContain(
       '--lit-flow-edge-stroke',
@@ -334,5 +336,115 @@ describe('LitNode and LitControls', () => {
     controls.addEventListener('fit-view', onFit);
     (buttons?.[2] as HTMLButtonElement).click();
     expect(onFit).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('applyNodeChanges, applyEdgeChanges, snapToGrid, and selection', () => {
+  afterEach(() => {
+    document.body.innerHTML = '';
+  });
+
+  test('applyNodeChanges applies add, position, dimensions, select, replace, and remove', () => {
+    const initial: NodeBase[] = [
+      {id: '1', position: {x: 0, y: 0}, data: {label: 'One'}},
+      {id: '2', position: {x: 100, y: 0}, data: {label: 'Two'}},
+    ];
+
+    const updated = applyNodeChanges(
+      [
+        {id: '1', type: 'position', position: {x: 30, y: 45}, dragging: false},
+        {
+          id: '1',
+          type: 'dimensions',
+          dimensions: {width: 180, height: 64},
+        },
+        {id: '1', type: 'select', selected: true},
+        {id: '2', type: 'remove'},
+        {
+          type: 'add',
+          item: {id: '3', position: {x: 200, y: 100}, data: {label: 'Three'}},
+        },
+      ],
+      initial,
+    );
+
+    expect(updated.map((n) => n.id)).toEqual(['1', '3']);
+    expect(updated[0].position).toEqual({x: 30, y: 45});
+    expect(updated[0].measured).toEqual({width: 180, height: 64});
+    expect(updated[0].selected).toBe(true);
+  });
+
+  test('applyEdgeChanges applies select, replace, add, and remove', () => {
+    const initial: EdgeBase[] = [
+      {id: 'e1', source: '1', target: '2'},
+      {id: 'e2', source: '2', target: '3'},
+    ];
+
+    const updated = applyEdgeChanges(
+      [
+        {id: 'e1', type: 'select', selected: true},
+        {id: 'e2', type: 'remove'},
+        {type: 'add', item: {id: 'e3', source: '1', target: '3'}},
+      ],
+      initial,
+    );
+
+    expect(updated.map((e) => e.id)).toEqual(['e1', 'e3']);
+    expect(updated[0].selected).toBe(true);
+  });
+
+  test('snapToGrid snaps keyboard arrow nudges to snapGrid increments', async () => {
+    const flow = await fixture<LitFlow>(
+      html`<lit-flow snap-to-grid></lit-flow>`,
+    );
+    flow.snapGrid = [20, 20];
+    flow.nodes = [
+      {
+        id: '1',
+        position: {x: 13, y: 17},
+        selected: true,
+        data: {label: 'Snap'},
+      },
+    ];
+    await flow.updateComplete;
+
+    const renderer = flow.shadowRoot?.querySelector(
+      '.xyflow__renderer',
+    ) as HTMLElement;
+    renderer.dispatchEvent(
+      new KeyboardEvent('keydown', {key: 'ArrowRight', bubbles: true}),
+    );
+
+    expect(flow.nodes[0].position.x % 20).toBe(0);
+    expect(flow.nodes[0].position.y % 20).toBe(0);
+  });
+
+  test('clicking an edge selects it, emits selection-change, and renders animated class', async () => {
+    const flow = await fixture<LitFlow>(html`<lit-flow></lit-flow>`);
+    flow.nodes = [
+      {id: '1', position: {x: 0, y: 0}, data: {label: 'A'}},
+      {id: '2', position: {x: 200, y: 0}, data: {label: 'B'}},
+    ];
+    flow.edges = [
+      {id: 'e1-2', source: '1', target: '2', animated: true} as any,
+    ];
+    await flow.updateComplete;
+
+    const onSelection = vi.fn();
+    flow.addEventListener('selection-change', onSelection);
+
+    const edgePath = flow.shadowRoot?.querySelector('.xyflow__edge-path');
+    expect(edgePath?.classList.contains('animated')).toBe(true);
+
+    const hitPath = flow.shadowRoot?.querySelector(
+      '.xyflow__edge-interaction',
+    ) as SVGPathElement | null;
+    expect(hitPath).not.toBeNull();
+    hitPath?.dispatchEvent(new MouseEvent('click', {bubbles: true}));
+    await flow.updateComplete;
+
+    expect(flow.edges[0].selected).toBe(true);
+    expect(onSelection).toHaveBeenCalledTimes(1);
+    expect(onSelection.mock.calls[0][0].detail.edges[0].id).toBe('e1-2');
   });
 });

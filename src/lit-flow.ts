@@ -13,14 +13,23 @@ import {
   type XYDragInstance,
   type Viewport,
   type NodeBase,
+  type EdgeBase,
+  type IsValidConnection,
   adoptUserNodes,
   updateAbsolutePositions,
   getHandlePosition,
   getBezierPath,
   getSmoothStepPath,
   getStraightPath,
+  snapPosition,
 } from '@xyflow/system';
 import {createInitialState, type FlowState} from './store';
+import {
+  applyNodeChanges,
+  applyEdgeChanges,
+  type NodeChange,
+  type EdgeChange,
+} from './changes';
 import {m3Tokens} from './theme';
 import './lit-node';
 import './lit-edge';
@@ -230,6 +239,28 @@ export class LitFlow extends (
         pointer-events: none;
       }
 
+      .xyflow__edge-interaction {
+        fill: none;
+        stroke: transparent;
+        stroke-width: 14;
+        pointer-events: stroke;
+        cursor: pointer;
+      }
+
+      .xyflow__edge-path.animated {
+        stroke-dasharray: 5;
+        animation: lit-flow-dashdraw 0.5s linear infinite;
+      }
+
+      @keyframes lit-flow-dashdraw {
+        from {
+          stroke-dashoffset: 10;
+        }
+        to {
+          stroke-dashoffset: 0;
+        }
+      }
+
       .xyflow__edge-label {
         background: var(--md-sys-color-surface);
         color: var(--md-sys-color-on-surface);
@@ -361,6 +392,20 @@ export class LitFlow extends (
     converter: boolConverter,
   })
   promptOnDrop = false;
+
+  @property({
+    type: Boolean,
+    attribute: 'snap-to-grid',
+    reflect: true,
+    converter: boolConverter,
+  })
+  snapToGrid = false;
+
+  @property({type: Array})
+  snapGrid: [number, number] = [15, 15];
+
+  @property({attribute: false})
+  isValidConnection?: IsValidConnection;
 
   @property({type: String, attribute: 'selection-mode'})
   selectionMode: 'pan' | 'select' = 'pan';
@@ -798,14 +843,103 @@ export class LitFlow extends (
     }
   }
 
+  private _notifySelectionChange() {
+    this.dispatchEvent(
+      new CustomEvent('selection-change', {
+        detail: {
+          nodes: this.nodes.filter((n) => n.selected),
+          edges: this.edges.filter((e) => e.selected),
+        },
+        bubbles: true,
+        composed: true,
+      }),
+    );
+  }
+
+  private _emitNodeChanges(changes: NodeChange[]) {
+    if (changes.length === 0) return;
+    this.dispatchEvent(
+      new CustomEvent('nodes-change', {
+        detail: {changes},
+        bubbles: true,
+        composed: true,
+      }),
+    );
+  }
+
+  private _emitEdgeChanges(changes: EdgeChange[]) {
+    if (changes.length === 0) return;
+    this.dispatchEvent(
+      new CustomEvent('edges-change', {
+        detail: {changes},
+        bubbles: true,
+        composed: true,
+      }),
+    );
+  }
+
   private _selectNode(id: string, multi: boolean) {
-    const newNodes = this.nodes.map((node) => {
-      if (node.id === id) {
-        return {...node, selected: !node.selected};
+    const nodeChanges: NodeChange[] = [];
+    for (const node of this.nodes) {
+      const nextSelected =
+        node.id === id ? !node.selected : multi ? !!node.selected : false;
+      if (nextSelected !== !!node.selected) {
+        nodeChanges.push({id: node.id, type: 'select', selected: nextSelected});
       }
-      return multi ? node : {...node, selected: false};
-    });
-    this.nodes = newNodes;
+    }
+    if (nodeChanges.length > 0) {
+      this.nodes = applyNodeChanges(nodeChanges, this.nodes);
+      this._emitNodeChanges(nodeChanges);
+    }
+
+    const edgeChanges: EdgeChange[] = [];
+    if (!multi) {
+      for (const edge of this.edges) {
+        if (edge.selected) {
+          edgeChanges.push({id: edge.id, type: 'select', selected: false});
+        }
+      }
+      if (edgeChanges.length > 0) {
+        this.edges = applyEdgeChanges(edgeChanges, this.edges);
+        this._emitEdgeChanges(edgeChanges);
+      }
+    }
+
+    if (nodeChanges.length > 0 || edgeChanges.length > 0) {
+      this._notifySelectionChange();
+    }
+  }
+
+  private _selectEdge(id: string, multi: boolean) {
+    const edgeChanges: EdgeChange[] = [];
+    for (const edge of this.edges) {
+      const nextSelected =
+        edge.id === id ? !edge.selected : multi ? !!edge.selected : false;
+      if (nextSelected !== !!edge.selected) {
+        edgeChanges.push({id: edge.id, type: 'select', selected: nextSelected});
+      }
+    }
+    if (edgeChanges.length > 0) {
+      this.edges = applyEdgeChanges(edgeChanges, this.edges);
+      this._emitEdgeChanges(edgeChanges);
+    }
+
+    const nodeChanges: NodeChange[] = [];
+    if (!multi) {
+      for (const node of this.nodes) {
+        if (node.selected) {
+          nodeChanges.push({id: node.id, type: 'select', selected: false});
+        }
+      }
+      if (nodeChanges.length > 0) {
+        this.nodes = applyNodeChanges(nodeChanges, this.nodes);
+        this._emitNodeChanges(nodeChanges);
+      }
+    }
+
+    if (nodeChanges.length > 0 || edgeChanges.length > 0) {
+      this._notifySelectionChange();
+    }
   }
 
   /**
@@ -1134,6 +1268,8 @@ export class LitFlow extends (
           dragInstance = XYDrag({
             getStoreItems: () => ({
               ...this._state,
+              snapToGrid: this.snapToGrid,
+              snapGrid: this.snapGrid,
               nodes: this._state.nodes.get(),
               edges: this._state.edges.get(),
               transform: this._state.transform.get(),
@@ -1156,6 +1292,7 @@ export class LitFlow extends (
                 return !!nextViewport;
               },
               updateNodePositions: (dragItems) => {
+                const posChanges: NodeChange[] = [];
                 dragItems.forEach((item, id) => {
                   const node = this._state.nodeLookup.get(id);
                   if (node) {
@@ -1164,6 +1301,12 @@ export class LitFlow extends (
                       item.internals.positionAbsolute;
                     const userNode = this.nodes.find((n) => n.id === id);
                     if (userNode) userNode.position = item.position;
+                    posChanges.push({
+                      id,
+                      type: 'position',
+                      position: item.position,
+                      dragging: true,
+                    });
 
                     // Performance: Directly update DOM transform to eliminate lag vs edges
                     const el = this.shadowRoot?.querySelector(
@@ -1187,6 +1330,7 @@ export class LitFlow extends (
 
                 // Trigger update via signal (asynchronously)
                 this._state.nodes.set([...this.nodes]);
+                this._emitNodeChanges(posChanges);
                 this._notifyChange();
               },
               unselectNodesAndEdges: () => {},
@@ -1304,8 +1448,17 @@ export class LitFlow extends (
     const markerStartId = getMarkerId(edge.markerStart);
 
     return svg`
-      <g class="xyflow__edge">
+      <g class="xyflow__edge ${edge.selected ? 'selected' : ''}" data-edge-id="${edge.id}">
         <path
+          class="xyflow__edge-interaction"
+          d="${path}"
+          @click="${(e: MouseEvent) => {
+            e.stopPropagation();
+            this._selectEdge(edge.id, e.shiftKey || e.metaKey);
+          }}"
+        />
+        <path
+          class="xyflow__edge-path ${edge.animated ? 'animated' : ''}"
           d="${path}"
           fill="none"
           stroke="${edge.selected ? 'var(--lit-flow-edge-selected-stroke, var(--md-sys-color-primary))' : 'var(--lit-flow-edge-stroke, var(--md-sys-color-outline-variant))'}"
@@ -1555,15 +1708,33 @@ export class LitFlow extends (
       cancelConnection: () => {
         this._state.connectionInProgress.set(null);
       },
+      isValidConnection: this.isValidConnection,
       onConnect: (connection) => {
+        if (this.isValidConnection && !this.isValidConnection(connection)) {
+          this.dispatchEvent(
+            new CustomEvent('connect-invalid', {
+              detail: connection,
+              bubbles: true,
+              composed: true,
+            }),
+          );
+          return;
+        }
         this.dispatchEvent(
           new CustomEvent('connect', {
             detail: connection,
+            bubbles: true,
+            composed: true,
           }),
         );
         // Default behavior: add the edge
         const id = `e-${connection.source}${connection.sourceHandle || ''}-${connection.target}${connection.targetHandle || ''}`;
-        this.edges = [...this.edges, {...connection, id}];
+        const newEdge: EdgeBase = {...connection, id};
+        this.edges = applyEdgeChanges(
+          [{type: 'add', item: newEdge}],
+          this.edges,
+        );
+        this._emitEdgeChanges([{type: 'add', item: newEdge}]);
       },
       connectionRadius: 20,
     });
@@ -1652,10 +1823,13 @@ export class LitFlow extends (
 
     // Get the position of the drop relative to the flow container
     const rect = this.getBoundingClientRect();
-    const position = this.project({
+    const rawPosition = this.project({
       x: e.clientX - rect.left,
       y: e.clientY - rect.top,
     });
+    const position = this.snapToGrid
+      ? snapPosition(rawPosition, this.snapGrid)
+      : rawPosition;
 
     let label = `${type} node`;
     if (this.promptOnDrop) {
@@ -1692,12 +1866,19 @@ export class LitFlow extends (
       targetPosition: conn.toPosition,
     });
 
+    const strokeColor =
+      conn.isValid === true
+        ? 'var(--lit-flow-connection-valid, #16a34a)'
+        : conn.isValid === false
+          ? 'var(--md-sys-color-error, #ba1a1a)'
+          : 'var(--md-sys-color-outline, #b1b1b7)';
+
     return svg`
       <path
         class="xyflow__connection-path"
         d="${path}"
         fill="none"
-        stroke="#b1b1b7"
+        stroke="${strokeColor}"
         stroke-width="2"
         stroke-dasharray="5,5"
       />
@@ -1732,8 +1913,18 @@ export class LitFlow extends (
           }
         });
 
-        this.nodes = this.nodes.filter((n) => !nodeIdsToRemove.has(n.id));
-        this.edges = this.edges.filter((e) => !edgeIdsToRemove.has(e.id));
+        const nodeRemoveChanges: NodeChange[] = Array.from(nodeIdsToRemove).map(
+          (id) => ({id, type: 'remove'}),
+        );
+        const edgeRemoveChanges: EdgeChange[] = Array.from(edgeIdsToRemove).map(
+          (id) => ({id, type: 'remove'}),
+        );
+
+        this.nodes = applyNodeChanges(nodeRemoveChanges, this.nodes);
+        this.edges = applyEdgeChanges(edgeRemoveChanges, this.edges);
+        this._emitNodeChanges(nodeRemoveChanges);
+        this._emitEdgeChanges(edgeRemoveChanges);
+        this._notifySelectionChange();
 
         this.dispatchEvent(
           new CustomEvent('nodes-delete', {
@@ -1752,24 +1943,29 @@ export class LitFlow extends (
       const selectedNodes = this.nodes.filter((n) => n.selected);
       if (selectedNodes.length > 0) {
         e.preventDefault();
-        const step = e.shiftKey ? 10 : 1;
+        const stepX = this.snapToGrid ? this.snapGrid[0] : e.shiftKey ? 10 : 1;
+        const stepY = this.snapToGrid ? this.snapGrid[1] : e.shiftKey ? 10 : 1;
         const delta = {
-          x: e.key === 'ArrowLeft' ? -step : e.key === 'ArrowRight' ? step : 0,
-          y: e.key === 'ArrowUp' ? -step : e.key === 'ArrowDown' ? step : 0,
+          x:
+            e.key === 'ArrowLeft' ? -stepX : e.key === 'ArrowRight' ? stepX : 0,
+          y: e.key === 'ArrowUp' ? -stepY : e.key === 'ArrowDown' ? stepY : 0,
         };
 
-        this.nodes = this.nodes.map((node) => {
-          if (node.selected) {
-            return {
-              ...node,
-              position: {
-                x: node.position.x + delta.x,
-                y: node.position.y + delta.y,
-              },
-            };
-          }
-          return node;
+        const positionChanges: NodeChange[] = selectedNodes.map((node) => {
+          const nextPos = {
+            x: node.position.x + delta.x,
+            y: node.position.y + delta.y,
+          };
+          return {
+            id: node.id,
+            type: 'position',
+            position: this.snapToGrid
+              ? snapPosition(nextPos, this.snapGrid)
+              : nextPos,
+          };
         });
+        this.nodes = applyNodeChanges(positionChanges, this.nodes);
+        this._emitNodeChanges(positionChanges);
       }
     }
   }
@@ -1790,8 +1986,14 @@ export class LitFlow extends (
         @pointerup="${this._onPointerUp}"
         @click="${(e: MouseEvent) => {
           if (this._isPaneClick(e.target)) {
+            const hadSelection =
+              this.nodes.some((n) => n.selected) ||
+              this.edges.some((edge) => edge.selected);
             this.nodes = this.nodes.map((n) => ({...n, selected: false}));
-            this.edges = this.edges.map((e) => ({...e, selected: false}));
+            this.edges = this.edges.map((edge) => ({...edge, selected: false}));
+            if (hadSelection) {
+              this._notifySelectionChange();
+            }
           }
         }}"
       >

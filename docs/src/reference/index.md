@@ -51,6 +51,9 @@ Technical documentation for the LitFlow API, components, and properties.
 | `zoomOnDoubleClick` | `zoom-on-double-click` | `boolean` | `true` | Enable/disable zoom on double click. |
 | `selectionMode` | `selection-mode` | `'pan' \| 'select'` | `'pan'` | Default interaction mode for background dragging. |
 | `promptOnDrop` | `prompt-on-drop` | `boolean` | `false` | Whether to prompt for a label when a node is dropped. |
+| `snapToGrid` | `snap-to-grid` | `boolean` | `false` | Snap dragged, dropped, and keyboard-nudged node positions to `snapGrid`. |
+| `snapGrid` | - | `[number, number]` | `[15, 15]` | Grid `[x, y]` spacing used when `snapToGrid` is enabled. |
+| `isValidConnection` | - | `(conn: Connection) => boolean` | `undefined` | Optional predicate validating connections during drag and on connect. |
 | `layoutEnabled` | `layout-enabled` | `boolean` | `false` | Enable/disable automatic layout engines. |
 | `layoutStrategy` | `layout-strategy` | `'hierarchical' \| 'organic' \| 'tree'` | `'hierarchical'` | The algorithm used for automatic positioning. |
 | `layoutDirection` | `layout-direction` | `'LR' \| 'TB'` | `'LR'` | The primary flow direction for hierarchical/tree layouts. |
@@ -75,9 +78,12 @@ The `<lit-flow>` element exposes the following imperative methods:
 | Event | Detail | Description |
 |-------|--------|-------------|
 | `change` | `{ nodes, edges }` | Fired globally whenever the graph structure or data changes (drag, connect, delete). |
-| `connect` | `Connection` | Fired when a new connection is made. |
+| `connect` | `Connection` | Fired when a valid new connection is made. |
+| `connect-invalid` | `Connection` | Fired when a connection attempt is rejected by `isValidConnection`. |
 | `node-drop` | `{ node, event }` | Fired when a node is dropped onto the canvas. |
-| `selection-change` | `{ nodes, edges }` | Fired when the selection changes via marquee. |
+| `selection-change` | `{ nodes, edges }` | Fired when the selection changes via click, marquee, or delete. |
+| `nodes-change` | `{ changes: NodeChange[] }` | Incremental node change events compatible with `applyNodeChanges`. |
+| `edges-change` | `{ changes: EdgeChange[] }` | Incremental edge change events compatible with `applyEdgeChanges`. |
 | `group-collapse` | `{ id, collapsed }` | Fired when a group node is collapsed or expanded. |
 | `layout-complete` | `{ strategy, direction? }` | Fired after the automatic layout engine finishes repositioning nodes. |
 | `nodes-delete` | `{ nodes }` | Fired when selected nodes are deleted via Backspace/Delete. |
@@ -124,5 +130,13 @@ Edges in LitFlow support the following properties:
 | `type` | `string` | Edge type: `bezier`, `straight`, `step`, `smoothstep`. |
 | `markerEnd` | `string \| object` | Marker at the end of the edge (`'arrow'` open chevron or `'arrowclosed'` filled triangle). |
 | `markerStart` | `string \| object` | Marker at the start of the edge (`'arrow'` or `'arrowclosed'`). |
-| `label` | `string` | Text label rendered at the path midpoint. |
-| `selected` | `boolean` | Whether the edge is currently selected. |
+| `label` | `string` | Text label rendered at the path midpoint (supports `\n` multi-line labels). |
+| `animated` | `boolean` | Renders an animated dashed stroke along the edge when `true`. |
+| `selected` | `boolean` | Whether the edge is currently selected (clickable via `.xyflow__edge-interaction`). |
+
+## Change Helpers
+
+LitFlow exports xyflow-compatible immutable change reducers from `@ghchinoy/litflow`:
+
+- `applyNodeChanges(changes, nodes)` — applies `'position'`, `'dimensions'`, `'select'`, `'remove'`, `'add'`, and `'replace'` changes.
+- `applyEdgeChanges(changes, edges)` — applies `'select'`, `'remove'`, `'add'`, and `'replace'` changes.

@@ -2,6 +2,19 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.7.0] - 2026-12-31
+
+### Added
+- **Connection Validation (`isValidConnection`)**: Added `isValidConnection` callback property on `<lit-flow>` (wired into `XYHandle.onPointerDown` and `onConnect`), live valid/invalid green/red connection preview line styling, `connect-invalid` event, and the new [examples/validation/index.html](./examples/validation/index.html) showcase.
+- **Snap to Grid (`snap-to-grid` / `snapGrid`)**: Added `snapToGrid` boolean attribute and `snapGrid: [number, number]` (default `[15, 15]`) across drag interactions (`XYDrag`), drop positioning, and keyboard arrow nudges.
+- **Change-Based Updates (`applyNodeChanges` / `applyEdgeChanges`)**: Exported typed `applyNodeChanges` and `applyEdgeChanges` reducers (`src/changes.ts`) and emitted `nodes-change` / `edges-change` events from `<lit-flow>`.
+- **Clickable & Animated Edges + Unified `selection-change`**: Added transparent `.xyflow__edge-interaction` hit-paths for clicking edges directly, `.xyflow__edge-path.animated` dashed animation when `edge.animated` is `true`, and consistent `selection-change` events on node click, edge click, marquee, delete, and pane deselect.
+- **Inspector Designer Overhaul (`examples/designer/index.html`)**: Added **Properties / Raw JSON** tabs with two-way bound Node Properties (`Label`, `ID`, `Type`, `Position X/Y`), Edge Configuration UI (`Label`, `Type`, `ArrowHead`, `Animated`), and a floating **Canvas Actions Toolbar** (`Delete Selected`, `Clear Graph`, `Fit View`, and `Help / Shortcuts` modal).
+
+### Testing & Docs
+- Expanded Vitest unit suite to **20 tests** (`src/lit-flow.test.ts`) and Playwright E2E suite to **28 tests** covering all 19 examples and 9 interactive regressions.
+- Documented all new properties, events, and change reducers in `docs/src/reference/index.md` and added `validation/` to `examples/index.html` and `docs/src/examples/index.md`.
+
 ## [0.6.2] - 2026-12-30
 
 ### Fixed

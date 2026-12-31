@@ -33,6 +33,7 @@ Explore the capabilities of LitFlow through these live interactive examples.
 - **[Subflows & Groups](subflows/)**: Nesting nodes and managing parent-child relationships with group collapse/expand.
 - **[Drag & Drop](drag-and-drop/)**: Dragging new nodes from a palette onto the canvas.
 - **[Dynamic Interactivity](dynamic-interactivity/)**: Adding and removing nodes and edges dynamically.
+- **[Connection Validation & Snap-to-Grid](validation/)**: Live `isValidConnection` rules with valid/invalid feedback and configurable grid snapping.
 
 ## Tools & Editors
 

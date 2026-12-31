@@ -59,7 +59,7 @@ async function getRenderedEdgeCount(page: Page): Promise<number> {
     const flow = document.querySelector('lit-flow');
     if (!flow?.shadowRoot) return 0;
     return Array.from(
-      flow.shadowRoot.querySelectorAll<SVGPathElement>('.xyflow__edge path'),
+      flow.shadowRoot.querySelectorAll<SVGPathElement>('.xyflow__edge-path'),
     ).filter((p) => (p.getAttribute('d') || '').length > 5).length;
   });
 }
@@ -203,9 +203,15 @@ const ALL_EXAMPLES: Array<{
     expectedNodes: 3,
     expectedEdges: 2,
   },
+  {
+    name: 'validation',
+    path: '/examples/validation/index.html',
+    expectedNodes: 5,
+    expectedEdges: 2,
+  },
 ];
 
-test.describe('All 18 LitFlow examples smoke & geometry invariants', () => {
+test.describe('All 19 LitFlow examples smoke & geometry invariants', () => {
   for (const example of ALL_EXAMPLES) {
     test(`${example.name} renders without errors or overlapping nodes`, async ({
       page,
@@ -437,6 +443,127 @@ test.describe('Deep behavioral & regression tests', () => {
     await page.click('#clear');
     await page.waitForTimeout(300);
     expect((await getNodeBoxes(page)).length).toBe(7);
+    assertClean();
+  });
+
+  test('validation enforces isValidConnection rules and snap-to-grid toggle', async ({
+    page,
+  }) => {
+    const assertClean = attachInvariants(page);
+    await page.goto('/examples/validation/index.html');
+    await page.waitForTimeout(400);
+
+    const results = await page.evaluate(() => {
+      const flow = document.getElementById('flow') as any;
+      return {
+        snapInitial: flow.snapToGrid,
+        selfLoop: flow.isValidConnection({
+          source: 'processor',
+          target: 'processor',
+        }),
+        lockedTarget: flow.isValidConnection({
+          source: 'source-b',
+          target: 'locked',
+        }),
+        duplicateEdge: flow.isValidConnection({
+          source: 'source-a',
+          target: 'processor',
+        }),
+        validEdge: flow.isValidConnection({
+          source: 'source-b',
+          target: 'processor',
+        }),
+      };
+    });
+
+    expect(results.snapInitial).toBe(true);
+    expect(results.selfLoop).toBe(false);
+    expect(results.lockedTarget).toBe(false);
+    expect(results.duplicateEdge).toBe(false);
+    expect(results.validEdge).toBe(true);
+
+    await page.uncheck('#snap-toggle');
+    const snapAfter = await page.evaluate(
+      () => (document.getElementById('flow') as any).snapToGrid,
+    );
+    expect(snapAfter).toBe(false);
+    assertClean();
+  });
+
+  test('designer property inspector, edge config UI, and canvas actions toolbar work live', async ({
+    page,
+  }) => {
+    const assertClean = attachInvariants(page);
+    await page.goto('/examples/designer/index.html');
+    await page.waitForTimeout(400);
+
+    // Select node 1 and edit its label via Properties tab
+    const box1 = (await getNodeBoxes(page)).find((n) => n.id === '1')!;
+    await page.mouse.click(box1.x + box1.width / 2, box1.y + box1.height / 2);
+    await page.waitForTimeout(150);
+
+    await expect(page.locator('#node-props-form')).toBeVisible();
+    await expect(page.locator('#action-delete')).toBeEnabled();
+    await page.fill('#prop-node-label', 'Renamed Input');
+    await page.waitForTimeout(150);
+
+    const updatedBox1 = (await getNodeBoxes(page)).find((n) => n.id === '1')!;
+    expect(updatedBox1.text).toContain('Renamed Input');
+
+    // Switch to Raw JSON tab and verify live sync
+    await page.click('#tab-json');
+    await expect(page.locator('#json-editor')).toBeVisible();
+    expect(await page.locator('#json-editor').inputValue()).toContain(
+      'Renamed Input',
+    );
+    await page.click('#tab-properties');
+
+    // Select edge e1-2 programmatically via click on its interaction path and edit edge props
+    await page.evaluate(() => {
+      const flow = document.getElementById('flow')!;
+      const hit = flow.shadowRoot!.querySelector(
+        'g[data-edge-id="e1-2"] .xyflow__edge-interaction',
+      ) as SVGPathElement;
+      hit.dispatchEvent(new MouseEvent('click', {bubbles: true}));
+    });
+    await page.waitForTimeout(150);
+
+    await expect(page.locator('#edge-props-form')).toBeVisible();
+    await page.fill('#prop-edge-label', 'Data Stream');
+    await page.selectOption('#prop-edge-type', 'smoothstep');
+    await page.check('#prop-edge-animated');
+    await page.waitForTimeout(150);
+
+    const edgeState = await page.evaluate(() => {
+      const flow = document.getElementById('flow') as any;
+      const edge = flow.edges.find((e: any) => e.id === 'e1-2');
+      const path = flow.shadowRoot.querySelector(
+        'g[data-edge-id="e1-2"] .xyflow__edge-path',
+      );
+      return {
+        label: edge.label,
+        type: edge.type,
+        animated: edge.animated,
+        hasAnimatedClass: path?.classList.contains('animated'),
+      };
+    });
+    expect(edgeState).toEqual({
+      label: 'Data Stream',
+      type: 'smoothstep',
+      animated: true,
+      hasAnimatedClass: true,
+    });
+
+    // Open and close Help modal via Canvas Actions Toolbar
+    await page.click('#action-help');
+    await expect(page.locator('#help-modal')).toHaveClass(/open/);
+    await page.click('#close-help');
+    await expect(page.locator('#help-modal')).not.toHaveClass(/open/);
+
+    // Clear Graph empties canvas
+    await page.click('#action-clear');
+    await page.waitForTimeout(150);
+    expect((await getNodeBoxes(page)).length).toBe(0);
     assertClean();
   });
 });

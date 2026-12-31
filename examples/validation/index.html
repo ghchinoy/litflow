@@ -1,0 +1,197 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Connection Validation & Snap-to-Grid - LitFlow</title>
+    <style>
+      body, html {
+        margin: 0;
+        padding: 0;
+        width: 100%;
+        height: 100%;
+        overflow: hidden;
+        font-family: system-ui, -apple-system, sans-serif;
+      }
+      #app {
+        width: 100vw;
+        height: 100vh;
+        display: flex;
+        flex-direction: column;
+      }
+      .toolbar {
+        padding: 10px 16px;
+        background: #fff;
+        border-bottom: 1px solid #e0e0e0;
+        display: flex;
+        gap: 16px;
+        align-items: center;
+        flex-wrap: wrap;
+        z-index: 20;
+      }
+      .back-link {
+        text-decoration: none;
+        color: #1b1b1f;
+        font-size: 14px;
+        font-weight: 600;
+      }
+      .rules-badge {
+        font-size: 12px;
+        color: #44474f;
+        background: #f3edf7;
+        padding: 4px 10px;
+        border-radius: 999px;
+      }
+      .toggle-label {
+        font-size: 13px;
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        cursor: pointer;
+        color: #1b1b1f;
+      }
+      .main-area {
+        flex: 1;
+        display: flex;
+        position: relative;
+        min-height: 0;
+      }
+      .flow-container {
+        flex: 1;
+        position: relative;
+      }
+      .log-panel {
+        width: 280px;
+        background: #fafafa;
+        border-left: 1px solid #e0e0e0;
+        padding: 14px;
+        overflow-y: auto;
+        font-size: 12px;
+        box-sizing: border-box;
+      }
+      .log-panel h3 {
+        margin: 0 0 8px 0;
+        font-size: 12px;
+        text-transform: uppercase;
+        letter-spacing: 0.06em;
+        color: #575e71;
+      }
+      .log-panel ul {
+        list-style: none;
+        padding: 0;
+        margin: 0;
+        display: flex;
+        flex-direction: column;
+        gap: 6px;
+      }
+      .log-item {
+        padding: 6px 8px;
+        border-radius: 6px;
+        border: 1px solid #e0e0e0;
+        background: #fff;
+      }
+      .log-item.valid {
+        border-left: 3px solid #16a34a;
+      }
+      .log-item.invalid {
+        border-left: 3px solid #ba1a1a;
+      }
+    </style>
+  </head>
+  <body>
+    <div id="app">
+      <div class="toolbar">
+        <a href="../index.html" class="back-link">← Back to Examples</a>
+        <span class="rules-badge">Rules: No self-loops · No duplicates · Locked node rejects targets</span>
+        <label class="toggle-label">
+          <input type="checkbox" id="snap-toggle" checked />
+          Snap to Grid (20×20)
+        </label>
+      </div>
+      <div class="main-area">
+        <div class="flow-container">
+          <lit-flow
+            id="flow"
+            layout-direction="LR"
+            show-controls
+            show-grid
+            snap-to-grid
+            auto-fit
+          ></lit-flow>
+        </div>
+        <aside class="log-panel">
+          <h3>Validation Log</h3>
+          <ul id="log-list">
+            <li class="log-item">Drag from a source handle to a target handle to test live validation.</li>
+          </ul>
+        </aside>
+      </div>
+    </div>
+    <script type="module">
+      import '../../src/index.ts';
+
+      const flow = document.getElementById('flow');
+      const snapToggle = document.getElementById('snap-toggle');
+      const logList = document.getElementById('log-list');
+
+      flow.snapGrid = [20, 20];
+      snapToggle.addEventListener('change', (e) => {
+        flow.snapToGrid = e.target.checked;
+      });
+
+      flow.nodes = [
+        { id: 'source-a', type: 'input', position: { x: 40, y: 60 }, data: { label: 'Source A\n(Allowed)' } },
+        { id: 'source-b', type: 'input', position: { x: 40, y: 200 }, data: { label: 'Source B\n(Allowed)' } },
+        { id: 'processor', position: { x: 300, y: 60 }, data: { label: 'Processor\n(Accepts Inputs)' } },
+        {
+          id: 'locked',
+          type: 'output',
+          position: { x: 300, y: 200 },
+          style: { borderColor: '#ba1a1a' },
+          data: { label: 'Locked Sink\n(Rejects Connections)', locked: true },
+        },
+        { id: 'sink', type: 'output', position: { x: 560, y: 120 }, data: { label: 'Output Sink\n(Valid Target)' } },
+      ];
+
+      flow.edges = [
+        { id: 'e-source-a-processor', source: 'source-a', target: 'processor', markerEnd: 'arrowclosed' },
+        { id: 'e-processor-sink', source: 'processor', target: 'sink', markerEnd: 'arrowclosed' },
+      ];
+
+      function appendLog(message, kind) {
+        const li = document.createElement('li');
+        li.className = `log-item ${kind}`;
+        li.textContent = message;
+        logList.prepend(li);
+      }
+
+      flow.isValidConnection = (connection) => {
+        if (!connection.source || !connection.target) return false;
+        // 1. Disallow self-loops
+        if (connection.source === connection.target) return false;
+        // 2. Disallow locked target nodes
+        const targetNode = flow.nodes.find((n) => n.id === connection.target);
+        if (targetNode?.data?.locked) return false;
+        // 3. Disallow duplicate edges
+        const duplicate = flow.edges.some(
+          (e) =>
+            e.source === connection.source &&
+            e.target === connection.target &&
+            (e.sourceHandle || null) === (connection.sourceHandle || null) &&
+            (e.targetHandle || null) === (connection.targetHandle || null),
+        );
+        return !duplicate;
+      };
+
+      flow.addEventListener('connect', (e) => {
+        const c = e.detail;
+        appendLog(`Accepted: ${c.source} → ${c.target}`, 'valid');
+      });
+
+      flow.addEventListener('connect-invalid', (e) => {
+        const c = e.detail;
+        appendLog(`Rejected: ${c.source} → ${c.target}`, 'invalid');
+      });
+    </script>
+  </body>
+</html>

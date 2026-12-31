@@ -10,46 +10,46 @@
       padding: 0;
       height: 100%;
       width: 100%;
-      font-family: 'Roboto', sans-serif;
+      font-family: system-ui, -apple-system, 'Roboto', sans-serif;
       overflow: hidden;
       background-color: #f5f5f5;
     }
 
     .designer-container {
       display: grid;
-      grid-template-columns: 240px 1fr 400px;
+      grid-template-columns: 240px 1fr 380px;
       height: 100vh;
       width: 100vw;
     }
 
     .palette-pane {
-      background-color: var(--md-sys-color-surface);
-      border-right: 1px solid #333;
+      background-color: var(--md-sys-color-surface, #fff);
+      border-right: 1px solid #d4d4d8;
       z-index: 100;
       display: flex;
       flex-direction: column;
-      padding-bottom: 22px; /* Height of status-bar */
+      padding-bottom: 22px;
     }
 
     .settings-pane {
       padding: 16px;
-      border-top: 1px solid #333;
-      background-color: var(--md-sys-color-surface-container-low);
+      border-top: 1px solid #e4e4e7;
+      background-color: var(--md-sys-color-surface-container-low, #f8fafc);
     }
 
     .settings-title {
       font-size: 11px;
       text-transform: uppercase;
       letter-spacing: 0.1em;
-      color: #969696;
+      color: #64748b;
       margin-bottom: 12px;
-      font-weight: bold;
+      font-weight: 700;
     }
 
     .settings-group {
       display: flex;
       flex-direction: column;
-      gap: 12px;
+      gap: 10px;
     }
 
     .setting-item {
@@ -57,7 +57,7 @@
       align-items: center;
       gap: 8px;
       font-size: 13px;
-      color: var(--md-sys-color-on-surface);
+      color: #1e293b;
       cursor: pointer;
     }
 
@@ -68,7 +68,52 @@
     .canvas-pane {
       position: relative;
       background-color: #fff;
-      padding-bottom: 22px; /* Height of status-bar */
+      padding-bottom: 22px;
+    }
+
+    /* Floating Canvas Actions Toolbar (litflow-cbq) */
+    .canvas-toolbar {
+      position: absolute;
+      top: 12px;
+      left: 50%;
+      transform: translateX(-50%);
+      z-index: 200;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      padding: 6px 10px;
+      background: rgba(255, 255, 255, 0.94);
+      backdrop-filter: blur(8px);
+      border: 1px solid #d4d4d8;
+      border-radius: 10px;
+      box-shadow: 0 4px 12px rgba(0, 0, 0, 0.08);
+    }
+
+    .canvas-toolbar button {
+      background: #f4f4f5;
+      color: #18181b;
+      border: 1px solid #d4d4d8;
+      padding: 5px 10px;
+      border-radius: 6px;
+      cursor: pointer;
+      font-size: 12px;
+      font-weight: 500;
+      transition: background 0.15s, border-color 0.15s;
+    }
+
+    .canvas-toolbar button:hover:not(:disabled) {
+      background: #e4e4e7;
+    }
+
+    .canvas-toolbar button:disabled {
+      opacity: 0.45;
+      cursor: not-allowed;
+    }
+
+    .canvas-toolbar button.danger:hover:not(:disabled) {
+      background: #fee2e2;
+      border-color: #ef4444;
+      color: #991b1b;
     }
 
     .inspector-pane {
@@ -77,9 +122,9 @@
       display: flex;
       flex-direction: column;
       border-left: 1px solid #333;
-      box-shadow: -2px 0 10px rgba(0,0,0,0.2);
+      box-shadow: -2px 0 10px rgba(0, 0, 0, 0.2);
       z-index: 100;
-      padding-bottom: 22px; /* Height of status-bar */
+      padding-bottom: 22px;
     }
 
     .inspector-header {
@@ -93,16 +138,127 @@
 
     .inspector-header h2 {
       margin: 0;
-      font-size: 14px;
+      font-size: 13px;
       text-transform: uppercase;
       letter-spacing: 0.1em;
       color: #969696;
     }
 
+    .inspector-tabs {
+      display: flex;
+      background: #252526;
+      border-bottom: 1px solid #333;
+    }
+
+    .tab-btn {
+      flex: 1;
+      background: transparent;
+      color: #969696;
+      border: none;
+      border-bottom: 2px solid transparent;
+      padding: 10px 12px;
+      font-size: 12px;
+      font-weight: 600;
+      cursor: pointer;
+      border-radius: 0;
+    }
+
+    .tab-btn:hover {
+      color: #e4e4e7;
+      background: #2d2d30;
+    }
+
+    .tab-btn.active {
+      color: #ffffff;
+      border-bottom-color: #0e639c;
+      background: #1e1e1e;
+    }
+
     .inspector-body {
       flex: 1;
       position: relative;
-      overflow: hidden;
+      overflow-y: auto;
+    }
+
+    .tab-panel {
+      display: none;
+      height: 100%;
+      box-sizing: border-box;
+    }
+
+    .tab-panel.active {
+      display: block;
+    }
+
+    .props-panel {
+      padding: 16px;
+    }
+
+    .props-empty {
+      color: #858585;
+      font-size: 13px;
+      line-height: 1.5;
+      padding: 16px 8px;
+      text-align: center;
+    }
+
+    .props-section-title {
+      font-size: 11px;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      color: #9cdcfe;
+      margin: 0 0 14px 0;
+      font-weight: 700;
+    }
+
+    .field-group {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      margin-bottom: 14px;
+    }
+
+    .field-row {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 10px;
+    }
+
+    .field-group label {
+      font-size: 11px;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      color: #969696;
+      font-weight: 600;
+    }
+
+    .field-group input[type="text"],
+    .field-group input[type="number"],
+    .field-group select {
+      width: 100%;
+      box-sizing: border-box;
+      background: #2d2d30;
+      color: #f4f4f5;
+      border: 1px solid #3f3f46;
+      border-radius: 4px;
+      padding: 7px 9px;
+      font-size: 13px;
+      outline: none;
+    }
+
+    .field-group input:focus,
+    .field-group select:focus {
+      border-color: #0e639c;
+    }
+
+    .checkbox-field {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 13px;
+      color: #e4e4e7;
+      margin-bottom: 12px;
+      cursor: pointer;
     }
 
     #json-editor {
@@ -126,6 +282,8 @@
       border-top: 1px solid #333;
       display: flex;
       gap: 8px;
+      flex-wrap: wrap;
+      align-items: center;
     }
 
     button {
@@ -133,7 +291,7 @@
       color: white;
       border: none;
       padding: 6px 12px;
-      border-radius: 2px;
+      border-radius: 3px;
       cursor: pointer;
       font-size: 12px;
     }
@@ -161,15 +319,15 @@
       font-size: 11px;
       display: flex;
       align-items: center;
+      gap: 10px;
       padding: 0 12px;
       z-index: 1000;
     }
 
-    /* Overlay styles for Copy feedback */
     .toast {
       position: fixed;
       bottom: 40px;
-      right: 420px;
+      right: 400px;
       background: #333;
       color: white;
       padding: 8px 16px;
@@ -178,10 +336,68 @@
       opacity: 0;
       transition: opacity 0.3s;
       pointer-events: none;
+      z-index: 1200;
     }
 
     .toast.show {
       opacity: 1;
+    }
+
+    /* Shortcuts Help Modal (litflow-cbq) */
+    .modal-backdrop {
+      position: fixed;
+      inset: 0;
+      background: rgba(0, 0, 0, 0.5);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      z-index: 2000;
+    }
+
+    .modal-backdrop.open {
+      display: flex;
+    }
+
+    .modal-card {
+      background: #1e1e1e;
+      color: #f4f4f5;
+      border: 1px solid #3f3f46;
+      border-radius: 10px;
+      padding: 20px 24px;
+      width: 380px;
+      max-width: 90vw;
+      box-shadow: 0 16px 40px rgba(0, 0, 0, 0.4);
+    }
+
+    .modal-card h3 {
+      margin: 0 0 12px 0;
+      font-size: 15px;
+    }
+
+    .shortcut-list {
+      list-style: none;
+      padding: 0;
+      margin: 0 0 16px 0;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      font-size: 13px;
+    }
+
+    .shortcut-list li {
+      display: flex;
+      justify-content: space-between;
+      border-bottom: 1px solid #2d2d30;
+      padding-bottom: 6px;
+    }
+
+    .shortcut-list kbd {
+      background: #2d2d30;
+      border: 1px solid #52525b;
+      border-radius: 4px;
+      padding: 1px 6px;
+      font-size: 11px;
+      font-family: monospace;
     }
   </style>
 </head>
@@ -198,33 +414,111 @@
           <label class="setting-item">
             <input type="checkbox" id="toggle-minimap" checked> Show Minimap
           </label>
+          <label class="setting-item">
+            <input type="checkbox" id="toggle-snap"> Snap to Grid (15px)
+          </label>
         </div>
       </div>
     </div>
+
     <div class="canvas-pane">
-      <lit-flow 
-        id="flow" 
-        show-controls 
-        show-minimap 
+      <div class="canvas-toolbar" role="toolbar" aria-label="Canvas Actions">
+        <button type="button" id="action-delete" class="danger" disabled>Delete Selected</button>
+        <button type="button" id="action-clear" class="danger">Clear Graph</button>
+        <button type="button" id="action-fit">Fit View</button>
+        <button type="button" id="action-help" aria-label="Keyboard Shortcuts">Help / Shortcuts</button>
+      </div>
+      <lit-flow
+        id="flow"
+        show-controls
+        show-minimap
         show-grid
         pan-on-drag
         selection-mode="select"
         layout-direction="TB"
       ></lit-flow>
     </div>
-    
+
     <div class="inspector-pane">
       <div class="inspector-header">
         <h2>Graph Inspector</h2>
         <span id="sync-indicator" style="font-size: 10px; color: #6a9955;">LIVE SYNC ON</span>
       </div>
-      <div class="inspector-body">
-        <textarea id="json-editor" spellcheck="false"></textarea>
+      <div class="inspector-tabs" role="tablist">
+        <button type="button" class="tab-btn active" id="tab-properties" role="tab" aria-selected="true">Properties</button>
+        <button type="button" class="tab-btn" id="tab-json" role="tab" aria-selected="false">Raw JSON</button>
       </div>
-      <div class="inspector-footer">
-        <button id="copy-btn">Copy JSON</button>
-        <button id="apply-btn" class="secondary">Apply Changes</button>
-        <button id="format-btn" class="secondary">Format</button>
+      <div class="inspector-body">
+        <div id="panel-properties" class="tab-panel props-panel active" role="tabpanel">
+          <div id="props-empty" class="props-empty">
+            Select a node or edge on the canvas to inspect and edit its properties.
+          </div>
+
+          <div id="node-props-form" style="display: none;">
+            <div class="props-section-title">Node Properties</div>
+            <div class="field-group">
+              <label for="prop-node-label">Label</label>
+              <input type="text" id="prop-node-label" />
+            </div>
+            <div class="field-group">
+              <label for="prop-node-id">ID</label>
+              <input type="text" id="prop-node-id" />
+            </div>
+            <div class="field-group">
+              <label for="prop-node-type">Type</label>
+              <select id="prop-node-type">
+                <option value="input">input</option>
+                <option value="default">default</option>
+                <option value="output">output</option>
+              </select>
+            </div>
+            <div class="field-row">
+              <div class="field-group">
+                <label for="prop-node-x">Position X</label>
+                <input type="number" id="prop-node-x" step="1" />
+              </div>
+              <div class="field-group">
+                <label for="prop-node-y">Position Y</label>
+                <input type="number" id="prop-node-y" step="1" />
+              </div>
+            </div>
+          </div>
+
+          <div id="edge-props-form" style="display: none;">
+            <div class="props-section-title">Edge Properties</div>
+            <div class="field-group">
+              <label for="prop-edge-label">Label</label>
+              <input type="text" id="prop-edge-label" placeholder="Optional edge label" />
+            </div>
+            <div class="field-group">
+              <label for="prop-edge-type">Type</label>
+              <select id="prop-edge-type">
+                <option value="default">default (Bezier)</option>
+                <option value="straight">straight</option>
+                <option value="step">step</option>
+                <option value="smoothstep">smoothstep</option>
+              </select>
+            </div>
+            <label class="checkbox-field">
+              <input type="checkbox" id="prop-edge-marker" />
+              ArrowHead Marker (arrowclosed)
+            </label>
+            <label class="checkbox-field">
+              <input type="checkbox" id="prop-edge-animated" />
+              Animated Dashed Flow
+            </label>
+          </div>
+        </div>
+
+        <div id="panel-json" class="tab-panel" role="tabpanel">
+          <textarea id="json-editor" spellcheck="false"></textarea>
+        </div>
+      </div>
+
+      <div class="inspector-footer" id="json-footer" style="display: none;">
+        <button type="button" id="copy-btn">Copy JSON</button>
+        <button type="button" id="apply-btn" class="secondary">Apply Changes</button>
+        <button type="button" id="format-btn" class="secondary">Format</button>
         <label style="font-size: 11px; display: flex; align-items: center; gap: 4px; color: #969696;">
           <input type="checkbox" id="auto-apply"> Auto-apply
         </label>
@@ -233,10 +527,31 @@
   </div>
 
   <div class="status-bar">
-    LitFlow Designer | nodes: <span id="node-count">0</span> | edges: <span id="edge-count">0</span>
+    <span>LitFlow Designer</span>
+    <span>| nodes: <span id="node-count">0</span></span>
+    <span>| edges: <span id="edge-count">0</span></span>
+    <span>| selected: <span id="selected-summary">none</span></span>
   </div>
 
   <div id="toast" class="toast">Copied to clipboard!</div>
+
+  <div id="help-modal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="help-title">
+    <div class="modal-card">
+      <h3 id="help-title">Keyboard Shortcuts & Controls</h3>
+      <ul class="shortcut-list">
+        <li><span>Select node or edge</span> <kbd>Click</kbd></li>
+        <li><span>Multi-select</span> <kbd>Shift / Cmd + Click</kbd></li>
+        <li><span>Marquee box select</span> <kbd>Drag Canvas</kbd></li>
+        <li><span>Nudge selected nodes</span> <kbd>Arrow Keys</kbd></li>
+        <li><span>Fast nudge (10px)</span> <kbd>Shift + Arrows</kbd></li>
+        <li><span>Delete selection</span> <kbd>Delete / Backspace</kbd></li>
+        <li><span>Connect nodes</span> <kbd>Drag Handle → Handle</kbd></li>
+      </ul>
+      <div style="text-align: right;">
+        <button type="button" id="close-help">Close</button>
+      </div>
+    </div>
+  </div>
 
   <script type="module">
     import '../../src/index.ts';
@@ -246,6 +561,7 @@
     const editor = document.getElementById('json-editor');
     const nodeCount = document.getElementById('node-count');
     const edgeCount = document.getElementById('edge-count');
+    const selectedSummary = document.getElementById('selected-summary');
     const applyBtn = document.getElementById('apply-btn');
     const formatBtn = document.getElementById('format-btn');
     const copyBtn = document.getElementById('copy-btn');
@@ -253,18 +569,105 @@
     const autoApply = document.getElementById('auto-apply');
     const toggleOrientation = document.getElementById('toggle-orientation');
     const toggleMinimap = document.getElementById('toggle-minimap');
+    const toggleSnap = document.getElementById('toggle-snap');
 
-    // Toggle Orientation
+    // Canvas Actions Toolbar
+    const deleteBtn = document.getElementById('action-delete');
+    const clearBtn = document.getElementById('action-clear');
+    const fitBtn = document.getElementById('action-fit');
+    const helpBtn = document.getElementById('action-help');
+    const helpModal = document.getElementById('help-modal');
+    const closeHelpBtn = document.getElementById('close-help');
+
+    // Tabs
+    const tabProperties = document.getElementById('tab-properties');
+    const tabJson = document.getElementById('tab-json');
+    const panelProperties = document.getElementById('panel-properties');
+    const panelJson = document.getElementById('panel-json');
+    const jsonFooter = document.getElementById('json-footer');
+
+    // Property Forms
+    const propsEmpty = document.getElementById('props-empty');
+    const nodePropsForm = document.getElementById('node-props-form');
+    const edgePropsForm = document.getElementById('edge-props-form');
+
+    const propNodeLabel = document.getElementById('prop-node-label');
+    const propNodeId = document.getElementById('prop-node-id');
+    const propNodeType = document.getElementById('prop-node-type');
+    const propNodeX = document.getElementById('prop-node-x');
+    const propNodeY = document.getElementById('prop-node-y');
+
+    const propEdgeLabel = document.getElementById('prop-edge-label');
+    const propEdgeType = document.getElementById('prop-edge-type');
+    const propEdgeMarker = document.getElementById('prop-edge-marker');
+    const propEdgeAnimated = document.getElementById('prop-edge-animated');
+
+    let selectedNodeId = null;
+    let selectedEdgeId = null;
+
+    function switchTab(mode) {
+      const isProps = mode === 'properties';
+      tabProperties.classList.toggle('active', isProps);
+      tabProperties.setAttribute('aria-selected', String(isProps));
+      tabJson.classList.toggle('active', !isProps);
+      tabJson.setAttribute('aria-selected', String(!isProps));
+      panelProperties.classList.toggle('active', isProps);
+      panelJson.classList.toggle('active', !isProps);
+      jsonFooter.style.display = isProps ? 'none' : 'flex';
+    }
+
+    tabProperties.addEventListener('click', () => switchTab('properties'));
+    tabJson.addEventListener('click', () => switchTab('json'));
+
+    // View settings
     toggleOrientation.addEventListener('change', (e) => {
       flow.layoutDirection = e.target.checked ? 'TB' : 'LR';
     });
 
-    // Toggle Minimap
     toggleMinimap.addEventListener('change', (e) => {
       flow.showMinimap = e.target.checked;
     });
 
-    // Update sidebar with standard types
+    toggleSnap.addEventListener('change', (e) => {
+      flow.snapToGrid = e.target.checked;
+    });
+
+    // Canvas Actions Toolbar handlers
+    deleteBtn.addEventListener('click', () => {
+      const selectedNodes = flow.nodes.filter((n) => n.selected);
+      const selectedEdges = flow.edges.filter((e) => e.selected);
+      const removeNodeIds = new Set(selectedNodes.map((n) => n.id));
+      const removeEdgeIds = new Set(selectedEdges.map((e) => e.id));
+      flow.edges.forEach((edge) => {
+        if (removeNodeIds.has(edge.source) || removeNodeIds.has(edge.target)) {
+          removeEdgeIds.add(edge.id);
+        }
+      });
+      flow.nodes = flow.nodes.filter((n) => !removeNodeIds.has(n.id));
+      flow.edges = flow.edges.filter((e) => !removeEdgeIds.has(e.id));
+      syncSelectionUI();
+    });
+
+    clearBtn.addEventListener('click', () => {
+      flow.nodes = [];
+      flow.edges = [];
+      syncSelectionUI();
+    });
+
+    fitBtn.addEventListener('click', () => {
+      flow.fitView();
+    });
+
+    helpBtn.addEventListener('click', () => helpModal.classList.add('open'));
+    closeHelpBtn.addEventListener('click', () => helpModal.classList.remove('open'));
+    helpModal.addEventListener('click', (e) => {
+      if (e.target === helpModal) helpModal.classList.remove('open');
+    });
+    window.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape') helpModal.classList.remove('open');
+    });
+
+    // Sidebar node types
     sidebar.nodeTypes = [
       { type: 'input', label: 'Input Node' },
       { type: 'default', label: 'Default Node' },
@@ -282,32 +685,158 @@
       { id: 'e2-3', source: '2', target: '3', markerEnd: 'arrowclosed' },
     ];
 
-    // Initialize flow
     flow.nodes = initialNodes;
     flow.edges = initialEdges;
     setTimeout(() => flow.fitView(), 150);
 
+    function syncSelectionUI() {
+      const selNodes = flow.nodes.filter((n) => n.selected);
+      const selEdges = flow.edges.filter((e) => e.selected);
+      const hasAny = selNodes.length > 0 || selEdges.length > 0;
+      deleteBtn.disabled = !hasAny;
+
+      if (selNodes.length === 1) {
+        const node = selNodes[0];
+        selectedNodeId = node.id;
+        selectedEdgeId = null;
+        selectedSummary.textContent = `node ${node.id}`;
+        propsEmpty.style.display = 'none';
+        edgePropsForm.style.display = 'none';
+        nodePropsForm.style.display = 'block';
+
+        if (document.activeElement !== propNodeLabel) propNodeLabel.value = node.data?.label ?? '';
+        if (document.activeElement !== propNodeId) propNodeId.value = node.id;
+        if (document.activeElement !== propNodeType) propNodeType.value = node.type || 'default';
+        if (document.activeElement !== propNodeX) propNodeX.value = String(Math.round(node.position.x));
+        if (document.activeElement !== propNodeY) propNodeY.value = String(Math.round(node.position.y));
+      } else if (selEdges.length === 1 && selNodes.length === 0) {
+        const edge = selEdges[0];
+        selectedNodeId = null;
+        selectedEdgeId = edge.id;
+        selectedSummary.textContent = `edge ${edge.id}`;
+        propsEmpty.style.display = 'none';
+        nodePropsForm.style.display = 'none';
+        edgePropsForm.style.display = 'block';
+
+        if (document.activeElement !== propEdgeLabel) propEdgeLabel.value = edge.label ?? '';
+        if (document.activeElement !== propEdgeType) propEdgeType.value = edge.type || 'default';
+        propEdgeMarker.checked = Boolean(edge.markerEnd);
+        propEdgeAnimated.checked = Boolean(edge.animated);
+      } else {
+        selectedNodeId = null;
+        selectedEdgeId = null;
+        selectedSummary.textContent = hasAny
+          ? `${selNodes.length} nodes, ${selEdges.length} edges`
+          : 'none';
+        nodePropsForm.style.display = 'none';
+        edgePropsForm.style.display = 'none';
+        propsEmpty.style.display = 'block';
+        propsEmpty.textContent = hasAny
+          ? `Multiple items selected (${selNodes.length} nodes, ${selEdges.length} edges). Select a single node or edge to edit properties.`
+          : 'Select a node or edge on the canvas to inspect and edit its properties.';
+      }
+    }
+
+    // Two-way bindings for Node Properties
+    propNodeLabel.addEventListener('input', () => {
+      if (!selectedNodeId) return;
+      flow.nodes = flow.nodes.map((n) =>
+        n.id === selectedNodeId ? { ...n, data: { ...n.data, label: propNodeLabel.value } } : n,
+      );
+    });
+
+    propNodeId.addEventListener('change', () => {
+      if (!selectedNodeId) return;
+      const nextId = propNodeId.value.trim();
+      if (!nextId || nextId === selectedNodeId || flow.nodes.some((n) => n.id === nextId)) {
+        propNodeId.value = selectedNodeId;
+        return;
+      }
+      const prevId = selectedNodeId;
+      selectedNodeId = nextId;
+      flow.nodes = flow.nodes.map((n) => (n.id === prevId ? { ...n, id: nextId } : n));
+      flow.edges = flow.edges.map((e) => ({
+        ...e,
+        source: e.source === prevId ? nextId : e.source,
+        target: e.target === prevId ? nextId : e.target,
+      }));
+      syncSelectionUI();
+    });
+
+    propNodeType.addEventListener('change', () => {
+      if (!selectedNodeId) return;
+      flow.nodes = flow.nodes.map((n) =>
+        n.id === selectedNodeId ? { ...n, type: propNodeType.value } : n,
+      );
+    });
+
+    function updateNodeCoords() {
+      if (!selectedNodeId) return;
+      const x = Number(propNodeX.value);
+      const y = Number(propNodeY.value);
+      if (!Number.isFinite(x) || !Number.isFinite(y)) return;
+      flow.nodes = flow.nodes.map((n) =>
+        n.id === selectedNodeId ? { ...n, position: { x, y } } : n,
+      );
+    }
+    propNodeX.addEventListener('input', updateNodeCoords);
+    propNodeY.addEventListener('input', updateNodeCoords);
+
+    // Two-way bindings for Edge Properties (litflow-efd)
+    propEdgeLabel.addEventListener('input', () => {
+      if (!selectedEdgeId) return;
+      flow.edges = flow.edges.map((e) =>
+        e.id === selectedEdgeId ? { ...e, label: propEdgeLabel.value } : e,
+      );
+    });
+
+    propEdgeType.addEventListener('change', () => {
+      if (!selectedEdgeId) return;
+      flow.edges = flow.edges.map((e) =>
+        e.id === selectedEdgeId ? { ...e, type: propEdgeType.value } : e,
+      );
+    });
+
+    propEdgeMarker.addEventListener('change', () => {
+      if (!selectedEdgeId) return;
+      flow.edges = flow.edges.map((e) =>
+        e.id === selectedEdgeId
+          ? { ...e, markerEnd: propEdgeMarker.checked ? 'arrowclosed' : undefined }
+          : e,
+      );
+    });
+
+    propEdgeAnimated.addEventListener('change', () => {
+      if (!selectedEdgeId) return;
+      flow.edges = flow.edges.map((e) =>
+        e.id === selectedEdgeId ? { ...e, animated: propEdgeAnimated.checked } : e,
+      );
+    });
+
     function updateInspector(nodes, edges) {
       const graph = {
         nodes: nodes.map(({ id, type, position, data }) => ({ id, type, position, data })),
-        edges: edges.map(({ id, source, target, sourceHandle, targetHandle, type, label, markerEnd }) => ({
-           id, source, target, sourceHandle, targetHandle, type, label, markerEnd 
-        }))
+        edges: edges.map(({ id, source, target, sourceHandle, targetHandle, type, label, markerEnd, animated }) => ({
+          id, source, target, sourceHandle, targetHandle, type, label, markerEnd, animated,
+        })),
       };
-      
-      // Only update editor if it doesn't have focus (to prevent cursor jumping during two-way bind)
+
       if (document.activeElement !== editor) {
         editor.value = JSON.stringify(graph, null, 2);
       }
-      
+
       nodeCount.textContent = nodes.length;
       edgeCount.textContent = edges.length;
+      syncSelectionUI();
     }
 
-    // Live Sync from Flow to Inspector
     flow.addEventListener('change', (e) => {
       const { nodes, edges } = e.detail;
       updateInspector(nodes, edges);
+    });
+
+    flow.addEventListener('selection-change', () => {
+      syncSelectionUI();
     });
 
     function applyChanges() {
@@ -316,20 +845,16 @@
         if (graph.nodes) flow.nodes = graph.nodes;
         if (graph.edges) flow.edges = graph.edges;
       } catch (err) {
-        // Silently fail for auto-apply to allow typing
         if (document.activeElement !== editor) {
           alert('Invalid JSON: ' + err.message);
         }
       }
     }
 
-    // Initial update
     updateInspector(flow.nodes, flow.edges);
 
-    // Manual Apply from Inspector to Flow
     applyBtn.addEventListener('click', applyChanges);
 
-    // Format JSON
     formatBtn.addEventListener('click', () => {
       try {
         const graph = JSON.parse(editor.value);
@@ -337,7 +862,6 @@
       } catch (err) {}
     });
 
-    // Copy to Clipboard
     copyBtn.addEventListener('click', () => {
       navigator.clipboard.writeText(editor.value).then(() => {
         toast.classList.add('show');
@@ -345,7 +869,6 @@
       });
     });
 
-    // Auto-apply on typing
     let typingTimer;
     editor.addEventListener('input', () => {
       if (!autoApply.checked) return;
