@@ -9,27 +9,36 @@ Explore the capabilities of LitFlow through these live interactive examples.
 
 ## Basic Features
 
-- **[Overview](overview/)**: A comprehensive demo of all core features.
-- **[Basic Flow](basic/)**: The simplest setup for a dynamic flow.
+- **[Overview](overview/)**: A comprehensive demo of all core features, custom nodes, subflows, and Gemini nodes.
+- **[Basic Flow](basic/)**: The simplest setup for a dynamic flow with Material 3 slots.
 - **[Static Display](static-display/)**: Using LitFlow as a read-only diagram for documentation.
+
+## Automatic Layout & Focus
+
+- **[Zero-Config Automatic Layout](auto-layout/)**: Automatically arrange nodes using Hierarchical (Dagre), Organic (D3-Force), or Tree (D3-Hierarchy) strategies.
+- **[Dynamic Orientation (LR/TB)](dynamic-layout/)**: Toggle between horizontal and vertical layouts with automatic handle adaptation.
+- **[Organizational Chart](org-chart/)**: Specialized tree layout using D3-Hierarchy.
+- **[Subgraph Isolation API](subgraph-isolation/)**: Focus and isolate upstream, downstream, or bidirectional connected subgraphs.
 
 ## Customization
 
-- **[Custom Nodes](custom-nodes/)**: Building rich, interactive nodes with custom logic.
-- **[Custom Edges](custom-edges/)**: Creating bespoke edge styles and paths.
-- **[Edge Markers](edge-markers/)**: Showcasing arrowheads and bidirectional edges.
-- **[Marquee Selection](marquee-selection/)**: Selecting multiple nodes and edges by dragging a box.
+- **[Custom Nodes](custom-nodes/)**: Building rich, interactive nodes with internal state and custom Lit templates.
+- **[Custom Edges](custom-edges/)**: Creating bespoke edge styles (Bezier, SmoothStep, Step, Straight).
+- **[Edge Markers](edge-markers/)**: Showcasing arrowheads, bidirectional edges, and edge labels.
+- **[Marquee Selection](marquee-selection/)**: Selecting multiple nodes and edges by dragging a selection box.
 - **[Multiple Handles](multiple-handles/)**: Managing complex connectivity with multiple target and source handles.
 
 ## Advanced Patterns
 
-- **[Subflows & Groups](subflows/)**: Nesting nodes and managing hierarchical structures.
-- **[Dynamic Interactivity](dynamic-interactivity/)**: Responding to events and updating the graph in real-time.
+- **[Subflows & Groups](subflows/)**: Nesting nodes and managing parent-child relationships with group collapse/expand.
+- **[Drag & Drop](drag-and-drop/)**: Dragging new nodes from a palette onto the canvas.
+- **[Dynamic Interactivity](dynamic-interactivity/)**: Adding and removing nodes and edges dynamically.
 
 ## Tools & Editors
 
 - **[Inspector Designer](designer/)**: A full-featured authoring tool with a drag-and-drop palette, property inspector, and live JSON sync.
-- **[Schema-Driven Node](schema-node/)**: A powerful node type that auto-generates its UI from a JSON Schema, simulating a Generative AI execution flow.
+- **[Node Resizer & Toolbar](designer/resizer.html)**: Interactive drag-to-resize and contextual action toolbars on selection.
+- **[Schema-Driven Node](schema-node/)**: A Breadboard-compatible node that auto-generates its UI from JSON Schema and runs a live simulated flow.
 
 ---
 

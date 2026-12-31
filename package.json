@@ -9,13 +9,36 @@
     "type": "git",
     "url": "git+https://github.com/ghchinoy/litflow.git"
   },
+  "bugs": {
+    "url": "https://github.com/ghchinoy/litflow/issues"
+  },
+  "publishConfig": {
+    "access": "public"
+  },
+  "keywords": [
+    "xyflow",
+    "lit",
+    "web-components",
+    "custom-elements",
+    "node-graph",
+    "flow",
+    "diagram",
+    "dagre",
+    "d3"
+  ],
   "main": "./dist/litflow.js",
   "module": "./dist/litflow.js",
   "types": "./dist/index.d.ts",
   "type": "module",
+  "sideEffects": [
+    "./dist/litflow.js",
+    "./src/index.ts",
+    "./src/lit-*.ts"
+  ],
   "files": [
     "dist",
     "src",
+    "!src/**/*.test.ts",
     "README.md",
     "LICENSE",
     "CHANGELOG.md"
@@ -39,11 +62,12 @@
     "./breadboard/lit-flow-runner": {
       "types": "./dist/breadboard/lit-flow-runner.d.ts",
       "import": "./dist/breadboard/lit-flow-runner.js"
-    }
+    },
+    "./package.json": "./package.json"
   },
   "scripts": {
     "dev": "vite",
-    "docs:prepare": "mkdir -p docs/src/public && cp dist/litflow.js docs/src/public/ && cp dist/theme.js docs/src/public/",
+    "docs:prepare": "mkdir -p docs/src/public/breadboard && cp dist/litflow.js docs/src/public/ && cp dist/theme.js docs/src/public/ && cp dist/breadboard/runner.js docs/src/public/breadboard/",
     "docs:sync": "./scripts/sync-docs-examples.sh",
     "docs:dev": "pnpm docs:prepare && (pnpm --dir docs dev & sleep 2 && pnpm docs:sync)",
     "docs:build": "pnpm docs:prepare && pnpm --dir docs build && pnpm docs:sync",
