@@ -62,7 +62,7 @@ export class LitFlow extends (
         height: 100%;
         overflow: hidden;
         position: relative;
-        background-color: var(--md-sys-color-background);
+        background-color: var(--lit-flow-bg, var(--md-sys-color-background));
         color: var(--md-sys-color-on-background);
         font-family: var(--md-sys-typescale-body-medium-font);
       }
@@ -82,7 +82,8 @@ export class LitFlow extends (
 
       .xyflow__renderer.has-grid {
         background-image: radial-gradient(
-          var(--md-sys-color-outline-variant) 1px,
+          var(--lit-flow-grid-dot-color, var(--md-sys-color-outline-variant))
+            1px,
           transparent 0
         );
         background-size: 20px 20px;
@@ -117,11 +118,14 @@ export class LitFlow extends (
         display: block;
         background: var(--lit-flow-node-bg);
         border: 1px solid var(--lit-flow-node-border);
-        padding: 12px;
-        border-radius: var(--md-sys-shape-corner-small);
+        padding: var(--lit-flow-node-padding, 12px);
+        border-radius: var(
+          --lit-flow-node-radius,
+          var(--md-sys-shape-corner-small)
+        );
         min-width: 120px;
         text-align: center;
-        box-shadow: var(--md-sys-elevation-1);
+        box-shadow: var(--lit-flow-node-shadow, var(--md-sys-elevation-1));
         box-sizing: border-box;
         color: var(--lit-flow-node-text);
         font-size: var(--md-sys-typescale-body-medium-size);
@@ -165,16 +169,21 @@ export class LitFlow extends (
       .xyflow__node[selected] {
         border-color: var(--lit-flow-node-selected-border);
         border-width: 3px;
-        box-shadow: var(--md-sys-elevation-3);
+        box-shadow: var(
+          --lit-flow-node-selected-shadow,
+          var(--md-sys-elevation-3)
+        );
         margin: -2px; /* Offset the border width increase to prevent layout shift */
       }
 
       .xyflow__node[type='input'] {
-        border-top: 4px solid var(--md-sys-color-primary);
+        border-top: 4px solid
+          var(--lit-flow-node-input-accent, var(--md-sys-color-primary));
       }
 
       .xyflow__node[type='output'] {
-        border-bottom: 4px solid var(--md-sys-color-secondary);
+        border-bottom: 4px solid
+          var(--lit-flow-node-output-accent, var(--md-sys-color-secondary));
       }
 
       .xyflow__node:active {
@@ -263,13 +272,14 @@ export class LitFlow extends (
       }
 
       .xyflow__edge-label {
-        background: var(--md-sys-color-surface);
-        color: var(--md-sys-color-on-surface);
+        background: var(--lit-flow-edge-label-bg, var(--md-sys-color-surface));
+        color: var(--lit-flow-edge-label-text, var(--md-sys-color-on-surface));
         padding: 2px 6px;
         border-radius: var(--md-sys-shape-corner-extra-small);
         font-size: var(--md-sys-typescale-label-small-size);
         font-family: var(--md-sys-typescale-body-medium-font);
-        border: 1px solid var(--md-sys-color-outline-variant);
+        border: 1px solid
+          var(--lit-flow-edge-label-border, var(--md-sys-color-outline-variant));
         white-space: pre-line;
         text-align: center;
         line-height: 1.25;
@@ -410,6 +420,9 @@ export class LitFlow extends (
 
   @property({type: String, attribute: 'selection-mode'})
   selectionMode: 'pan' | 'select' = 'pan';
+
+  @property({type: String, attribute: 'color-mode', reflect: true})
+  colorMode: 'light' | 'dark' | 'system' = 'light';
 
   @property({
     type: Boolean,

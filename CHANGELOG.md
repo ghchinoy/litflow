@@ -2,6 +2,18 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.8.0] - 2026-12-31
+
+### Added
+- **Built-in Dark Mode (`color-mode="light" | "dark" | "system"`)**: Added reflected `colorMode` property on `<lit-flow>` and full Material 3 dark-theme token palettes in `src/theme.ts` (including automatic `prefers-color-scheme: dark` support under `color-mode="system"`).
+- **Complete `--lit-flow-*` Semantic Token Contract**: Added and wired `--lit-flow-bg`, `--lit-flow-grid-dot-color`, `--lit-flow-node-input-accent`, `--lit-flow-node-output-accent`, `--lit-flow-node-padding`, `--lit-flow-node-radius`, `--lit-flow-node-shadow`, `--lit-flow-node-selected-shadow`, `--lit-flow-edge-label-*`, `--lit-flow-controls-*`, `--lit-flow-minimap-*`, and `--lit-flow-chiclet-generative-*` across `<lit-flow>`, `<lit-node>`, `<lit-controls>`, `<lit-minimap>`, `<lit-schema-node>`, and `<lit-chiclet>`.
+- **Theming Showcase & Token Reference**: Added [examples/theming/index.html](./examples/theming/index.html) (Material 3 Light/Dark/System + Blueprint Cyan + Warm Editorial brand presets) and a complete token reference table in `docs/src/reference/index.md`.
+
+### Fixed
+- **Shadow DOM `:host` Leak in `<lit-schema-node>`**: Scoped Light-DOM styles in `src/lit-schema-node.ts` to `lit-schema-node` instead of `:host` so schema nodes no longer overwrite `<lit-flow>`'s dark/custom tokens with hardcoded light-mode hex colors.
+- **Child Token Inheritance in `<lit-chiclet>`**: Removed re-declared `m3Tokens` on `src/lit-chiclet.ts` and replaced hardcoded purple hex values with theme-inheriting tokens so chiclets adapt automatically to dark and custom themes.
+- **Missing M3 Tokens & Double Node Padding**: Defined previously missing M3 tokens (`title-small-*`, `label-medium-font`, `surface-container-lowest`, `surface-container-highest`, `tertiary-*`) in `src/theme.ts` and removed redundant inner `padding: 12px` on `<lit-node>`'s `.content-wrapper`.
+
 ## [0.7.1] - 2026-12-31
 
 ### Fixed

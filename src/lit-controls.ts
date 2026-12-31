@@ -18,11 +18,12 @@ export class LitControls extends (
       display: flex;
       flex-direction: column;
       gap: 2px;
-      background: var(--md-sys-color-surface);
+      background: var(--lit-flow-controls-bg, var(--md-sys-color-surface));
       padding: 4px;
       border-radius: var(--md-sys-shape-corner-small);
       box-shadow: var(--md-sys-elevation-1);
-      border: 1px solid var(--md-sys-color-outline-variant);
+      border: 1px solid
+        var(--lit-flow-controls-border, var(--md-sys-color-outline-variant));
     }
 
     button {
@@ -36,15 +37,24 @@ export class LitControls extends (
       border-radius: var(--md-sys-shape-corner-extra-small);
       cursor: pointer;
       padding: 0;
-      color: var(--md-sys-color-on-surface-variant);
+      color: var(
+        --lit-flow-controls-button-text,
+        var(--md-sys-color-on-surface-variant)
+      );
       transition:
         background-color 0.2s ease,
         color 0.2s ease;
     }
 
     button:hover {
-      background: var(--md-sys-color-secondary-container);
-      color: var(--md-sys-color-on-secondary-container);
+      background: var(
+        --lit-flow-controls-button-hover-bg,
+        var(--md-sys-color-secondary-container)
+      );
+      color: var(
+        --lit-flow-controls-button-hover-text,
+        var(--md-sys-color-on-secondary-container)
+      );
     }
 
     button svg {

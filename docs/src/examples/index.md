@@ -27,6 +27,7 @@ Explore the capabilities of LitFlow through these live interactive examples.
 - **[Edge Markers](edge-markers/)**: Showcasing arrowheads, bidirectional edges, and edge labels.
 - **[Marquee Selection](marquee-selection/)**: Selecting multiple nodes and edges by dragging a selection box.
 - **[Multiple Handles](multiple-handles/)**: Managing complex connectivity with multiple target and source handles.
+- **[Theming & Dark Mode](theming/)**: Built-in `color-mode` (`light`, `dark`, `system`) plus custom `--lit-flow-*` brand themes.
 
 ## Advanced Patterns
 

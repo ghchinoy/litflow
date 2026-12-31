@@ -1,0 +1,221 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Theming & Dark Mode - LitFlow</title>
+    <style>
+      body, html {
+        margin: 0;
+        padding: 0;
+        width: 100%;
+        height: 100%;
+        overflow: hidden;
+        font-family: system-ui, -apple-system, sans-serif;
+      }
+      #app {
+        width: 100vw;
+        height: 100vh;
+        display: flex;
+        flex-direction: column;
+      }
+      .toolbar {
+        padding: 10px 16px;
+        background: #ffffff;
+        border-bottom: 1px solid #e4e4e7;
+        display: flex;
+        gap: 10px;
+        align-items: center;
+        flex-wrap: wrap;
+        z-index: 20;
+      }
+      .back-link {
+        text-decoration: none;
+        color: #18181b;
+        font-size: 14px;
+        font-weight: 600;
+        margin-right: 8px;
+      }
+      .toolbar button {
+        padding: 6px 12px;
+        border-radius: 6px;
+        border: 1px solid #d4d4d8;
+        background: #f4f4f5;
+        color: #18181b;
+        font-size: 12px;
+        font-weight: 500;
+        cursor: pointer;
+      }
+      .toolbar button.active {
+        background: #18181b;
+        color: #ffffff;
+        border-color: #18181b;
+      }
+      .flow-container {
+        flex: 1;
+        position: relative;
+      }
+
+      /* Custom Brand Theme Presets via --lit-flow-* CSS custom properties */
+      lit-flow.theme-blueprint {
+        --lit-flow-bg: #07192f;
+        --lit-flow-grid-dot-color: rgba(56, 189, 248, 0.28);
+        --lit-flow-node-bg: #0c2748;
+        --lit-flow-node-border: #38bdf8;
+        --lit-flow-node-selected-border: #facc15;
+        --lit-flow-node-text: #e0f2fe;
+        --lit-flow-node-input-accent: #38bdf8;
+        --lit-flow-node-output-accent: #34d399;
+        --lit-flow-node-radius: 4px;
+        --lit-flow-edge-stroke: #7dd3fc;
+        --lit-flow-edge-selected-stroke: #facc15;
+        --lit-flow-edge-label-bg: #0c2748;
+        --lit-flow-edge-label-text: #bae6fd;
+        --lit-flow-edge-label-border: #38bdf8;
+        --lit-flow-handle-source: #38bdf8;
+        --lit-flow-handle-target: #facc15;
+        --lit-flow-handle-outline: #07192f;
+        --lit-flow-controls-bg: #0c2748;
+        --lit-flow-controls-border: #38bdf8;
+        --lit-flow-controls-button-text: #e0f2fe;
+        --lit-flow-minimap-bg: #0c2748;
+        --lit-flow-minimap-border: #38bdf8;
+        --lit-flow-minimap-node-fill: #1d4ed8;
+        --lit-flow-minimap-node-stroke: #7dd3fc;
+        --md-sys-color-surface-container-high: #12345c;
+        --md-sys-color-on-surface-variant: #bae6fd;
+      }
+
+      lit-flow.theme-editorial {
+        --lit-flow-bg: #faf6f0;
+        --lit-flow-grid-dot-color: #d6ccc2;
+        --lit-flow-node-bg: #fffdf9;
+        --lit-flow-node-border: #c9bfb5;
+        --lit-flow-node-selected-border: #9a3412;
+        --lit-flow-node-text: #292524;
+        --lit-flow-node-input-accent: #9a3412;
+        --lit-flow-node-output-accent: #57534e;
+        --lit-flow-node-radius: 14px;
+        --lit-flow-edge-stroke: #78716c;
+        --lit-flow-edge-selected-stroke: #9a3412;
+        --lit-flow-edge-label-bg: #fffdf9;
+        --lit-flow-edge-label-text: #44403c;
+        --lit-flow-edge-label-border: #c9bfb5;
+        --lit-flow-handle-source: #78716c;
+        --lit-flow-handle-target: #9a3412;
+        --lit-flow-handle-outline: #fffdf9;
+        --lit-flow-controls-bg: #fffdf9;
+        --lit-flow-controls-border: #c9bfb5;
+        --lit-flow-controls-button-text: #292524;
+        --lit-flow-minimap-bg: #fffdf9;
+        --lit-flow-minimap-border: #c9bfb5;
+        --md-sys-color-surface-container-high: #f5ebe0;
+        --md-sys-color-on-surface-variant: #57534e;
+      }
+    </style>
+  </head>
+  <body>
+    <div id="app">
+      <div class="toolbar">
+        <a href="../index.html" class="back-link">← Back to Examples</a>
+        <button type="button" id="preset-light" class="active">Material 3 Light</button>
+        <button type="button" id="preset-dark">Material 3 Dark</button>
+        <button type="button" id="preset-system">System (Auto)</button>
+        <button type="button" id="preset-blueprint">Blueprint Cyan</button>
+        <button type="button" id="preset-editorial">Warm Editorial</button>
+      </div>
+      <div class="flow-container">
+        <lit-flow
+          id="flow"
+          color-mode="light"
+          layout-direction="LR"
+          show-controls
+          show-minimap
+          show-grid
+          auto-fit
+        ></lit-flow>
+      </div>
+    </div>
+    <script type="module">
+      import '../../src/index.ts';
+
+      const flow = document.getElementById('flow');
+      flow.nodeTypes = {
+        ...flow.nodeTypes,
+        schema: 'lit-schema-node',
+      };
+
+      flow.nodes = [
+        {
+          id: 'start',
+          type: 'input',
+          position: { x: 40, y: 120 },
+          data: { label: 'Source Input\n(color-mode aware)' },
+        },
+        {
+          id: 'schema',
+          type: 'schema',
+          position: { x: 280, y: 60 },
+          data: {
+            label: 'Schema Transform',
+            prompt: 'Summarize graph',
+            summary: 'Ready',
+            inputSchema: {
+              properties: {
+                prompt: { title: 'Prompt', behavior: ['llm-content'] },
+              },
+            },
+            outputSchema: {
+              properties: {
+                summary: { title: 'Summary' },
+              },
+            },
+          },
+        },
+        {
+          id: 'end',
+          type: 'output',
+          position: { x: 600, y: 120 },
+          data: { label: 'Themed Output\n(CSS Tokens)' },
+        },
+      ];
+
+      flow.edges = [
+        {
+          id: 'e1',
+          source: 'start',
+          target: 'schema',
+          targetHandle: 'prompt',
+          label: 'JSON',
+          markerEnd: 'arrowclosed',
+        },
+        {
+          id: 'e2',
+          source: 'schema',
+          sourceHandle: 'summary',
+          target: 'end',
+          label: 'Stream',
+          animated: true,
+          markerEnd: 'arrowclosed',
+        },
+      ];
+
+      const presets = {
+        'preset-light': { colorMode: 'light', className: '' },
+        'preset-dark': { colorMode: 'dark', className: '' },
+        'preset-system': { colorMode: 'system', className: '' },
+        'preset-blueprint': { colorMode: 'dark', className: 'theme-blueprint' },
+        'preset-editorial': { colorMode: 'light', className: 'theme-editorial' },
+      };
+
+      const buttons = Object.keys(presets).map((id) => document.getElementById(id));
+      for (const [id, cfg] of Object.entries(presets)) {
+        document.getElementById(id).addEventListener('click', (e) => {
+          flow.colorMode = cfg.colorMode;
+          flow.className = cfg.className;
+          buttons.forEach((b) => b.classList.toggle('active', b === e.currentTarget));
+        });
+      }
+    </script>
+  </body>
+</html>

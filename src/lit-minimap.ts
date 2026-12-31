@@ -25,8 +25,9 @@ export class LitMinimap extends (
       right: 16px;
       bottom: 16px;
       z-index: 5;
-      background: var(--md-sys-color-surface);
-      border: 1px solid var(--md-sys-color-outline-variant);
+      background: var(--lit-flow-minimap-bg, var(--md-sys-color-surface));
+      border: 1px solid
+        var(--lit-flow-minimap-border, var(--md-sys-color-outline-variant));
       border-radius: var(--md-sys-shape-corner-small);
       box-shadow: var(--md-sys-elevation-1);
       overflow: hidden;
@@ -37,8 +38,14 @@ export class LitMinimap extends (
     }
 
     .minimap-node {
-      fill: var(--md-sys-color-surface-variant);
-      stroke: var(--md-sys-color-outline-variant);
+      fill: var(
+        --lit-flow-minimap-node-fill,
+        var(--md-sys-color-surface-variant)
+      );
+      stroke: var(
+        --lit-flow-minimap-node-stroke,
+        var(--md-sys-color-outline-variant)
+      );
       stroke-width: 0.5;
     }
 

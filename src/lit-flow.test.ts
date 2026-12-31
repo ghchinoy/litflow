@@ -472,4 +472,29 @@ describe('applyNodeChanges, applyEdgeChanges, snapToGrid, and selection', () => 
     expect(d).toMatch(/M\s*50[,\s]+40/);
     expect(d).toMatch(/150[,\s]+100$/);
   });
+
+  test('reflects color-mode attribute and keeps schema-node styles scoped without :host leaks', async () => {
+    const flow = await fixture<LitFlow>(
+      html`<lit-flow color-mode="dark"></lit-flow>`,
+    );
+    expect(flow.colorMode).toBe('dark');
+    expect(flow.getAttribute('color-mode')).toBe('dark');
+
+    flow.nodeTypes = {...flow.nodeTypes, schema: 'lit-schema-node'};
+    flow.nodes = [
+      {
+        id: 's1',
+        type: 'schema',
+        position: {x: 0, y: 0},
+        data: {label: 'Schema'},
+      },
+    ];
+    await flow.updateComplete;
+
+    const schemaStyle = flow.shadowRoot?.querySelector(
+      'lit-schema-node style',
+    )?.textContent;
+    expect(schemaStyle).toBeTruthy();
+    expect(schemaStyle).not.toContain(':host');
+  });
 });

@@ -209,9 +209,15 @@ const ALL_EXAMPLES: Array<{
     expectedNodes: 5,
     expectedEdges: 2,
   },
+  {
+    name: 'theming',
+    path: '/examples/theming/index.html',
+    expectedNodes: 3,
+    expectedEdges: 2,
+  },
 ];
 
-test.describe('All 19 LitFlow examples smoke & geometry invariants', () => {
+test.describe('All 20 LitFlow examples smoke & geometry invariants', () => {
   for (const example of ALL_EXAMPLES) {
     test(`${example.name} renders without errors or overlapping nodes`, async ({
       page,
@@ -613,6 +619,49 @@ test.describe('Deep behavioral & regression tests', () => {
     expect(endpoint).not.toBeNull();
     expect(Math.abs(endpoint!.screenX - targetX)).toBeLessThan(8);
     expect(Math.abs(endpoint!.screenY - targetY)).toBeLessThan(8);
+    assertClean();
+  });
+
+  test('theming switches color-mode dark and custom brand presets across nodes and controls', async ({
+    page,
+  }) => {
+    const assertClean = attachInvariants(page);
+    await page.goto('/examples/theming/index.html');
+    await page.waitForTimeout(400);
+
+    const getBgColors = () =>
+      page.evaluate(() => {
+        const flow = document.getElementById('flow')!;
+        const node = flow.shadowRoot!.querySelector(
+          '.xyflow__node[data-id="start"]',
+        ) as HTMLElement;
+        const schemaBox = flow.shadowRoot!.querySelector(
+          'lit-schema-node .node-container',
+        ) as HTMLElement;
+        return {
+          colorMode: flow.getAttribute('color-mode'),
+          hostBg: getComputedStyle(flow).backgroundColor,
+          nodeBg: getComputedStyle(node).backgroundColor,
+          schemaBg: getComputedStyle(schemaBox).backgroundColor,
+        };
+      });
+
+    const light = await getBgColors();
+    expect(light.colorMode).toBe('light');
+
+    await page.click('#preset-dark');
+    await page.waitForTimeout(150);
+    const dark = await getBgColors();
+    expect(dark.colorMode).toBe('dark');
+    expect(dark.hostBg).not.toBe(light.hostBg);
+    expect(dark.nodeBg).not.toBe(light.nodeBg);
+    expect(dark.schemaBg).not.toBe(light.schemaBg);
+
+    await page.click('#preset-blueprint');
+    await page.waitForTimeout(150);
+    const blueprint = await getBgColors();
+    expect(blueprint.hostBg).toBe('rgb(7, 25, 47)');
+    expect(blueprint.nodeBg).toBe('rgb(12, 39, 72)');
     assertClean();
   });
 });

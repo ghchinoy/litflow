@@ -48,29 +48,29 @@ export class LitSchemaNode extends LitElement {
 
     return html`
       <style>
-        :host {
-          --md-sys-color-surface-container: #f3edf7;
-          --md-sys-color-on-surface: #1b1b1f;
-          --md-sys-color-outline: #74777f;
-          --md-sys-color-surface-container-high: #ece6f0;
-          --md-sys-color-outline-variant: #c4c6d0;
-          --md-sys-color-on-surface-variant: #44474f;
-          --md-sys-color-primary: #005ac1;
-          --md-sys-color-error: #ba1a1a;
-          --md-sys-shape-corner-medium: 12px;
-          --md-sys-elevation-1: 0px 1px 3px 1px rgba(0, 0, 0, 0.15);
+        lit-schema-node {
           display: block;
         }
 
-        .node-container {
+        lit-schema-node .node-container {
           display: flex;
           flex-direction: column;
           min-width: 200px;
-          background: var(--md-sys-color-surface-container);
-          color: var(--md-sys-color-on-surface);
-          border: 1px solid var(--md-sys-color-outline);
-          border-radius: var(--md-sys-shape-corner-medium);
-          box-shadow: var(--md-sys-elevation-1);
+          background: var(
+            --lit-flow-node-bg,
+            var(--md-sys-color-surface-container, #f3edf7)
+          );
+          color: var(
+            --lit-flow-node-text,
+            var(--md-sys-color-on-surface, #1b1b1f)
+          );
+          border: 1px solid
+            var(--lit-flow-node-border, var(--md-sys-color-outline, #74777f));
+          border-radius: var(--md-sys-shape-corner-medium, 12px);
+          box-shadow: var(
+            --lit-flow-node-shadow,
+            var(--md-sys-elevation-1, 0px 1px 3px 1px rgba(0, 0, 0, 0.15))
+          );
           box-sizing: border-box;
           position: relative;
           transition:
@@ -78,42 +78,54 @@ export class LitSchemaNode extends LitElement {
             box-shadow 0.2s;
         }
 
-        .node-container.working {
-          border-color: var(--md-sys-color-primary);
-          box-shadow: 0 0 8px rgba(0, 90, 193, 0.4);
+        lit-schema-node .node-container.working {
+          border-color: var(--md-sys-color-primary, #005ac1);
+          box-shadow: 0 0 10px
+            color-mix(
+              in srgb,
+              var(--md-sys-color-primary, #005ac1) 45%,
+              transparent
+            );
         }
 
-        .node-container.error {
-          border-color: var(--md-sys-color-error);
+        lit-schema-node .node-container.error {
+          border-color: var(--md-sys-color-error, #ba1a1a);
         }
 
-        /* Selected state style injection from parent would be needed, or we check attribute manually */
-        :host([selected]) .node-container {
-          border: 2px solid var(--md-sys-color-primary);
+        lit-schema-node[selected] .node-container {
+          border: 2px solid
+            var(
+              --lit-flow-node-selected-border,
+              var(--md-sys-color-primary, #005ac1)
+            );
           margin: -1px;
         }
 
-        .header {
-          background: var(--md-sys-color-surface-container-high);
+        lit-schema-node .header {
+          background: var(--md-sys-color-surface-container-high, #ece6f0);
           padding: 12px 16px;
           font-weight: 500;
-          border-bottom: 1px solid var(--md-sys-color-outline-variant);
+          border-bottom: 1px solid
+            var(
+              --lit-flow-node-border,
+              var(--md-sys-color-outline-variant, #c4c6d0)
+            );
           display: flex;
           align-items: center;
           gap: 8px;
-          border-radius: var(--md-sys-shape-corner-medium)
-            var(--md-sys-shape-corner-medium) 0 0;
+          border-radius: var(--md-sys-shape-corner-medium, 12px)
+            var(--md-sys-shape-corner-medium, 12px) 0 0;
           margin: 0;
         }
 
-        .content {
+        lit-schema-node .content {
           padding: 16px;
           display: flex;
           flex-direction: column;
           gap: 12px;
         }
 
-        .port {
+        lit-schema-node .port {
           position: relative;
           display: flex;
           align-items: center;
@@ -121,36 +133,36 @@ export class LitSchemaNode extends LitElement {
           width: 100%;
         }
 
-        .port.input {
+        lit-schema-node .port.input {
           justify-content: flex-start;
         }
 
-        .port.output {
+        lit-schema-node .port.output {
           justify-content: flex-end;
         }
 
         /* Handle Positioning */
-        lit-handle {
+        lit-schema-node lit-handle {
           position: absolute;
           z-index: 10;
         }
 
-        .port.input lit-handle {
+        lit-schema-node .port.input lit-handle {
           left: -22px !important;
           top: 50%;
           transform: translateY(-50%);
         }
 
-        .port.output lit-handle {
+        lit-schema-node .port.output lit-handle {
           left: auto !important;
           right: -22px !important;
           top: 50%;
           transform: translateY(-50%);
         }
 
-        label {
+        lit-schema-node label {
           font-size: 12px;
-          color: var(--md-sys-color-on-surface-variant);
+          color: var(--md-sys-color-on-surface-variant, #44474f);
           pointer-events: none;
         }
       </style>

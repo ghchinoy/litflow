@@ -53,11 +53,11 @@ export class LitNode extends (
       }
       <div
         class="content-wrapper"
-        style="padding: 12px; display: flex; flex-direction: column; gap: 4px; pointer-events: none;"
+        style="padding: 2px 4px; display: flex; flex-direction: column; gap: 4px; pointer-events: none;"
       >
         <div
           class="headline"
-          style="font-size: var(--md-sys-typescale-title-small-size); font-weight: var(--md-sys-typescale-title-small-weight); color: var(--md-sys-color-on-surface); font-family: var(--md-sys-typescale-title-small-font); line-height: 1.35;"
+          style="font-size: var(--md-sys-typescale-title-small-size); font-weight: var(--md-sys-typescale-title-small-weight); color: var(--lit-flow-node-text, var(--md-sys-color-on-surface)); font-family: var(--md-sys-typescale-title-small-font); line-height: 1.35;"
         >
           <slot name="headline" style="white-space: pre-line;"
             >${this.label}</slot

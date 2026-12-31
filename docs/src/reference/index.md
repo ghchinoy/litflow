@@ -50,6 +50,7 @@ Technical documentation for the LitFlow API, components, and properties.
 | `zoomOnPinch` | `zoom-on-pinch` | `boolean` | `true` | Enable/disable zoom on pinch. |
 | `zoomOnDoubleClick` | `zoom-on-double-click` | `boolean` | `true` | Enable/disable zoom on double click. |
 | `selectionMode` | `selection-mode` | `'pan' \| 'select'` | `'pan'` | Default interaction mode for background dragging. |
+| `colorMode` | `color-mode` | `'light' \| 'dark' \| 'system'` | `'light'` | Built-in Material 3 light/dark theme mode (`system` follows `prefers-color-scheme`). |
 | `promptOnDrop` | `prompt-on-drop` | `boolean` | `false` | Whether to prompt for a label when a node is dropped. |
 | `snapToGrid` | `snap-to-grid` | `boolean` | `false` | Snap dragged, dropped, and keyboard-nudged node positions to `snapGrid`. |
 | `snapGrid` | - | `[number, number]` | `[15, 15]` | Grid `[x, y]` spacing used when `snapToGrid` is enabled. |
@@ -140,3 +141,26 @@ LitFlow exports xyflow-compatible immutable change reducers from `@ghchinoy/litf
 
 - `applyNodeChanges(changes, nodes)` — applies `'position'`, `'dimensions'`, `'select'`, `'remove'`, `'add'`, and `'replace'` changes.
 - `applyEdgeChanges(changes, edges)` — applies `'select'`, `'remove'`, `'add'`, and `'replace'` changes.
+
+## Theming & CSS Custom Properties
+
+Set `color-mode="dark"` or `color-mode="system"` on `<lit-flow>` for built-in Material 3 dark theming, or override semantic `--lit-flow-*` tokens directly on `lit-flow`:
+
+| Token | Default | Description |
+|-------|---------|-------------|
+| `--lit-flow-bg` | `var(--md-sys-color-background)` | Canvas background color. |
+| `--lit-flow-grid-dot-color` | `var(--md-sys-color-outline-variant)` | Background grid dot color. |
+| `--lit-flow-node-bg` | `var(--md-sys-color-surface)` | Default and schema node card surface. |
+| `--lit-flow-node-border` | `var(--md-sys-color-outline-variant)` | Node border color. |
+| `--lit-flow-node-selected-border` | `var(--md-sys-color-primary)` | Selected node border color. |
+| `--lit-flow-node-text` | `var(--md-sys-color-on-surface)` | Node label text color. |
+| `--lit-flow-node-input-accent` | `var(--md-sys-color-primary)` | Top border accent for `type="input"` nodes. |
+| `--lit-flow-node-output-accent` | `var(--md-sys-color-secondary)` | Bottom border accent for `type="output"` nodes. |
+| `--lit-flow-node-padding` | `12px` | Inner padding for default `<lit-node>` cards. |
+| `--lit-flow-node-radius` | `var(--md-sys-shape-corner-small)` | Node card corner radius. |
+| `--lit-flow-edge-stroke` | `var(--md-sys-color-outline-variant)` | Edge line and arrow marker color. |
+| `--lit-flow-edge-selected-stroke` | `var(--md-sys-color-primary)` | Selected edge line and marker color. |
+| `--lit-flow-edge-label-bg` / `-text` / `-border` | M3 surface/on-surface/outline | Edge midpoint label pill tokens. |
+| `--lit-flow-handle-source` / `-target` / `-outline` | M3 secondary/primary/surface | Port dot fill and outline ring colors. |
+| `--lit-flow-controls-bg` / `-border` / `-button-text` | M3 surface/outline/on-surface-variant | `<lit-controls>` panel and icon colors. |
+| `--lit-flow-minimap-bg` / `-border` / `-node-fill` / `-mask` | M3 surface/outline/surface-variant | `<lit-minimap>` styling tokens. |
