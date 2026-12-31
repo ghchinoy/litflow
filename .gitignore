@@ -10,8 +10,9 @@ docs/src/public/theme.js
 docs/src/public/breadboard/
 docs/_site/
 
-# Visual audit screenshots
+# Visual audit screenshots & Riptide sessions
 .audit-screenshots/
+sessions/
 
 # Playwright artifacts
 playwright-report/
