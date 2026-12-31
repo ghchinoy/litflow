@@ -60,6 +60,12 @@ Technical documentation for the LitFlow API, components, and properties.
 | `layoutDirection` | `layout-direction` | `'LR' \| 'TB'` | `'LR'` | The primary flow direction for hierarchical/tree layouts. |
 | `layoutPadding` | `layout-padding` | `number` | `40` | Padding between nodes in automatic layout. |
 | `autoFit` | `auto-fit` | `boolean` | `false` | Automatically trigger `fitView` on graph changes. |
+| `minZoom` | `min-zoom` | `number` | `0.2` | Minimum allowed viewport zoom level (dynamically updates pan/zoom scale extent). |
+| `maxZoom` | `max-zoom` | `number` | `2` | Maximum allowed viewport zoom level (dynamically updates pan/zoom scale extent). |
+| `fitViewPadding` | `fit-view-padding` | `number` | `50` | Default padding (px) used by `fitView()` and `auto-fit`. |
+| `fitViewDuration` | `fit-view-duration` | `number` | `400` | Default animation duration (ms) for `fitView()` (`0` for instant snap on load). |
+| `fitViewMinZoom` | `fit-view-min-zoom` | `number \| undefined` | `minZoom` | Optional minimum zoom bound during `fitView()`. |
+| `fitViewMaxZoom` | `fit-view-max-zoom` | `number` | `1` | Maximum zoom bound during `fitView()` (defaults to `1` so small graphs don't over-zoom). |
 | `focusNode` | `focus-node` | `string` | `null` | Declaratively isolate a subgraph starting from this node ID. |
 | `focusDirection` | `focus-direction` | `'downstream' \| 'upstream' \| 'both'` | `'downstream'` | The direction of traversal for declarative isolation. |
 
@@ -70,7 +76,7 @@ The `<lit-flow>` element exposes the following imperative methods:
 | Method | Arguments | Description |
 |--------|-----------|-------------|
 | `project` | `(pos: {x, y})` | Translates screen coordinates to canvas coordinates. |
-| `fitView` | `(padding?: number, duration?: number)` | Centers and zooms the viewport to fit all visible nodes. |
+| `fitView` | `(optionsOrPadding?: number \| FitViewOptions, duration?: number)` | Centers and zooms the viewport to fit all visible nodes (`FitViewOptions`: `{ padding?, duration?, minZoom?, maxZoom? }`). |
 | `isolateSubgraph` | `(id: string, dir?: string)` | Programmatically hide all nodes not connected to the target ID. |
 | `clearIsolation` | - | Restores visibility to all hidden nodes and edges. |
 

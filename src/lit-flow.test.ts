@@ -497,4 +497,64 @@ describe('applyNodeChanges, applyEdgeChanges, snapToGrid, and selection', () => 
     expect(schemaStyle).toBeTruthy();
     expect(schemaStyle).not.toContain(':host');
   });
+
+  test('fitView respects configurable minZoom, maxZoom, fitViewPadding, fitViewDuration, and options object', async () => {
+    const flow = await fixture<LitFlow>(html`
+      <lit-flow
+        min-zoom="0.1"
+        max-zoom="3"
+        fit-view-padding="20"
+        fit-view-duration="0"
+        fit-view-max-zoom="1.5"
+      ></lit-flow>
+    `);
+
+    expect(flow.minZoom).toBe(0.1);
+    expect(flow.maxZoom).toBe(3);
+    expect(flow.fitViewPadding).toBe(20);
+    expect(flow.fitViewDuration).toBe(0);
+    expect(flow.fitViewMaxZoom).toBe(1.5);
+
+    Object.defineProperty(flow, 'offsetWidth', {
+      value: 600,
+      configurable: true,
+    });
+    Object.defineProperty(flow, 'offsetHeight', {
+      value: 400,
+      configurable: true,
+    });
+
+    const setViewport = vi.fn().mockResolvedValue(true);
+    const setScaleExtent = vi.fn();
+    (flow as any)._panZoom = {setViewport, setScaleExtent, destroy: vi.fn()};
+
+    flow.nodes = [
+      {
+        id: '1',
+        position: {x: 0, y: 0},
+        measured: {width: 100, height: 50},
+        data: {label: 'Small'},
+      },
+    ];
+    await flow.updateComplete;
+
+    // Declarative attributes: max zoom 1.5, duration 0
+    await flow.fitView();
+    expect(setViewport).toHaveBeenLastCalledWith(
+      expect.objectContaining({zoom: 1.5}),
+      {duration: 0},
+    );
+
+    // Imperative FitViewOptions override
+    await flow.fitView({maxZoom: 0.75, duration: 150, padding: 40});
+    expect(setViewport).toHaveBeenLastCalledWith(
+      expect.objectContaining({zoom: 0.75}),
+      {duration: 150},
+    );
+
+    // Updating minZoom/maxZoom syncs scale extent dynamically
+    flow.maxZoom = 4;
+    await flow.updateComplete;
+    expect(setScaleExtent).toHaveBeenCalledWith([0.1, 4]);
+  });
 });

@@ -49,6 +49,13 @@ interface LayoutNode extends NodeBase {
   position: {x: number; y: number};
 }
 
+export interface FitViewOptions {
+  padding?: number;
+  duration?: number;
+  minZoom?: number;
+  maxZoom?: number;
+}
+
 @customElement('lit-flow')
 export class LitFlow extends (
   SignalWatcher as <T extends Constructor<LitElement>>(base: T) => T
@@ -448,6 +455,24 @@ export class LitFlow extends (
     converter: boolConverter,
   })
   autoFit = false;
+
+  @property({type: Number, attribute: 'min-zoom'})
+  minZoom = 0.2;
+
+  @property({type: Number, attribute: 'max-zoom'})
+  maxZoom = 2;
+
+  @property({type: Number, attribute: 'fit-view-padding'})
+  fitViewPadding = 50;
+
+  @property({type: Number, attribute: 'fit-view-duration'})
+  fitViewDuration = 400;
+
+  @property({type: Number, attribute: 'fit-view-min-zoom'})
+  fitViewMinZoom?: number;
+
+  @property({type: Number, attribute: 'fit-view-max-zoom'})
+  fitViewMaxZoom = 1;
 
   @property({type: String, attribute: 'focus-node'})
   focusNode: string | null = null;
@@ -969,12 +994,35 @@ export class LitFlow extends (
   }
 
   /**
-   * Fits the view to the current nodes.
-   * @param padding Optional padding in pixels (default: 50)
-   * @param duration Optional animation duration in ms (default: 400)
+   * Fits the view to the current visible nodes.
+   * Supports both positional `(padding, duration)` and an options object
+   * `{ padding, duration, minZoom, maxZoom }`. Omitted values fall back to the
+   * element's `fit-view-*`, `min-zoom`, and `max-zoom` properties.
    */
-  async fitView(padding = 50, duration = 400) {
+  async fitView(
+    optionsOrPadding?: number | FitViewOptions,
+    durationArg?: number,
+  ) {
     if (!this._panZoom || this.nodes.length === 0) return;
+
+    const opts: FitViewOptions =
+      typeof optionsOrPadding === 'object' && optionsOrPadding !== null
+        ? optionsOrPadding
+        : {
+            padding: optionsOrPadding,
+            duration: durationArg,
+          };
+
+    const padding = opts.padding ?? this.fitViewPadding;
+    const duration = opts.duration ?? this.fitViewDuration;
+    const effectiveMinZoom = Math.max(
+      this.minZoom,
+      opts.minZoom ?? this.fitViewMinZoom ?? this.minZoom,
+    );
+    const effectiveMaxZoom = Math.min(
+      this.maxZoom,
+      opts.maxZoom ?? this.fitViewMaxZoom,
+    );
 
     const visibleNodes = Array.from(this._state.nodeLookup.values()).filter(
       (n) => !n.hidden,
@@ -1009,8 +1057,10 @@ export class LitFlow extends (
     const zoomY =
       graphHeight > 0 ? (containerHeight - padding * 2) / graphHeight : 1;
 
-    // Smart Zoom: Only zoom out if it doesn't fit at 1:1. Never zoom in past 1:1.
-    const zoom = Math.max(0.1, Math.min(zoomX, zoomY, 1));
+    const zoom = Math.max(
+      effectiveMinZoom,
+      Math.min(zoomX, zoomY, effectiveMaxZoom),
+    );
 
     const x = (containerWidth - graphWidth * zoom) / 2 - minX * zoom;
     const y = (containerHeight - graphHeight * zoom) / 2 - minY * zoom;
@@ -1115,8 +1165,8 @@ export class LitFlow extends (
 
       this._panZoom = XYPanZoom({
         domNode: this._renderer,
-        minZoom: 0.5,
-        maxZoom: 2,
+        minZoom: this.minZoom,
+        maxZoom: this.maxZoom,
         translateExtent: this._state.nodeExtent,
         viewport: this.viewport,
         onDraggingChange: () => {},
@@ -1140,6 +1190,13 @@ export class LitFlow extends (
       changedProperties.has('nodesDraggable')
     ) {
       this._setupDrags();
+    }
+
+    if (
+      this._panZoom &&
+      (changedProperties.has('minZoom') || changedProperties.has('maxZoom'))
+    ) {
+      this._panZoom.setScaleExtent([this.minZoom, this.maxZoom]);
     }
 
     if (

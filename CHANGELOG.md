@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.9.0] - 2026-12-31
+
+### Added
+- **Configurable Zoom & Auto-Fit Bounds (`litflow-5kz`)**: Exposed declarative `min-zoom` (`minZoom = 0.2`), `max-zoom` (`maxZoom = 2`), `fit-view-padding` (`fitViewPadding = 50`), `fit-view-duration` (`fitViewDuration = 400`), `fit-view-min-zoom` (`fitViewMinZoom`), and `fit-view-max-zoom` (`fitViewMaxZoom = 1`) attributes/properties on `<lit-flow>`.
+- **`FitViewOptions` Object Support**: Updated `fitView()` to accept either `{ padding?, duration?, minZoom?, maxZoom? }` or legacy positional `(padding, duration)` arguments, dynamically syncing `XYPanZoom.setScaleExtent([minZoom, maxZoom])` whenever zoom bounds change.
+
 ## [0.8.0] - 2026-12-31
 
 ### Added
