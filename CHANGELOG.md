@@ -2,6 +2,11 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.6.2] - 2026-12-30
+
+### Fixed
+- **Compact Multi-line `<lit-node>` Height**: Moved `white-space: pre-line` from `.headline`/`.supporting-text` containers onto their inner `<slot>` elements so Prettier template-literal indentation newlines no longer render as blank vertical lines inside nodes.
+
 ## [0.6.1] - 2026-12-30
 
 ### Fixed

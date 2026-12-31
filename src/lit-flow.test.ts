@@ -312,7 +312,11 @@ describe('LitNode and LitControls', () => {
     expect(node.querySelector('.resize-handle')).not.toBeNull();
 
     const headline = node.querySelector('.headline') as HTMLElement | null;
-    expect(headline?.style.whiteSpace).toBe('pre-line');
+    expect(headline?.style.whiteSpace).not.toBe('pre-line');
+    const headlineSlot = node.querySelector(
+      'slot[name="headline"]',
+    ) as HTMLElement | null;
+    expect(headlineSlot?.style.whiteSpace).toBe('pre-line');
   });
 
   test('LitControls exposes accessible buttons and dispatches fit-view', async () => {
