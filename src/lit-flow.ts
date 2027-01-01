@@ -15,10 +15,16 @@ import {
   type XYDragInstance,
   type Viewport,
   type NodeBase,
+  type InternalNodeBase,
   type EdgeBase,
   type IsValidConnection,
   adoptUserNodes,
   updateAbsolutePositions,
+  clampPosition,
+  clampPositionToParent,
+  getNodeDimensions,
+  getNodePositionWithOrigin,
+  isCoordinateExtent,
   getHandlePosition,
   getBezierPath,
   getSmoothStepPath,
@@ -26,6 +32,7 @@ import {
   pointToRendererPoint,
   snapPosition,
 } from '@xyflow/system';
+import type {LitMinimap} from './lit-minimap';
 import {createInitialState, type FlowState} from './store';
 import {
   applyNodeChanges,
@@ -641,6 +648,20 @@ export class LitFlow extends (
     el: HTMLElement;
   } | null = null;
   private _dragElements = new Map<string, HTMLElement>();
+  private _userNodeMap = new Map<string, NodeBase>();
+  private _edgesByNode = new Map<string, EdgeBase[]>();
+  private _edgeElements = new Map<
+    string,
+    {
+      g: SVGGElement;
+      interactionPath: SVGPathElement | null;
+      edgePath: SVGPathElement | null;
+      labelFo: SVGForeignObjectElement | null;
+    }
+  >();
+  private _edgeElementsDirty = false;
+  private _minimapEl: LitMinimap | null = null;
+  private _resizingNodeId: string | null = null;
 
   @state()
   private _width = 0;
@@ -672,6 +693,10 @@ export class LitFlow extends (
     this._hiddenNodeIds = new Set(
       nodesWithPosition.filter((n) => n.hidden).map((n) => n.id),
     );
+    this._userNodeMap.clear();
+    for (const node of nodesWithPosition) {
+      this._userNodeMap.set(node.id, node);
+    }
     this._state.nodes.set(nodesWithPosition);
     adoptUserNodes(
       nodesWithPosition,
@@ -957,6 +982,29 @@ export class LitFlow extends (
   @property({type: Array})
   set edges(edges: any[]) {
     this._state.edges.set(edges);
+    this._edgesByNode.clear();
+    if (Array.isArray(edges)) {
+      for (const edge of edges) {
+        if (!edge) continue;
+        if (edge.source) {
+          let list = this._edgesByNode.get(edge.source);
+          if (!list) {
+            list = [];
+            this._edgesByNode.set(edge.source, list);
+          }
+          list.push(edge);
+        }
+        if (edge.target && edge.target !== edge.source) {
+          let list = this._edgesByNode.get(edge.target);
+          if (!list) {
+            list = [];
+            this._edgesByNode.set(edge.target, list);
+          }
+          list.push(edge);
+        }
+      }
+    }
+    this._edgeElementsDirty = true;
     this._notifyChange();
   }
 
@@ -1019,14 +1067,55 @@ export class LitFlow extends (
     }
     this._drags.clear();
     this._dragElements.clear();
+    this._edgeElements.clear();
+    this._minimapEl = null;
+  }
+
+  private _measureNodeHandles(
+    node: InternalNodeBase,
+    el: HTMLElement,
+    zoom: number,
+  ) {
+    const handles = el.querySelectorAll('lit-handle');
+    if (!handles || handles.length === 0) return;
+
+    const nodeRect = el.getBoundingClientRect();
+    if (nodeRect.width === 0 && nodeRect.height === 0) return;
+
+    const sourceBounds: any[] = [];
+    const targetBounds: any[] = [];
+
+    handles.forEach((h: any) => {
+      const bounds = h.getBoundingClientRect();
+      const handleData = {
+        id: h.handleId || h.getAttribute('data-handleid') || null,
+        type: h.type || h.getAttribute('type'),
+        position: h.position || h.getAttribute('data-handlepos'),
+        x: (bounds.left - nodeRect.left) / zoom,
+        y: (bounds.top - nodeRect.top) / zoom,
+        width: bounds.width / zoom,
+        height: bounds.height / zoom,
+      };
+
+      if (h.type === 'source') sourceBounds.push(handleData);
+      else targetBounds.push(handleData);
+    });
+
+    node.internals.handleBounds = {
+      source: sourceBounds,
+      target: targetBounds,
+    };
   }
 
   private async _batchUpdateNodeDimensions(
     targets: Array<{id: string; el: HTMLElement}>,
   ) {
-    if (targets.length === 0) return;
+    const filteredTargets = this._resizingNodeId
+      ? targets.filter((t) => t.id !== this._resizingNodeId)
+      : targets;
+    if (filteredTargets.length === 0) return;
     await Promise.all(
-      targets.map(async ({el}) => {
+      filteredTargets.map(async ({el}) => {
         if ((el as any).updateComplete) {
           await (el as any).updateComplete;
         }
@@ -1034,10 +1123,10 @@ export class LitFlow extends (
     );
 
     const zoom = this._state.transform.get()[2] || 1;
-    const userNodeMap = new Map(this.nodes.map((n) => [n.id, n]));
     let anyUpdated = false;
 
-    for (const {id, el} of targets) {
+    for (const {id, el} of filteredTargets) {
+      if (id === this._resizingNodeId) continue;
       const node = this._state.nodeLookup.get(id);
       if (!node) continue;
 
@@ -1047,38 +1136,12 @@ export class LitFlow extends (
         height: height / zoom,
       };
 
-      const userNode = userNodeMap.get(id);
+      const userNode = this._userNodeMap.get(id);
       if (userNode) {
         userNode.measured = node.measured;
       }
 
-      const handles = el.querySelectorAll('lit-handle');
-      if (handles && handles.length > 0) {
-        const sourceBounds: any[] = [];
-        const targetBounds: any[] = [];
-        const nodeRect = el.getBoundingClientRect();
-
-        handles.forEach((h: any) => {
-          const bounds = h.getBoundingClientRect();
-          const handleData = {
-            id: h.handleId || h.getAttribute('data-handleid') || null,
-            type: h.type || h.getAttribute('type'),
-            position: h.position || h.getAttribute('data-handlepos'),
-            x: (bounds.left - nodeRect.left) / zoom,
-            y: (bounds.top - nodeRect.top) / zoom,
-            width: bounds.width / zoom,
-            height: bounds.height / zoom,
-          };
-
-          if (h.type === 'source') sourceBounds.push(handleData);
-          else targetBounds.push(handleData);
-        });
-
-        node.internals.handleBounds = {
-          source: sourceBounds,
-          target: targetBounds,
-        };
-      }
+      this._measureNodeHandles(node, el, zoom);
 
       anyUpdated = true;
     }
@@ -1434,6 +1497,23 @@ export class LitFlow extends (
     }
 
     if (
+      this._edgeElementsDirty ||
+      changedProperties.has('edges') ||
+      changedProperties.has('nodes')
+    ) {
+      this._syncEdgeElementCache();
+    }
+
+    if (this.showMinimap) {
+      if (!this._minimapEl || !this._minimapEl.isConnected) {
+        this._minimapEl =
+          (this.shadowRoot?.querySelector('lit-minimap') as LitMinimap) ?? null;
+      }
+    } else {
+      this._minimapEl = null;
+    }
+
+    if (
       this._panZoom &&
       (changedProperties.has('minZoom') || changedProperties.has('maxZoom'))
     ) {
@@ -1622,43 +1702,50 @@ export class LitFlow extends (
               );
               return !!nextViewport;
             },
-            updateNodePositions: (dragItems) => {
+            updateNodePositions: (dragItems, dragging = false) => {
+              const isDragging = dragging !== false;
               const posChanges: NodeChange[] = [];
-              const userNodeMap = new Map(this.nodes.map((n) => [n.id, n]));
+              const draggedIds: string[] = [];
+
               dragItems.forEach((item, dragId) => {
                 const node = this._state.nodeLookup.get(dragId);
                 if (node) {
                   node.position = item.position;
                   node.internals.positionAbsolute =
                     item.internals.positionAbsolute;
-                  const userNode = userNodeMap.get(dragId);
+                  const userNode = this._userNodeMap.get(dragId);
                   if (userNode) userNode.position = item.position;
                   posChanges.push({
                     id: dragId,
                     type: 'position',
                     position: item.position,
-                    dragging: true,
+                    dragging: isDragging,
                   });
+                  draggedIds.push(dragId);
 
                   // Performance: Directly update DOM transform to eliminate lag vs edges
                   const domEl = this._dragElements.get(dragId);
                   if (domEl) {
-                    domEl.style.transform = `translate(${item.position.x}px, ${item.position.y}px)`;
+                    const posAbs = item.internals.positionAbsolute;
+                    domEl.style.transform = `translate(${posAbs.x}px, ${posAbs.y}px)`;
+                    domEl.classList.toggle('dragging', isDragging);
                   }
                 }
               });
 
-              updateAbsolutePositions(
-                this._state.nodeLookup,
-                this._state.parentLookup,
-                {
-                  nodeOrigin: this._state.nodeOrigin,
-                  nodeExtent: this._state.nodeExtent,
-                },
+              const affectedIds = this._updateDescendantPositions(
+                draggedIds,
+                isDragging,
               );
+              this._updateIncidentEdges(affectedIds);
 
-              this._graphVersion++;
-              this._state.nodes.set([...this.nodes]);
+              if (isDragging) {
+                this._updateMinimapNodes(affectedIds);
+              } else {
+                this._graphVersion++;
+                this._state.nodes.set([...this.nodes]);
+              }
+
               this._emitNodeChanges(posChanges);
               this._notifyChange();
             },
@@ -1687,7 +1774,158 @@ export class LitFlow extends (
     }
   }
 
-  private _renderEdge(edge: any) {
+  private _syncEdgeElementCache() {
+    this._edgeElements.clear();
+    const groups = this.shadowRoot?.querySelectorAll<SVGGElement>(
+      'g.xyflow__edge[data-edge-id]',
+    );
+    groups?.forEach((g) => {
+      const id = g.getAttribute('data-edge-id');
+      if (id) {
+        this._edgeElements.set(id, {
+          g,
+          interactionPath: g.querySelector<SVGPathElement>(
+            '.xyflow__edge-interaction',
+          ),
+          edgePath: g.querySelector<SVGPathElement>('.xyflow__edge-path'),
+          labelFo: g.querySelector<SVGForeignObjectElement>('foreignObject'),
+        });
+      }
+    });
+    this._edgeElementsDirty = false;
+  }
+
+  private _updateDescendantPositions(
+    rootIds: Iterable<string>,
+    isDragging?: boolean,
+  ): Set<string> {
+    const affectedIds = new Set<string>(rootIds);
+    const queue = Array.from(affectedIds);
+
+    for (let i = 0; i < queue.length; i++) {
+      const parentId = queue[i];
+      const children = this._state.parentLookup.get(parentId);
+      if (!children || children.size === 0) continue;
+
+      const parentNode = this._state.nodeLookup.get(parentId);
+      if (!parentNode) continue;
+
+      const {x: parentX, y: parentY} = parentNode.internals.positionAbsolute;
+
+      for (const [childId, childRef] of children.entries()) {
+        const childNode = this._state.nodeLookup.get(childId) ?? childRef;
+        const childDimensions = getNodeDimensions(childNode);
+        const positionWithOrigin = getNodePositionWithOrigin(
+          childNode,
+          this._state.nodeOrigin,
+        );
+        const clampedPosition = isCoordinateExtent(childNode.extent)
+          ? clampPosition(positionWithOrigin, childNode.extent, childDimensions)
+          : positionWithOrigin;
+        let absolutePosition = clampPosition(
+          {
+            x: parentX + clampedPosition.x,
+            y: parentY + clampedPosition.y,
+          },
+          this._state.nodeExtent,
+          childDimensions,
+        );
+        if (childNode.extent === 'parent') {
+          absolutePosition = clampPositionToParent(
+            absolutePosition,
+            childDimensions,
+            parentNode,
+          );
+        }
+        childNode.internals.positionAbsolute = absolutePosition;
+
+        const childEl = this._dragElements.get(childId);
+        if (childEl) {
+          childEl.style.transform = `translate(${absolutePosition.x}px, ${absolutePosition.y}px)`;
+          if (isDragging !== undefined) {
+            childEl.classList.toggle('dragging', isDragging);
+          }
+        }
+
+        if (!affectedIds.has(childId)) {
+          affectedIds.add(childId);
+          queue.push(childId);
+        }
+      }
+    }
+
+    return affectedIds;
+  }
+
+  private _updateIncidentEdges(nodeIds: Iterable<string>) {
+    if (this._edgeElementsDirty) {
+      this._syncEdgeElementCache();
+    }
+
+    const visitedEdges = new Set<string>();
+
+    for (const nodeId of nodeIds) {
+      const incident = this._edgesByNode.get(nodeId);
+      if (!incident) continue;
+
+      for (const edge of incident) {
+        if (visitedEdges.has(edge.id)) continue;
+        visitedEdges.add(edge.id);
+
+        const geom = this._computeEdgeGeometry(edge);
+        if (!geom) continue;
+
+        let entry = this._edgeElements.get(edge.id);
+        if (!entry || !entry.g.isConnected) {
+          this._syncEdgeElementCache();
+          entry = this._edgeElements.get(edge.id);
+        }
+        if (!entry) continue;
+
+        entry.interactionPath?.setAttribute('d', geom.path);
+        entry.edgePath?.setAttribute('d', geom.path);
+        if (entry.labelFo) {
+          entry.labelFo.setAttribute('x', String(geom.labelX - 110));
+          entry.labelFo.setAttribute('y', String(geom.labelY - 32));
+        }
+      }
+    }
+  }
+
+  private _updateMinimapNodes(nodeIds: Iterable<string>) {
+    if (!this.showMinimap) return;
+    if (!this._minimapEl || !this._minimapEl.isConnected) {
+      this._minimapEl =
+        (this.shadowRoot?.querySelector('lit-minimap') as LitMinimap) ?? null;
+    }
+    if (!this._minimapEl) return;
+
+    const updates: Array<{
+      id: string;
+      x: number;
+      y: number;
+      width: number;
+      height: number;
+    }> = [];
+    for (const id of nodeIds) {
+      const node = this._state.nodeLookup.get(id);
+      if (!node) continue;
+      updates.push({
+        id,
+        x: node.internals.positionAbsolute.x,
+        y: node.internals.positionAbsolute.y,
+        width: node.measured.width || 0,
+        height: node.measured.height || 0,
+      });
+    }
+    if (updates.length > 0) {
+      this._minimapEl.updateNodeBounds(updates);
+    }
+  }
+
+  private _computeEdgeGeometry(
+    edge: any,
+  ): {path: string; labelX: number; labelY: number} | null {
     const sourceNode = this._state.nodeLookup.get(edge.source);
     const targetNode = this._state.nodeLookup.get(edge.target);
     if (!sourceNode || !targetNode) return null;
@@ -1771,6 +2009,14 @@ export class LitFlow extends (
         [path, labelX, labelY] = getBezierPath(pathParams);
         break;
     }
+
+    return {path, labelX, labelY};
+  }
+
+  private _renderEdge(edge: any) {
+    const geom = this._computeEdgeGeometry(edge);
+    if (!geom) return null;
+    const {path, labelX, labelY} = geom;
 
     const getMarkerId = (marker: any) => {
       if (!marker) return null;
@@ -2172,9 +2418,13 @@ export class LitFlow extends (
     const node = this._state.nodeLookup.get(nodeId);
     if (!node) return;
 
+    const userNode = this._userNodeMap.get(nodeId) as any;
+    const domEl = this._dragElements.get(nodeId);
     const startWidth = node.measured.width || 150;
     const startHeight = node.measured.height || 50;
-    const zoom = this._state.transform.get()[2];
+    const zoom = this._state.transform.get()[2] || 1;
+
+    this._resizingNodeId = nodeId;
 
     const onPointerMove = (moveEvent: PointerEvent) => {
       const deltaX = (moveEvent.clientX - startX) / zoom;
@@ -2186,32 +2436,41 @@ export class LitFlow extends (
       // Update node dimensions
       node.measured = {width: newWidth, height: newHeight};
 
-      // Sync back to user node
-      const userNode = this.nodes.find((n) => n.id === nodeId) as any;
+      // Sync back to user node in O(1)
       if (userNode) {
         userNode.width = newWidth;
         userNode.height = newHeight;
+        userNode.measured = node.measured;
         if (!userNode.style) userNode.style = {};
         userNode.style.width = `${newWidth}px`;
         userNode.style.height = `${newHeight}px`;
       }
 
-      // Update absolute positions and signal
-      updateAbsolutePositions(
-        this._state.nodeLookup,
-        this._state.parentLookup,
-        {
-          nodeOrigin: this._state.nodeOrigin,
-          nodeExtent: this._state.nodeExtent,
-        },
-      );
-      this._state.nodes.set([...this.nodes]);
+      // Directly update DOM dimensions and handle bounds
+      if (domEl) {
+        domEl.style.width = `${newWidth}px`;
+        domEl.style.height = `${newHeight}px`;
+        this._measureNodeHandles(node, domEl, zoom);
+      }
+
+      // Update only parentLookup descendants if present and incident edges
+      const affectedIds = this._updateDescendantPositions([nodeId]);
+      this._updateIncidentEdges(affectedIds);
+      this._updateMinimapNodes(affectedIds);
       this._notifyChange();
     };
 
     const onPointerUp = () => {
       window.removeEventListener('pointermove', onPointerMove);
       window.removeEventListener('pointerup', onPointerUp);
+      this._resizingNodeId = null;
+
+      if (domEl) {
+        this._measureNodeHandles(node, domEl, zoom);
+      }
+
+      this._graphVersion++;
+      this._state.nodes.set([...this.nodes]);
 
       this.dispatchEvent(
         new CustomEvent('node-resize-end', {
