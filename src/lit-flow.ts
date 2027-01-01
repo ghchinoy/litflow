@@ -36,6 +36,8 @@ import {
 import {m3Tokens} from './theme';
 import './lit-node';
 import './lit-edge';
+import type {LitControls} from './lit-controls';
+import type {LitMinimap} from './lit-minimap';
 import type dagreType from 'dagre';
 import * as d3 from 'd3-force';
 import * as d3h from 'd3-hierarchy';
@@ -451,7 +453,6 @@ export class LitFlow extends (
   @query('.xyflow__viewport')
   _viewport?: HTMLElement;
 
-  @state()
   private _panZoom?: PanZoomInstance;
 
   private _drags = new Map<string, XYDragInstance>();
@@ -1422,6 +1423,17 @@ export class LitFlow extends (
 
       this._updatePanZoom();
       this._state.panZoom = this._panZoom;
+
+      const controls =
+        this.shadowRoot?.querySelector<LitControls>('lit-controls');
+      if (controls) {
+        controls.panZoom = this._panZoom;
+      }
+
+      const minimap = this.shadowRoot?.querySelector<LitMinimap>('lit-minimap');
+      if (minimap) {
+        minimap.panZoom = this._panZoom;
+      }
     }
   }
 

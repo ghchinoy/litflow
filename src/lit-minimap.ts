@@ -1,5 +1,5 @@
 import {LitElement, html, css, svg} from 'lit';
-import {customElement, property, state} from 'lit/decorators.js';
+import {customElement, property} from 'lit/decorators.js';
 import {SignalWatcher, signal} from '@lit-labs/signals';
 import {
   getInternalNodesBounds,
@@ -82,7 +82,6 @@ export class LitMinimap extends (
   @property({type: Number})
   height = 0;
 
-  @state()
   private _minimapInstance?: XYMinimapInstance;
 
   private _cachedVersion = -1;

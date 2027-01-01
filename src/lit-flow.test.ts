@@ -722,4 +722,53 @@ describe('applyNodeChanges, applyEdgeChanges, snapToGrid, and selection', () => 
     await flow.updateComplete;
     expect(flow.nodes).toHaveLength(1);
   });
+
+  test('propagates panZoom to controls and minimap without change-in-update warnings', async () => {
+    const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    try {
+      const flow = await fixture<LitFlow>(html`
+        <lit-flow show-controls show-minimap></lit-flow>
+      `);
+      await flow.updateComplete;
+
+      const controls = flow.shadowRoot?.querySelector(
+        'lit-controls',
+      ) as LitControls | null;
+      const minimap = flow.shadowRoot?.querySelector('lit-minimap') as any;
+      await controls?.updateComplete;
+      await minimap?.updateComplete;
+
+      expect(controls?.panZoom).toBeDefined();
+      expect(minimap?.panZoom).toBeDefined();
+      expect(controls?.panZoom).toBe(minimap?.panZoom);
+
+      // Toggle off and back on to verify template bindings pass the live instance
+      flow.showControls = false;
+      flow.showMinimap = false;
+      await flow.updateComplete;
+
+      flow.showControls = true;
+      flow.showMinimap = true;
+      await flow.updateComplete;
+
+      const toggledControls = flow.shadowRoot?.querySelector(
+        'lit-controls',
+      ) as LitControls | null;
+      const toggledMinimap = flow.shadowRoot?.querySelector(
+        'lit-minimap',
+      ) as any;
+      await toggledControls?.updateComplete;
+      await toggledMinimap?.updateComplete;
+
+      expect(toggledControls?.panZoom).toBe(controls?.panZoom);
+      expect(toggledMinimap?.panZoom).toBe(minimap?.panZoom);
+
+      const changeInUpdateWarnings = warnSpy.mock.calls
+        .map((args) => args.join(' '))
+        .filter((msg) => msg.includes('scheduled an update'));
+      expect(changeInUpdateWarnings).toEqual([]);
+    } finally {
+      warnSpy.mockRestore();
+    }
+  });
 });

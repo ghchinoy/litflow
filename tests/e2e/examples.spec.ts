@@ -12,11 +12,19 @@ interface NodeBox {
 
 function attachInvariants(page: Page) {
   const consoleErrors: string[] = [];
+  const consoleWarnings: string[] = [];
   const pageErrors: string[] = [];
   const failedRequests: string[] = [];
 
   page.on('console', (msg) => {
-    if (msg.type() === 'error') consoleErrors.push(msg.text());
+    if (msg.type() === 'error') {
+      consoleErrors.push(msg.text());
+    } else if (msg.type() === 'warning') {
+      const text = msg.text();
+      if (!text.includes('Lit is in dev mode')) {
+        consoleWarnings.push(text);
+      }
+    }
   });
   page.on('pageerror', (err) => pageErrors.push(String(err)));
   page.on('response', (res) => {
@@ -27,6 +35,7 @@ function attachInvariants(page: Page) {
 
   return () => {
     expect(consoleErrors, 'console errors').toEqual([]);
+    expect(consoleWarnings, 'console warnings').toEqual([]);
     expect(pageErrors, 'page errors').toEqual([]);
     expect(failedRequests, 'HTTP >=400 responses').toEqual([]);
   };
@@ -728,6 +737,93 @@ test.describe('Deep behavioral & regression tests', () => {
     await page.click('#apply-btn');
     const errorVisible = await page.locator('#json-error').isVisible();
     expect(errorVisible).toBe(true);
+    assertClean();
+  });
+
+  test('overview controls zoom and minimap pan work on initial load and after dynamic toggling', async ({
+    page,
+  }) => {
+    const assertClean = attachInvariants(page);
+    await page.goto('/examples/overview/index.html');
+    await page.waitForTimeout(400);
+
+    const getViewport = () =>
+      page.evaluate(() => {
+        const flow = document.querySelector('lit-flow') as any;
+        return {...flow.viewport};
+      });
+
+    const clickControl = async (label: string) => {
+      await page.evaluate((ariaLabel) => {
+        const flow = document.querySelector('lit-flow')!;
+        const controls = flow.shadowRoot!.querySelector('lit-controls')!;
+        const btn = controls.shadowRoot!.querySelector(
+          `button[aria-label="${ariaLabel}"]`,
+        ) as HTMLButtonElement;
+        btn.click();
+      }, label);
+      await page.waitForTimeout(150);
+    };
+
+    const dragMinimap = async () => {
+      const box = await page.evaluate(() => {
+        const flow = document.querySelector('lit-flow')!;
+        const minimap = flow.shadowRoot!.querySelector('lit-minimap')!;
+        const svg = minimap.shadowRoot!.querySelector('svg')!;
+        const r = svg.getBoundingClientRect();
+        return {cx: r.x + r.width / 2, cy: r.y + r.height / 2};
+      });
+      await page.mouse.move(box.cx, box.cy);
+      await page.mouse.down();
+      await page.mouse.move(box.cx + 30, box.cy + 20, {steps: 5});
+      await page.mouse.up();
+      await page.waitForTimeout(150);
+    };
+
+    // 1. Initial load: controls zoom in & out
+    const initial = await getViewport();
+    await clickControl('Zoom In');
+    const zoomedIn = await getViewport();
+    expect(zoomedIn.zoom).toBeGreaterThan(initial.zoom);
+
+    await clickControl('Zoom Out');
+    const zoomedOut = await getViewport();
+    expect(zoomedOut.zoom).toBeLessThan(zoomedIn.zoom);
+
+    // 2. Initial load: minimap pan
+    const beforePan = await getViewport();
+    await dragMinimap();
+    const afterPan = await getViewport();
+    expect(
+      Math.abs(afterPan.x - beforePan.x) > 1 ||
+        Math.abs(afterPan.y - beforePan.y) > 1,
+    ).toBe(true);
+
+    // 3. Dynamically toggle controls off and back on, then zoom again
+    await page.uncheck('#toggle-controls');
+    await page.waitForTimeout(100);
+    await page.check('#toggle-controls');
+    await page.waitForTimeout(150);
+
+    const beforeToggledZoom = await getViewport();
+    await clickControl('Zoom In');
+    const afterToggledZoom = await getViewport();
+    expect(afterToggledZoom.zoom).toBeGreaterThan(beforeToggledZoom.zoom);
+
+    // 4. Dynamically toggle minimap off and back on, then pan again
+    await page.uncheck('#toggle-minimap');
+    await page.waitForTimeout(100);
+    await page.check('#toggle-minimap');
+    await page.waitForTimeout(150);
+
+    const beforeToggledPan = await getViewport();
+    await dragMinimap();
+    const afterToggledPan = await getViewport();
+    expect(
+      Math.abs(afterToggledPan.x - beforeToggledPan.x) > 1 ||
+        Math.abs(afterToggledPan.y - beforeToggledPan.y) > 1,
+    ).toBe(true);
+
     assertClean();
   });
 });
