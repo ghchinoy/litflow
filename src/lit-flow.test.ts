@@ -1,6 +1,13 @@
 import {expect, test, describe, beforeAll, afterEach, vi} from 'vitest';
-import {html, render, type TemplateResult} from 'lit';
-import './index';
+import {LitElement, html, render, type TemplateResult} from 'lit';
+import {
+  BaseEdge,
+  renderBaseEdge,
+  getBezierPath,
+  getSmoothStepPath,
+  getStraightPath,
+  type EdgeProps,
+} from './index';
 import {LitFlow} from './lit-flow';
 import {LitNode} from './lit-node';
 import {LitControls} from './lit-controls';
@@ -775,9 +782,9 @@ describe('applyNodeChanges, applyEdgeChanges, snapToGrid, and selection', () => 
     const incidentPath = flow.shadowRoot?.querySelector(
       '.xyflow__edge[data-edge-id="e1-2"] .xyflow__edge-path',
     ) as SVGPathElement;
-    const incidentLabelFo = flow.shadowRoot?.querySelector(
-      '.xyflow__edge[data-edge-id="e1-2"] foreignObject',
-    ) as SVGForeignObjectElement;
+    const incidentLabelEl = flow.shadowRoot?.querySelector(
+      '.xyflow__edgelabel-renderer .xyflow__edge-label-wrapper[data-edge-id="e1-2"]',
+    ) as HTMLElement;
     const unrelatedPath = flow.shadowRoot?.querySelector(
       '.xyflow__edge[data-edge-id="e2-3"] .xyflow__edge-path',
     ) as SVGPathElement;
@@ -786,7 +793,7 @@ describe('applyNodeChanges, applyEdgeChanges, snapToGrid, and selection', () => 
     ) as SVGRectElement;
 
     const initialIncidentD = incidentPath.getAttribute('d');
-    const initialLabelX = incidentLabelFo.getAttribute('x');
+    const initialLabelTransform = incidentLabelEl.style.transform;
     const initialUnrelatedD = unrelatedPath.getAttribute('d');
     const initialCachedRects = minimap._cachedRects;
 
@@ -829,7 +836,7 @@ describe('applyNodeChanges, applyEdgeChanges, snapToGrid, and selection', () => 
     // DOM transform, incident edge, label, and minimap rect updated imperatively
     expect(node1El.style.transform).toBe('translate(60px, 50px)');
     expect(incidentPath.getAttribute('d')).not.toBe(initialIncidentD);
-    expect(incidentLabelFo.getAttribute('x')).not.toBe(initialLabelX);
+    expect(incidentLabelEl.style.transform).not.toBe(initialLabelTransform);
     expect(unrelatedPath.getAttribute('d')).toBe(initialUnrelatedD);
     expect(minimapRect1.getAttribute('x')).toBe('60');
     expect(minimapRect1.getAttribute('y')).toBe('50');
@@ -1013,5 +1020,365 @@ describe('applyNodeChanges, applyEdgeChanges, snapToGrid, and selection', () => 
     window.dispatchEvent(makeMouseEvent('mouseup', 150, 140));
     await flow.updateComplete;
     expect(renderSpy).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('edgeTypes, BaseEdge, and HTML EdgeLabelRenderer', () => {
+  afterEach(() => {
+    document.body.innerHTML = '';
+  });
+
+  test('renders default edge.label inside .xyflow__edgelabel-renderer without foreignObject', async () => {
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    const flow = await fixture<LitFlow>(html`<lit-flow></lit-flow>`);
+    flow.nodes = [
+      {
+        id: '1',
+        position: {x: 0, y: 0},
+        measured: {width: 120, height: 40},
+        data: {label: 'Source'},
+      },
+      {
+        id: '2',
+        position: {x: 300, y: 120},
+        measured: {width: 120, height: 40},
+        data: {label: 'Target'},
+      },
+    ];
+    const longLabel =
+      'A very long multi-line edge label that exceeds 220px width\nLine 2\nLine 3\nLine 4';
+    flow.edges = [
+      {id: 'e1-2', source: '1', target: '2', label: longLabel} as any,
+    ];
+    await flow.updateComplete;
+
+    expect(flow.shadowRoot?.querySelector('foreignObject')).toBeNull();
+    const labelRenderer = flow.shadowRoot?.querySelector(
+      '.xyflow__viewport > .xyflow__edgelabel-renderer',
+    );
+    expect(labelRenderer).not.toBeNull();
+
+    const wrapper = labelRenderer?.querySelector(
+      '.xyflow__edge-label-wrapper[data-edge-id="e1-2"]',
+    ) as HTMLElement | null;
+    expect(wrapper).not.toBeNull();
+    expect(wrapper?.classList.contains('nopan')).toBe(true);
+    expect(wrapper?.style.transform).toContain('translate(-50%, -50%)');
+    expect(wrapper?.querySelector('.xyflow__edge-label')?.textContent).toBe(
+      longLabel,
+    );
+  });
+
+  test('dispatches custom edgeTypes using BaseEdge and path utilities with interactive HTML button', async () => {
+    const flow = await fixture<LitFlow>(html`<lit-flow></lit-flow>`);
+    flow.nodes = [
+      {
+        id: '1',
+        position: {x: 0, y: 0},
+        measured: {width: 100, height: 40},
+        selected: true,
+        data: {label: 'A'},
+      },
+      {
+        id: '2',
+        position: {x: 240, y: 100},
+        measured: {width: 100, height: 40},
+        data: {label: 'B'},
+      },
+    ];
+
+    let receivedProps: EdgeProps | null = null;
+    const onDeleteClick = vi.fn();
+
+    flow.edgeTypes = {
+      buttonEdge: (props: EdgeProps) => {
+        receivedProps = props;
+        const [path, labelX, labelY] = getStraightPath({
+          sourceX: props.sourceX,
+          sourceY: props.sourceY,
+          targetX: props.targetX,
+          targetY: props.targetY,
+        });
+        return {
+          svg: BaseEdge({
+            id: `custom-${props.id}`,
+            path,
+            selected: props.selected,
+            animated: props.animated,
+            markerStart: props.markerStart,
+            markerEnd: props.markerEnd,
+            className: 'my-custom-edge',
+            stroke: '#e11d48',
+          }),
+          labelX,
+          labelY,
+          label: html`
+            <button
+              type="button"
+              class="nopan delete-edge-btn"
+              style="pointer-events: all;"
+              @click="${() => {
+                onDeleteClick(props.id);
+                flow.edges = flow.edges.filter((e) => e.id !== props.id);
+              }}"
+            >
+              ×
+            </button>
+          `,
+        };
+      },
+    };
+
+    flow.edges = [
+      {
+        id: 'e-custom',
+        source: '1',
+        target: '2',
+        type: 'buttonEdge',
+        animated: true,
+        markerEnd: {type: 'arrowclosed'},
+      } as any,
+    ];
+    await flow.updateComplete;
+
+    expect(receivedProps).not.toBeNull();
+    expect(receivedProps!.markerEndId).toBe('lit-flow__arrowclosed');
+    expect(receivedProps!.markerEnd).toBe('url(#lit-flow__arrowclosed)');
+    expect(receivedProps!.animated).toBe(true);
+
+    const customPath = flow.shadowRoot?.querySelector(
+      'path#custom-e-custom.xyflow__edge-path.my-custom-edge',
+    );
+    expect(customPath).not.toBeNull();
+    expect(customPath?.getAttribute('stroke')).toBe('#e11d48');
+    expect(customPath?.getAttribute('marker-end')).toBe(
+      'url(#lit-flow__arrowclosed)',
+    );
+    expect(customPath?.classList.contains('animated')).toBe(true);
+
+    // Hit target still exists and clicking it selects the edge
+    const hitPath = flow.shadowRoot?.querySelector(
+      '.xyflow__edge[data-edge-id="e-custom"] .xyflow__edge-interaction',
+    );
+    expect(hitPath).not.toBeNull();
+
+    // Clicking the interactive HTML button fires its handler without deselecting node 1
+    const deleteBtn = flow.shadowRoot?.querySelector(
+      '.xyflow__edgelabel-renderer .delete-edge-btn',
+    ) as HTMLButtonElement | null;
+    expect(deleteBtn).not.toBeNull();
+    deleteBtn?.click();
+    await flow.updateComplete;
+
+    expect(onDeleteClick).toHaveBeenCalledWith('e-custom');
+    expect(flow.edges).toHaveLength(0);
+    // Node 1 remains selected (pane click deselection did not fire)
+    expect(flow.nodes[0].selected).toBe(true);
+  });
+
+  test('typing Delete/Backspace in an input inside an HTML edge label does not delete selected nodes', async () => {
+    const flow = await fixture<LitFlow>(html`<lit-flow></lit-flow>`);
+    flow.nodes = [
+      {
+        id: '1',
+        position: {x: 0, y: 0},
+        selected: true,
+        data: {label: 'A'},
+      },
+      {
+        id: '2',
+        position: {x: 200, y: 0},
+        data: {label: 'B'},
+      },
+    ];
+    flow.edgeTypes = {
+      editable: (props: EdgeProps) => ({
+        svg: renderBaseEdge({
+          path: props.path,
+          selected: props.selected,
+        }),
+        label: html`
+          <input
+            type="text"
+            class="nopan edge-label-input"
+            style="pointer-events: all;"
+            value="hello"
+          />
+        `,
+      }),
+    };
+    flow.edges = [
+      {
+        id: 'e-edit',
+        source: '1',
+        target: '2',
+        type: 'editable',
+        selected: true,
+      } as any,
+    ];
+    await flow.updateComplete;
+
+    const input = flow.shadowRoot?.querySelector(
+      '.xyflow__edgelabel-renderer .edge-label-input',
+    ) as HTMLInputElement | null;
+    expect(input).not.toBeNull();
+
+    input?.dispatchEvent(
+      new KeyboardEvent('keydown', {
+        key: 'Backspace',
+        bubbles: true,
+        composed: true,
+      }),
+    );
+    input?.dispatchEvent(
+      new KeyboardEvent('keydown', {
+        key: 'Delete',
+        bubbles: true,
+        composed: true,
+      }),
+    );
+    await flow.updateComplete;
+
+    expect(flow.nodes).toHaveLength(2);
+    expect(flow.edges).toHaveLength(1);
+  });
+
+  test('supports validated custom element tags for HTML edge labels and rejects invalid tags', async () => {
+    if (!customElements.get('test-edge-badge')) {
+      class TestEdgeBadge extends LitElement {
+        label = '';
+        render() {
+          return html`<span class="badge-text">${this.label}</span>`;
+        }
+      }
+      customElements.define('test-edge-badge', TestEdgeBadge);
+    }
+
+    const flow = await fixture<LitFlow>(html`<lit-flow></lit-flow>`);
+    flow.nodes = [
+      {id: '1', position: {x: 0, y: 0}, data: {label: 'A'}},
+      {id: '2', position: {x: 200, y: 0}, data: {label: 'B'}},
+    ];
+    flow.edgeTypes = {
+      tagEdge: 'test-edge-badge',
+      invalidTagEdge: 'div onclick="alert(1)"',
+      descriptorTagEdge: (props: EdgeProps) => ({
+        svg: renderBaseEdge({path: props.path}),
+        label: {
+          tag: 'test-edge-badge',
+          props: {label: 'From Descriptor'},
+        },
+      }),
+    };
+    flow.edges = [
+      {
+        id: 'e-tag',
+        source: '1',
+        target: '2',
+        type: 'tagEdge',
+        label: 'Active',
+      } as any,
+      {
+        id: 'e-invalid',
+        source: '1',
+        target: '2',
+        type: 'invalidTagEdge',
+        label: 'Fallback Label',
+      } as any,
+      {
+        id: 'e-desc',
+        source: '1',
+        target: '2',
+        type: 'descriptorTagEdge',
+      } as any,
+    ];
+    await flow.updateComplete;
+
+    // Custom elements mount inside HTML .xyflow__edgelabel-renderer, never inside <svg>
+    expect(
+      flow.shadowRoot?.querySelector('svg.xyflow__edges test-edge-badge'),
+    ).toBeNull();
+
+    const badge1 = flow.shadowRoot?.querySelector(
+      '.xyflow__edgelabel-renderer [data-edge-id="e-tag"] test-edge-badge',
+    ) as any;
+    expect(badge1).not.toBeNull();
+    expect(badge1.label).toBe('Active');
+
+    const badge2 = flow.shadowRoot?.querySelector(
+      '.xyflow__edgelabel-renderer [data-edge-id="e-desc"] test-edge-badge',
+    ) as any;
+    expect(badge2).not.toBeNull();
+    expect(badge2.label).toBe('From Descriptor');
+
+    // Invalid tag falls back cleanly to default text label
+    const fallbackLabel = flow.shadowRoot?.querySelector(
+      '.xyflow__edgelabel-renderer [data-edge-id="e-invalid"] .xyflow__edge-label',
+    );
+    expect(fallbackLabel?.textContent).toBe('Fallback Label');
+  });
+
+  test('resolves built-in edge types automatically, falls back on unknown type, and allows overriding built-ins', async () => {
+    const flow = await fixture<LitFlow>(html`<lit-flow></lit-flow>`);
+    flow.nodes = [
+      {
+        id: '1',
+        position: {x: 0, y: 0},
+        measured: {width: 100, height: 40},
+        data: {label: 'A'},
+      },
+      {
+        id: '2',
+        position: {x: 200, y: 120},
+        measured: {width: 100, height: 40},
+        data: {label: 'B'},
+      },
+    ];
+    // Register a custom edge type without losing built-ins
+    flow.edgeTypes = {
+      customOnly: (props: EdgeProps) => renderBaseEdge({path: props.path}),
+    };
+    flow.edges = [
+      {id: 'e-bezier', source: '1', target: '2', type: 'bezier'},
+      {id: 'e-straight', source: '1', target: '2', type: 'straight'},
+      {id: 'e-smooth', source: '1', target: '2', type: 'smoothstep'},
+      {id: 'e-step', source: '1', target: '2', type: 'step'},
+      {id: 'e-unknown', source: '1', target: '2', type: 'doesNotExist'},
+    ];
+    await flow.updateComplete;
+
+    const getD = (id: string) =>
+      flow.shadowRoot
+        ?.querySelector(
+          `.xyflow__edge[data-edge-id="${id}"] .xyflow__edge-path`,
+        )
+        ?.getAttribute('d');
+
+    expect(getD('e-bezier')).toBeTruthy();
+    expect(getD('e-straight')).toBeTruthy();
+    expect(getD('e-smooth')).toBeTruthy();
+    expect(getD('e-step')).toBeTruthy();
+    // Unknown type falls back to default bezier path
+    expect(getD('e-unknown')).toBe(getD('e-bezier'));
+    // Built-in path helpers are re-exported from src/index.ts
+    expect(typeof getBezierPath).toBe('function');
+    expect(typeof getSmoothStepPath).toBe('function');
+    expect(typeof getStraightPath).toBe('function');
+
+    // Overriding a built-in type in edgeTypes takes precedence
+    flow.edgeTypes = {
+      straight: (props: EdgeProps) =>
+        renderBaseEdge({
+          path: props.path,
+          className: 'overridden-straight',
+        }),
+    };
+    await flow.updateComplete;
+
+    expect(
+      flow.shadowRoot?.querySelector(
+        '.xyflow__edge[data-edge-id="e-straight"] .xyflow__edge-path.overridden-straight',
+      ),
+    ).not.toBeNull();
   });
 });

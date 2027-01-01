@@ -13,3 +13,8 @@ export * from './lit-chiclet';
 export * from './store';
 export * from './changes';
 export * from './theme';
+export {
+  getBezierPath,
+  getSmoothStepPath,
+  getStraightPath,
+} from '@xyflow/system';
