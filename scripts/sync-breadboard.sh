@@ -33,6 +33,7 @@ cp -r "$BREADBOARD_PATH/packages/visual-editor/src/engine"/* "$DEST_DIR/"
 
 # Also copy data directory (needed by harness)
 DATA_DIR="src/breadboard/data"
+rm -rf "$DATA_DIR"
 mkdir -p "$DATA_DIR"
 cp -r "$BREADBOARD_PATH/packages/visual-editor/src/data"/* "$DATA_DIR/"
 
@@ -84,6 +85,87 @@ if [ -f "$FS_INDEX" ]; then
   ' "$FS_INDEX"
   echo "   Patched $FS_INDEX"
 fi
+
+echo "✂️  Pruning unreachable vendored modules..."
+node --input-type=module -e '
+  import fs from "node:fs";
+  import path from "node:path";
+  import ts from "typescript";
+
+  const cwd = process.cwd();
+  const vendoredDirs = process.argv.slice(1).map((d) => path.resolve(cwd, d));
+
+  const configPath = ts.findConfigFile(cwd, ts.sys.fileExists, "tsconfig.json");
+  if (!configPath) {
+    throw new Error("Could not find tsconfig.json");
+  }
+  const configFile = ts.readConfigFile(configPath, ts.sys.readFile);
+  const parsed = ts.parseJsonConfigFileContent(configFile.config, ts.sys, cwd);
+
+  function collectFiles(dir, out = []) {
+    if (!fs.existsSync(dir)) return out;
+    for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+      const full = path.join(dir, entry.name);
+      if (entry.isDirectory()) collectFiles(full, out);
+      else out.push(full);
+    }
+    return out;
+  }
+
+  const entrypoints = [
+    "src/index.ts",
+    "src/theme.ts",
+    "src/breadboard/runner.ts",
+    "src/breadboard/lit-flow-runner.ts",
+  ].map((f) => path.resolve(cwd, f));
+
+  const testFiles = collectFiles(path.resolve(cwd, "src")).filter((f) =>
+    f.endsWith(".test.ts"),
+  );
+
+  const program = ts.createProgram({
+    rootNames: [...entrypoints, ...testFiles],
+    options: parsed.options,
+  });
+
+  const reachable = new Set();
+  for (const sf of program.getSourceFiles()) {
+    if (!sf.isDeclarationFile) {
+      reachable.add(path.resolve(sf.fileName));
+    }
+  }
+
+  let kept = 0;
+  let removed = 0;
+  for (const dir of vendoredDirs) {
+    for (const file of collectFiles(dir)) {
+      if (reachable.has(path.resolve(file))) {
+        kept++;
+      } else {
+        fs.unlinkSync(file);
+        removed++;
+      }
+    }
+  }
+
+  function removeEmptyDirs(dir) {
+    if (!fs.existsSync(dir)) return;
+    for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+      if (entry.isDirectory()) {
+        removeEmptyDirs(path.join(dir, entry.name));
+      }
+    }
+    if (fs.readdirSync(dir).length === 0) {
+      fs.rmdirSync(dir);
+    }
+  }
+
+  for (const dir of vendoredDirs) {
+    removeEmptyDirs(dir);
+  }
+
+  console.log(`   Kept ${kept} reachable vendored modules, pruned ${removed} unreachable files.`);
+' "$DEST_DIR" "$DATA_DIR"
 
 echo "✅ Sync Complete."
 echo "   Engine located at: $DEST_DIR"
