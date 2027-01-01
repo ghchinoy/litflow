@@ -17,6 +17,9 @@ import {
   type NodeBase,
   type InternalNodeBase,
   type EdgeBase,
+  type Connection,
+  type FinalConnectionState,
+  type HandleType,
   type IsValidConnection,
   adoptUserNodes,
   updateAbsolutePositions,
@@ -407,6 +410,37 @@ export class LitFlow extends (
         cursor: pointer;
       }
 
+      .xyflow__edge.reconnecting {
+        opacity: 0.25;
+        pointer-events: none;
+      }
+
+      .xyflow__edgeupdater {
+        cursor: move;
+        pointer-events: all;
+        fill: transparent;
+        stroke: transparent;
+        transition:
+          fill 0.15s ease-in-out,
+          stroke 0.15s ease-in-out;
+      }
+
+      .xyflow__edgeupdater:hover {
+        fill: var(
+          --lit-flow-edge-updater-hover-fill,
+          color-mix(
+            in srgb,
+            var(--md-sys-color-primary, #005ac1) 20%,
+            transparent
+          )
+        );
+        stroke: var(
+          --lit-flow-edge-selected-stroke,
+          var(--md-sys-color-primary, #005ac1)
+        );
+        stroke-width: 1.5;
+      }
+
       .xyflow__edge-path.animated {
         stroke-dasharray: 5;
         animation: lit-flow-dashdraw 0.5s linear infinite;
@@ -513,6 +547,17 @@ export class LitFlow extends (
     converter: boolConverter,
   })
   nodesConnectable = true;
+
+  @property({
+    type: Boolean,
+    attribute: 'edges-reconnectable',
+    reflect: true,
+    converter: boolConverter,
+  })
+  edgesReconnectable = true;
+
+  @property({type: Number, attribute: 'reconnect-radius'})
+  reconnectRadius = 10;
 
   @property({
     type: Boolean,
@@ -637,6 +682,9 @@ export class LitFlow extends (
   @state()
   private _liveAnnouncement = '';
 
+  @state()
+  private _reconnectingEdgeId: string | null = null;
+
   private _selectionStart: {x: number; y: number} | null = null;
   private _ignoreNextPaneClick = false;
   private _graphVersion = 0;
@@ -657,6 +705,8 @@ export class LitFlow extends (
       interactionPath: SVGPathElement | null;
       edgePath: SVGPathElement | null;
       labelFo: SVGForeignObjectElement | null;
+      sourceUpdater: SVGCircleElement | null;
+      targetUpdater: SVGCircleElement | null;
     }
   >();
   private _edgeElementsDirty = false;
@@ -1789,6 +1839,12 @@ export class LitFlow extends (
           ),
           edgePath: g.querySelector<SVGPathElement>('.xyflow__edge-path'),
           labelFo: g.querySelector<SVGForeignObjectElement>('foreignObject'),
+          sourceUpdater: g.querySelector<SVGCircleElement>(
+            '.xyflow__edgeupdater-source',
+          ),
+          targetUpdater: g.querySelector<SVGCircleElement>(
+            '.xyflow__edgeupdater-target',
+          ),
         });
       }
     });
@@ -1888,6 +1944,14 @@ export class LitFlow extends (
           entry.labelFo.setAttribute('x', String(geom.labelX - 110));
           entry.labelFo.setAttribute('y', String(geom.labelY - 32));
         }
+        if (entry.sourceUpdater) {
+          entry.sourceUpdater.setAttribute('cx', String(geom.sourceX));
+          entry.sourceUpdater.setAttribute('cy', String(geom.sourceY));
+        }
+        if (entry.targetUpdater) {
+          entry.targetUpdater.setAttribute('cx', String(geom.targetX));
+          entry.targetUpdater.setAttribute('cy', String(geom.targetY));
+        }
       }
     }
   }
@@ -1923,9 +1987,15 @@ export class LitFlow extends (
     }
   }
 
-  private _computeEdgeGeometry(
-    edge: any,
-  ): {path: string; labelX: number; labelY: number} | null {
+  private _computeEdgeGeometry(edge: any): {
+    path: string;
+    labelX: number;
+    labelY: number;
+    sourceX: number;
+    sourceY: number;
+    targetX: number;
+    targetY: number;
+  } | null {
     const sourceNode = this._state.nodeLookup.get(edge.source);
     const targetNode = this._state.nodeLookup.get(edge.target);
     if (!sourceNode || !targetNode) return null;
@@ -2010,13 +2080,38 @@ export class LitFlow extends (
         break;
     }
 
-    return {path, labelX, labelY};
+    return {
+      path,
+      labelX,
+      labelY,
+      sourceX: sPos.x,
+      sourceY: sPos.y,
+      targetX: tPos.x,
+      targetY: tPos.y,
+    };
+  }
+
+  private _isEndpointReconnectable(
+    edge: any,
+    endpoint: 'source' | 'target',
+  ): boolean {
+    const override = edge?.reconnectable as
+      boolean | 'source' | 'target' | undefined;
+    if (override === false) return false;
+    if (override === 'source') return endpoint === 'source';
+    if (override === 'target') return endpoint === 'target';
+    if (override === true) return true;
+    return this.edgesReconnectable;
   }
 
   private _renderEdge(edge: any) {
     const geom = this._computeEdgeGeometry(edge);
     if (!geom) return null;
-    const {path, labelX, labelY} = geom;
+    const {path, labelX, labelY, sourceX, sourceY, targetX, targetY} = geom;
+    const isReconnecting = this._reconnectingEdgeId === edge.id;
+    const canReconnectSource = this._isEndpointReconnectable(edge, 'source');
+    const canReconnectTarget = this._isEndpointReconnectable(edge, 'target');
+    const updaterRadius = Math.max(0, this.reconnectRadius);
 
     const getMarkerId = (marker: any) => {
       if (!marker) return null;
@@ -2030,7 +2125,7 @@ export class LitFlow extends (
 
     return svg`
       <g
-        class="xyflow__edge ${edge.selected ? 'selected' : ''}"
+        class="xyflow__edge ${edge.selected ? 'selected' : ''} ${isReconnecting ? 'reconnecting' : ''}"
         data-edge-id="${edge.id}"
         tabindex="0"
         role="button"
@@ -2081,6 +2176,42 @@ export class LitFlow extends (
                 <div class="xyflow__edge-label">${edge.label}</div>
               </div>
             </foreignObject>
+          `
+            : ''
+        }
+        ${
+          canReconnectSource
+            ? svg`
+            <circle
+              class="xyflow__edgeupdater xyflow__edgeupdater-source"
+              cx="${sourceX}"
+              cy="${sourceY}"
+              r="${updaterRadius}"
+              stroke="transparent"
+              fill="transparent"
+              @mousedown="${(e: MouseEvent) =>
+                this._onEdgeReconnectPointerDown(e, edge, 'source')}"
+              @touchstart="${(e: TouchEvent) =>
+                this._onEdgeReconnectPointerDown(e, edge, 'source')}"
+            />
+          `
+            : ''
+        }
+        ${
+          canReconnectTarget
+            ? svg`
+            <circle
+              class="xyflow__edgeupdater xyflow__edgeupdater-target"
+              cx="${targetX}"
+              cy="${targetY}"
+              r="${updaterRadius}"
+              stroke="transparent"
+              fill="transparent"
+              @mousedown="${(e: MouseEvent) =>
+                this._onEdgeReconnectPointerDown(e, edge, 'target')}"
+              @touchstart="${(e: TouchEvent) =>
+                this._onEdgeReconnectPointerDown(e, edge, 'target')}"
+            />
           `
             : ''
         }
@@ -2321,8 +2452,246 @@ export class LitFlow extends (
         this._state.connectionInProgress.set(null);
       },
       isValidConnection: this.isValidConnection,
+      onConnectStart: (evt, params) => {
+        this.dispatchEvent(
+          new CustomEvent('connect-start', {
+            detail: {event: evt, ...params},
+            bubbles: true,
+            composed: true,
+          }),
+        );
+      },
       onConnect: (connection) => this._completeConnection(connection),
+      onConnectEnd: (evt, connectionState) => {
+        if (connectionState.isValid === false && connectionState.toNode) {
+          this._emitInvalidFromConnectionState(connectionState);
+        }
+        this.dispatchEvent(
+          new CustomEvent('connect-end', {
+            detail: {event: evt, connectionState},
+            bubbles: true,
+            composed: true,
+          }),
+        );
+      },
       connectionRadius: 20,
+    });
+  }
+
+  private _ensureHandleBound(
+    node: InternalNodeBase,
+    handleType: HandleType,
+    handleId: string | null,
+  ) {
+    const existing = node.internals.handleBounds?.[handleType] || [];
+    const found = handleId
+      ? existing.find((h) => h.id === handleId)
+      : existing[0];
+    if (found) return found;
+
+    const fallback = {
+      id: handleId,
+      type: handleType,
+      nodeId: node.id,
+      position: handleType === 'source' ? Position.Bottom : Position.Top,
+      x: (node.measured.width || 0) / 2,
+      y: handleType === 'source' ? node.measured.height || 0 : 0,
+      width: 1,
+      height: 1,
+    };
+
+    node.internals.handleBounds = {
+      source: node.internals.handleBounds?.source || [],
+      target: node.internals.handleBounds?.target || [],
+      [handleType]: [...existing, fallback],
+    };
+
+    return fallback;
+  }
+
+  private _onEdgeReconnectPointerDown(
+    event: MouseEvent | TouchEvent,
+    edge: EdgeBase,
+    handleType: HandleType,
+  ) {
+    event.stopPropagation();
+
+    if (
+      this._state.connectionInProgress.get() ||
+      !this._isEndpointReconnectable(edge, handleType)
+    ) {
+      return;
+    }
+
+    // When dragging the target anchor, the source end remains anchored (edgeUpdaterType='source').
+    // When dragging the source anchor, the target end remains anchored (edgeUpdaterType='target').
+    const isSourceAnchor = handleType === 'source';
+    const fixedNodeId = isSourceAnchor ? edge.target : edge.source;
+    const fixedHandleId = isSourceAnchor
+      ? (edge.targetHandle ?? null)
+      : (edge.sourceHandle ?? null);
+    const edgeUpdaterType: HandleType = isSourceAnchor ? 'target' : 'source';
+    const isTarget = isSourceAnchor;
+
+    const fixedNode = this._state.nodeLookup.get(fixedNodeId);
+    if (!fixedNode || !this._renderer) return;
+
+    const fromHandle = this._ensureHandleBound(
+      fixedNode,
+      edgeUpdaterType,
+      fixedHandleId,
+    );
+    const handleDomNode =
+      (event.currentTarget as Element | null) || this._renderer;
+
+    let reconnected = false;
+
+    XYHandle.onPointerDown(event, {
+      handleId: fixedHandleId,
+      nodeId: fixedNodeId,
+      edgeUpdaterType,
+      isTarget,
+      domNode: this._renderer as HTMLDivElement,
+      handleDomNode,
+      nodeLookup: this._state.nodeLookup,
+      connectionMode: ConnectionMode.Strict,
+      lib: 'lit',
+      autoPanOnConnect: true,
+      flowId: 'lit-flow',
+      dragThreshold: 0,
+      panBy: async (delta) => {
+        const viewport = this._panZoom?.getViewport();
+        if (!viewport) return false;
+        await this._panZoom?.setViewport({
+          x: viewport.x + delta.x,
+          y: viewport.y + delta.y,
+          zoom: viewport.zoom,
+        });
+        return true;
+      },
+      getTransform: () => this._state.transform.get(),
+      getFromHandle: () => fromHandle,
+      updateConnection: (conn) => {
+        if (conn.inProgress) {
+          this._state.connectionInProgress.set(conn);
+        } else {
+          this._state.connectionInProgress.set(null);
+        }
+      },
+      cancelConnection: () => {
+        this._state.connectionInProgress.set(null);
+        this._reconnectingEdgeId = null;
+      },
+      isValidConnection: this.isValidConnection,
+      onConnectStart: (evt, params) => {
+        this._reconnectingEdgeId = edge.id;
+        this.dispatchEvent(
+          new CustomEvent('connect-start', {
+            detail: {event: evt, ...params},
+            bubbles: true,
+            composed: true,
+          }),
+        );
+        this.dispatchEvent(
+          new CustomEvent('reconnect-start', {
+            detail: {event: evt, edge, handleType},
+            bubbles: true,
+            composed: true,
+          }),
+        );
+      },
+      onConnect: (connection) => {
+        reconnected = this._completeReconnection(edge, connection, handleType);
+      },
+      onConnectEnd: (evt, connectionState) => {
+        this.dispatchEvent(
+          new CustomEvent('connect-end', {
+            detail: {event: evt, connectionState},
+            bubbles: true,
+            composed: true,
+          }),
+        );
+      },
+      onReconnectEnd: (evt, connectionState) => {
+        this._reconnectingEdgeId = null;
+        if (!reconnected) {
+          if (connectionState.isValid === false && connectionState.toNode) {
+            this._emitInvalidFromConnectionState(connectionState);
+          } else {
+            this._announce('Reconnection cancelled');
+          }
+        }
+        this.dispatchEvent(
+          new CustomEvent('reconnect-end', {
+            detail: {event: evt, edge, handleType, connectionState},
+            bubbles: true,
+            composed: true,
+          }),
+        );
+      },
+      connectionRadius: 20,
+    });
+  }
+
+  private _emitInvalidConnection(connection: {
+    source: string;
+    sourceHandle?: string | null;
+    target: string;
+    targetHandle?: string | null;
+  }) {
+    this.dispatchEvent(
+      new CustomEvent('connect-invalid', {
+        detail: connection,
+        bubbles: true,
+        composed: true,
+      }),
+    );
+    this._announce('Invalid connection');
+  }
+
+  private _emitInvalidFromConnectionState(
+    connectionState: FinalConnectionState,
+  ) {
+    if (!connectionState.fromNode || !connectionState.toNode) return;
+    const fromIsTarget = connectionState.fromHandle?.type === 'target';
+    const connection: Connection = {
+      source: fromIsTarget
+        ? connectionState.toNode.id
+        : connectionState.fromNode.id,
+      sourceHandle: fromIsTarget
+        ? (connectionState.toHandle?.id ?? null)
+        : (connectionState.fromHandle?.id ?? null),
+      target: fromIsTarget
+        ? connectionState.fromNode.id
+        : connectionState.toNode.id,
+      targetHandle: fromIsTarget
+        ? (connectionState.fromHandle?.id ?? null)
+        : (connectionState.toHandle?.id ?? null),
+    };
+    this._emitInvalidConnection(connection);
+  }
+
+  private _hasDuplicateEdge(
+    connection: {
+      source: string;
+      sourceHandle?: string | null;
+      target: string;
+      targetHandle?: string | null;
+    },
+    candidateId: string,
+    excludeEdgeId?: string,
+  ): boolean {
+    const srcHandle = connection.sourceHandle || null;
+    const tgtHandle = connection.targetHandle || null;
+    return this.edges.some((e) => {
+      if (excludeEdgeId && e.id === excludeEdgeId) return false;
+      if (e.id === candidateId) return true;
+      return (
+        e.source === connection.source &&
+        e.target === connection.target &&
+        (e.sourceHandle || null) === srcHandle &&
+        (e.targetHandle || null) === tgtHandle
+      );
     });
   }
 
@@ -2340,14 +2709,11 @@ export class LitFlow extends (
     targetHandle?: string | null;
   }) {
     if (this.isValidConnection && !this.isValidConnection(connection as any)) {
-      this.dispatchEvent(
-        new CustomEvent('connect-invalid', {
-          detail: connection,
-          bubbles: true,
-          composed: true,
-        }),
-      );
-      this._announce('Invalid connection');
+      this._emitInvalidConnection(connection);
+      return;
+    }
+    const id = `e-${connection.source}${connection.sourceHandle || ''}-${connection.target}${connection.targetHandle || ''}`;
+    if (this._hasDuplicateEdge(connection, id)) {
       return;
     }
     this.dispatchEvent(
@@ -2357,13 +2723,77 @@ export class LitFlow extends (
         composed: true,
       }),
     );
-    const id = `e-${connection.source}${connection.sourceHandle || ''}-${connection.target}${connection.targetHandle || ''}`;
     const newEdge: EdgeBase = {...(connection as any), id};
     this.edges = applyEdgeChanges([{type: 'add', item: newEdge}], this.edges);
     this._emitEdgeChanges([{type: 'add', item: newEdge}]);
     this._announce(
       `Connected node ${connection.source} to ${connection.target}`,
     );
+  }
+
+  private _completeReconnection(
+    oldEdge: EdgeBase,
+    newConnection: Connection,
+    handleType: HandleType,
+  ): boolean {
+    if (
+      this.isValidConnection &&
+      !this.isValidConnection(newConnection as any)
+    ) {
+      this._emitInvalidConnection(newConnection);
+      return false;
+    }
+
+    if (!this.edges.some((e) => e.id === oldEdge.id)) {
+      return false;
+    }
+
+    const isSameConnection =
+      oldEdge.source === newConnection.source &&
+      oldEdge.target === newConnection.target &&
+      (oldEdge.sourceHandle || null) === (newConnection.sourceHandle || null) &&
+      (oldEdge.targetHandle || null) === (newConnection.targetHandle || null);
+
+    if (isSameConnection) {
+      return false;
+    }
+
+    const updatedEdge: EdgeBase = {
+      ...oldEdge,
+      source: newConnection.source,
+      target: newConnection.target,
+      sourceHandle: newConnection.sourceHandle ?? null,
+      targetHandle: newConnection.targetHandle ?? null,
+    };
+
+    if (this._hasDuplicateEdge(newConnection, updatedEdge.id, oldEdge.id)) {
+      return false;
+    }
+
+    const replaceChange: EdgeChange = {
+      id: oldEdge.id,
+      type: 'replace',
+      item: updatedEdge,
+    };
+    this.edges = applyEdgeChanges([replaceChange], this.edges);
+    this._emitEdgeChanges([replaceChange]);
+    this.dispatchEvent(
+      new CustomEvent('reconnect', {
+        detail: {
+          edge: oldEdge,
+          oldEdge,
+          connection: newConnection,
+          newEdge: updatedEdge,
+          handleType,
+        },
+        bubbles: true,
+        composed: true,
+      }),
+    );
+    this._announce(
+      `Reconnected edge ${oldEdge.id} from ${updatedEdge.source} to ${updatedEdge.target}`,
+    );
+    return true;
   }
 
   private _onHandleActivate(e: CustomEvent) {
