@@ -80,6 +80,7 @@ CI ([.github/workflows/ci.yml](./.github/workflows/ci.yml)) runs `build`, `unit-
 2. **Unit Tests & Lint (`unit-lint`)**: Run `pnpm test` (runs `compile` → `vitest run` → `gts lint`). Write new component tests using Vitest + jsdom with Lit's native `render` fixture helper (avoid `@open-wc/testing`).
 3. **E2E & Live Browser Verification (`e2e`)** (Playwright E2E + `benchmarks/ft8-benchmark.mjs`):
    - Run `pnpm run test:e2e` (or `CI=1 ./node_modules/.bin/playwright test --reporter=list`, which uses `./node_modules/.bin/vite` in `playwright.config.ts` to avoid `pnpm exec` teardown hangs) and `pnpm run benchmark -- --compare benchmarks/results/2026-12-31-v0.10.0-after.json`.
+   - In CI ([.github/workflows/ci.yml](.github/workflows/ci.yml)), `~/.cache/ms-playwright` is cached by runner OS and the locked `@playwright/test` version in `pnpm-lock.yaml` (without `restore-keys` fallback): `pnpm exec playwright install chromium` runs only on cache misses, while `pnpm exec playwright install-deps chromium` always runs to install OS libraries on fresh runners.
    - `examples/auto-layout/index.html`: Nodes must not stack at `(0,0)` and must transition cleanly.
    - `examples/designer/resizer.html`: Toolbars and resize handle appear only on selection; resizing updates edges without visual lag.
    - `examples/overview/index.html`, `examples/designer/index.html`, `examples/schema-node/index.html`, `examples/dynamic-layout/index.html`: Verify rendering and core interactivity.
