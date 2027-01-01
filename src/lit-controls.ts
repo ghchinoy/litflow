@@ -26,6 +26,12 @@ export class LitControls extends (
         var(--lit-flow-controls-border, var(--md-sys-color-outline-variant));
     }
 
+    .controls-toolbar {
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+    }
+
     button {
       width: 32px;
       height: 32px;
@@ -91,38 +97,40 @@ export class LitControls extends (
 
   render() {
     return html`
-      <button
-        type="button"
-        @click="${this._zoomIn}"
-        title="Zoom In"
-        aria-label="Zoom In"
-      >
-        <svg viewBox="0 0 24 24" aria-hidden="true">
-          <path d="M19 13h-6v6h-2v-6H5v-2h6V5h2v6h6v2z" />
-        </svg>
-      </button>
-      <button
-        type="button"
-        @click="${this._zoomOut}"
-        title="Zoom Out"
-        aria-label="Zoom Out"
-      >
-        <svg viewBox="0 0 24 24" aria-hidden="true">
-          <path d="M19 13H5v-2h14v2z" />
-        </svg>
-      </button>
-      <button
-        type="button"
-        @click="${this._fitView}"
-        title="Fit View"
-        aria-label="Fit View"
-      >
-        <svg viewBox="0 0 24 24" aria-hidden="true">
-          <path
-            d="M6 16h12V8H6v8zm2-6h8v4H8v-4zM4 4h16v16H4V4zm2 2v12h12V6H6z"
-          />
-        </svg>
-      </button>
+      <div class="controls-toolbar" role="toolbar" aria-label="Canvas controls">
+        <button
+          type="button"
+          @click="${this._zoomIn}"
+          title="Zoom In"
+          aria-label="Zoom In"
+        >
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M19 13h-6v6h-2v-6H5v-2h6V5h2v6h6v2z" />
+          </svg>
+        </button>
+        <button
+          type="button"
+          @click="${this._zoomOut}"
+          title="Zoom Out"
+          aria-label="Zoom Out"
+        >
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M19 13H5v-2h14v2z" />
+          </svg>
+        </button>
+        <button
+          type="button"
+          @click="${this._fitView}"
+          title="Fit View"
+          aria-label="Fit View"
+        >
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <path
+              d="M6 16h12V8H6v8zm2-6h8v4H8v-4zM4 4h16v16H4V4zm2 2v12h12V6H6z"
+            />
+          </svg>
+        </button>
+      </div>
     `;
   }
 }

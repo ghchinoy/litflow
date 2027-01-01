@@ -23,7 +23,7 @@ export class LitSidebar extends LitElement {
         color: var(--md-sys-color-on-surface-variant);
         text-transform: uppercase;
         font-weight: bold;
-        margin-bottom: 16px;
+        margin: 0 0 16px 0;
       }
 
       .node-palette {
@@ -88,23 +88,26 @@ export class LitSidebar extends LitElement {
 
   render() {
     return html`
-      <div class="sidebar-title">Node Palette</div>
-      <div class="node-palette">
-        ${this.nodeTypes.map(
-          (node) => html`
-            <button
-              type="button"
-              class="palette-item"
-              draggable="true"
-              aria-label="Add ${node.label}"
-              @click="${() => this._emitAddNode(node.type)}"
-              @dragstart="${(e: DragEvent) => this._onDragStart(e, node.type)}"
-            >
-              ${node.label}
-            </button>
-          `,
-        )}
-      </div>
+      <aside aria-labelledby="sidebar-title">
+        <h2 id="sidebar-title" class="sidebar-title">Node Palette</h2>
+        <div class="node-palette">
+          ${this.nodeTypes.map(
+            (node) => html`
+              <button
+                type="button"
+                class="palette-item"
+                draggable="true"
+                aria-label="Add ${node.label}"
+                @click="${() => this._emitAddNode(node.type)}"
+                @dragstart="${(e: DragEvent) =>
+                  this._onDragStart(e, node.type)}"
+              >
+                ${node.label}
+              </button>
+            `,
+          )}
+        </div>
+      </aside>
     `;
   }
 }

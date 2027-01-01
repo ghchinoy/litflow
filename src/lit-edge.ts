@@ -32,6 +32,7 @@ export class LitEdge extends (
   @property({type: String}) sourcePosition = Position.Right;
   @property({type: String}) targetPosition = Position.Left;
   @property({type: Boolean, reflect: true}) selected = false;
+  @property({type: String}) label = '';
 
   render() {
     const [path] = getBezierPath({
@@ -43,8 +44,15 @@ export class LitEdge extends (
       targetPosition: this.targetPosition as Position,
     });
 
+    const accessibleLabel = this.label
+      ? `Edge ${this.label}${this.selected ? ' (selected)' : ''}`
+      : `Connection edge${this.selected ? ' (selected)' : ''}`;
+
     return svg`
-      <path d="${path}" />
+      <g role="img" aria-label="${accessibleLabel}">
+        <title>${accessibleLabel}</title>
+        <path d="${path}" />
+      </g>
     `;
   }
 }

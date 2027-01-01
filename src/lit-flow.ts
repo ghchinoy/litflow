@@ -1793,7 +1793,7 @@ export class LitFlow extends (
             ? `Edge ${edge.label}`
             : `Edge from ${edge.source} to ${edge.target}`
         }"
-        aria-selected="${edge.selected ? 'true' : 'false'}"
+        aria-pressed="${edge.selected ? 'true' : 'false'}"
         @keydown="${(e: KeyboardEvent) => {
           if (e.key === 'Enter' || e.key === ' ') {
             e.preventDefault();
@@ -2547,7 +2547,11 @@ export class LitFlow extends (
                       ? `Node ${(node.data as any).label}`
                       : `Node ${node.id}`
                   }"
-                  aria-selected="${node.selected ? 'true' : 'false'}"
+                  aria-describedby="${
+                    node.selected
+                      ? 'lit-flow-state-selected'
+                      : 'lit-flow-state-unselected'
+                  }"
                   .nodeId="${node.id}"
                   style="${styleMap(nodeStyle)}"
                   .data="${node.data}"
@@ -2694,6 +2698,8 @@ export class LitFlow extends (
               `
             : ''
         }
+        <span id="lit-flow-state-selected" class="sr-only">Selected</span>
+        <span id="lit-flow-state-unselected" class="sr-only">Not selected</span>
         <div class="sr-only" aria-live="polite" aria-atomic="true">
           ${this._liveAnnouncement}
         </div>

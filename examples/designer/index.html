@@ -507,7 +507,7 @@
         <button type="button" id="action-delete" class="danger" disabled>Delete Selected</button>
         <button type="button" id="action-clear" class="danger">Clear Graph</button>
         <button type="button" id="action-fit">Fit View</button>
-        <button type="button" id="action-help" aria-label="Keyboard Shortcuts">Help / Shortcuts</button>
+        <button type="button" id="action-help">Help / Shortcuts</button>
       </div>
       <lit-flow
         id="flow"
@@ -608,14 +608,14 @@
     </aside>
   </div>
 
-  <div class="status-bar">
+  <div class="status-bar" role="status" aria-live="polite">
     <span>LitFlow Designer</span>
     <span>| nodes: <span id="node-count">0</span></span>
     <span>| edges: <span id="edge-count">0</span></span>
     <span>| selected: <span id="selected-summary">none</span></span>
   </div>
 
-  <div id="toast" class="toast">Copied to clipboard!</div>
+  <div id="toast" class="toast" role="status" aria-live="polite" aria-atomic="true">Copied to clipboard!</div>
 
   <div id="help-modal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="help-title">
     <div class="modal-card">

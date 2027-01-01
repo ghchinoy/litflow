@@ -66,7 +66,11 @@ export class LitChiclet extends LitElement {
 
   render() {
     return html`
-      ${this.icon ? html`<span class="icon">${this.icon}</span>` : ''}
+      ${
+        this.icon
+          ? html`<span class="icon" aria-hidden="true">${this.icon}</span>`
+          : ''
+      }
       ${this.label ? html`<span class="label">${this.label}:</span>` : ''}
       <span class="value">${this.value || '...'}</span>
     `;
