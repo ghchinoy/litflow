@@ -502,6 +502,108 @@ test.describe('Deep behavioral & regression tests', () => {
       () => (document.getElementById('flow') as any).snapToGrid,
     );
     expect(snapAfter).toBe(false);
+
+    // Record connect and connect-invalid events during real pointer drags
+    await page.evaluate(() => {
+      const flow = document.getElementById('flow')!;
+      (window as any).__connectEvents = [];
+      (window as any).__connectInvalidEvents = [];
+      flow.addEventListener('connect', (e: Event) => {
+        (window as any).__connectEvents.push((e as CustomEvent).detail);
+      });
+      flow.addEventListener('connect-invalid', (e: Event) => {
+        (window as any).__connectInvalidEvents.push((e as CustomEvent).detail);
+      });
+    });
+
+    const getHandleCenter = async (
+      nodeId: string,
+      type: 'source' | 'target',
+    ) => {
+      return page.evaluate(
+        ({nodeId, type}) => {
+          const flow = document.getElementById('flow');
+          const handle = flow?.shadowRoot?.querySelector(
+            `.xyflow__node[data-id="${nodeId}"] lit-handle[type="${type}"]`,
+          );
+          if (!handle) {
+            throw new Error(`Handle not found for ${nodeId} (${type})`);
+          }
+          const r = handle.getBoundingClientRect();
+          return {x: r.left + r.width / 2, y: r.top + r.height / 2};
+        },
+        {nodeId, type},
+      );
+    };
+
+    const dragBetween = async (
+      from: {x: number; y: number},
+      to: {x: number; y: number},
+    ) => {
+      await page.mouse.move(from.x, from.y);
+      await page.mouse.down();
+      await page.mouse.move(to.x, to.y, {steps: 10});
+      await page.mouse.up();
+      await page.waitForTimeout(100);
+    };
+
+    const sourceBOut = await getHandleCenter('source-b', 'source');
+    const lockedIn = await getHandleCenter('locked', 'target');
+    const sourceAOut = await getHandleCenter('source-a', 'source');
+    const processorIn = await getHandleCenter('processor', 'target');
+    const processorOut = await getHandleCenter('processor', 'source');
+
+    // Invalid drag 1: locked target (source-b -> locked)
+    await dragBetween(sourceBOut, lockedIn);
+    // Invalid drag 2: duplicate edge (source-a -> processor)
+    await dragBetween(sourceAOut, processorIn);
+    // Invalid drag 3: self-loop (processor -> processor)
+    await dragBetween(processorOut, processorIn);
+    // Empty-canvas drop: should not emit connect-invalid
+    await dragBetween(sourceBOut, {x: sourceBOut.x, y: sourceBOut.y + 140});
+    // Valid drag: source-b -> processor
+    await dragBetween(sourceBOut, processorIn);
+
+    const dragResults = await page.evaluate(() => ({
+      connect: (window as any).__connectEvents,
+      connectInvalid: (window as any).__connectInvalidEvents,
+      logItems: Array.from(document.querySelectorAll('#log-list li')).map(
+        (li) => (li.textContent || '').trim(),
+      ),
+    }));
+
+    expect(dragResults.connectInvalid).toEqual([
+      {
+        source: 'source-b',
+        sourceHandle: null,
+        target: 'locked',
+        targetHandle: null,
+      },
+      {
+        source: 'source-a',
+        sourceHandle: null,
+        target: 'processor',
+        targetHandle: null,
+      },
+      {
+        source: 'processor',
+        sourceHandle: null,
+        target: 'processor',
+        targetHandle: null,
+      },
+    ]);
+    expect(dragResults.connect).toEqual([
+      expect.objectContaining({
+        source: 'source-b',
+        target: 'processor',
+      }),
+    ]);
+    expect(dragResults.logItems).toContain('Rejected: source-b → locked');
+    expect(dragResults.logItems).toContain('Rejected: source-a → processor');
+    expect(dragResults.logItems).toContain('Rejected: processor → processor');
+    expect(dragResults.logItems).toContain('Accepted: source-b → processor');
+    expect(await getRenderedEdgeCount(page)).toBe(3);
+
     assertClean();
   });
 
