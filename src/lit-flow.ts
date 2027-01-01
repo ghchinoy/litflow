@@ -46,6 +46,7 @@ import {
 import {m3Tokens} from './theme';
 import './lit-node';
 import './lit-edge';
+import type {LitControls} from './lit-controls';
 import type dagreType from 'dagre';
 import * as d3 from 'd3-force';
 import * as d3h from 'd3-hierarchy';
@@ -492,7 +493,6 @@ export class LitFlow extends (
   @query('.xyflow__viewport')
   _viewport?: HTMLElement;
 
-  @state()
   private _panZoom?: PanZoomInstance;
 
   private _drags = new Map<string, XYDragInstance>();
@@ -1139,6 +1139,7 @@ export class LitFlow extends (
       const bounds = h.getBoundingClientRect();
       const handleData = {
         id: h.handleId || h.getAttribute('data-handleid') || null,
+        nodeId: node.id,
         type: h.type || h.getAttribute('type'),
         position: h.position || h.getAttribute('data-handlepos'),
         x: (bounds.left - nodeRect.left) / zoom,
@@ -1535,6 +1536,17 @@ export class LitFlow extends (
 
       this._updatePanZoom();
       this._state.panZoom = this._panZoom;
+
+      const controls =
+        this.shadowRoot?.querySelector<LitControls>('lit-controls');
+      if (controls) {
+        controls.panZoom = this._panZoom;
+      }
+
+      const minimap = this.shadowRoot?.querySelector<LitMinimap>('lit-minimap');
+      if (minimap) {
+        minimap.panZoom = this._panZoom;
+      }
     }
   }
 
@@ -2462,10 +2474,8 @@ export class LitFlow extends (
         );
       },
       onConnect: (connection) => this._completeConnection(connection),
-      onConnectEnd: (evt, connectionState) => {
-        if (connectionState.isValid === false && connectionState.toNode) {
-          this._emitInvalidFromConnectionState(connectionState);
-        }
+      onConnectEnd: (evt, connectionState: FinalConnectionState) => {
+        this._emitInvalidFromConnectionState(connectionState);
         this.dispatchEvent(
           new CustomEvent('connect-end', {
             detail: {event: evt, connectionState},
@@ -2633,42 +2643,39 @@ export class LitFlow extends (
     });
   }
 
-  private _emitInvalidConnection(connection: {
-    source: string;
-    sourceHandle?: string | null;
-    target: string;
-    targetHandle?: string | null;
-  }) {
-    this.dispatchEvent(
-      new CustomEvent('connect-invalid', {
-        detail: connection,
-        bubbles: true,
-        composed: true,
-      }),
-    );
-    this._announce('Invalid connection');
-  }
-
   private _emitInvalidFromConnectionState(
     connectionState: FinalConnectionState,
   ) {
-    if (!connectionState.fromNode || !connectionState.toNode) return;
-    const fromIsTarget = connectionState.fromHandle?.type === 'target';
+    if (
+      connectionState.isValid !== false ||
+      !connectionState.fromNode ||
+      !connectionState.fromHandle ||
+      !connectionState.toNode ||
+      !connectionState.toHandle
+    ) {
+      return;
+    }
+    const fromNodeId = connectionState.fromNode.id;
+    const fromHandleId = connectionState.fromHandle.id || null;
+    const toNodeId = connectionState.toNode.id;
+    const toHandleId = connectionState.toHandle.id || null;
+
+    if (
+      toNodeId === fromNodeId &&
+      toHandleId === fromHandleId &&
+      connectionState.toHandle.type === connectionState.fromHandle.type
+    ) {
+      return;
+    }
+
+    const fromIsTarget = connectionState.fromHandle.type === 'target';
     const connection: Connection = {
-      source: fromIsTarget
-        ? connectionState.toNode.id
-        : connectionState.fromNode.id,
-      sourceHandle: fromIsTarget
-        ? (connectionState.toHandle?.id ?? null)
-        : (connectionState.fromHandle?.id ?? null),
-      target: fromIsTarget
-        ? connectionState.fromNode.id
-        : connectionState.toNode.id,
-      targetHandle: fromIsTarget
-        ? (connectionState.fromHandle?.id ?? null)
-        : (connectionState.toHandle?.id ?? null),
+      source: fromIsTarget ? toNodeId : fromNodeId,
+      sourceHandle: fromIsTarget ? toHandleId : fromHandleId,
+      target: fromIsTarget ? fromNodeId : toNodeId,
+      targetHandle: fromIsTarget ? fromHandleId : toHandleId,
     };
-    this._emitInvalidConnection(connection);
+    this._emitConnectInvalid(connection);
   }
 
   private _hasDuplicateEdge(
@@ -2702,6 +2709,22 @@ export class LitFlow extends (
     }
   }
 
+  private _emitConnectInvalid(connection: {
+    source: string;
+    sourceHandle?: string | null;
+    target: string;
+    targetHandle?: string | null;
+  }) {
+    this.dispatchEvent(
+      new CustomEvent('connect-invalid', {
+        detail: connection,
+        bubbles: true,
+        composed: true,
+      }),
+    );
+    this._announce('Invalid connection');
+  }
+
   private _completeConnection(connection: {
     source: string;
     sourceHandle?: string | null;
@@ -2709,7 +2732,7 @@ export class LitFlow extends (
     targetHandle?: string | null;
   }) {
     if (this.isValidConnection && !this.isValidConnection(connection as any)) {
-      this._emitInvalidConnection(connection);
+      this._emitConnectInvalid(connection);
       return;
     }
     const id = `e-${connection.source}${connection.sourceHandle || ''}-${connection.target}${connection.targetHandle || ''}`;
@@ -2740,7 +2763,7 @@ export class LitFlow extends (
       this.isValidConnection &&
       !this.isValidConnection(newConnection as any)
     ) {
-      this._emitInvalidConnection(newConnection);
+      this._emitConnectInvalid(newConnection);
       return false;
     }
 
