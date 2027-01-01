@@ -123,7 +123,8 @@
       });
 
       runner.addEventListener('nodeend', (e) => {
-        const { id, outputs } = e.detail.data;
+        const { node, outputs } = e.detail.data;
+        const id = node?.id ?? e.detail.data.id;
         const nodeEl = flow.shadowRoot.querySelector(`lit-schema-node[data-id="${id}"]`);
         if (nodeEl) {
           nodeEl.status = 'success';

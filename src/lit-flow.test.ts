@@ -723,6 +723,42 @@ describe('applyNodeChanges, applyEdgeChanges, snapToGrid, and selection', () => 
     expect(flow.nodes).toHaveLength(1);
   });
 
+  test('ignores click selection when clicking nested inputs or buttons inside a node', async () => {
+    const flow = await fixture<LitFlow>(html`<lit-flow></lit-flow>`);
+    flow.nodeTypes = {'gemini-prompt': 'lit-gemini-prompt-node'};
+    flow.nodes = [
+      {
+        id: 'gp1',
+        type: 'gemini-prompt',
+        position: {x: 0, y: 0},
+        selected: false,
+        data: {label: 'Prompt'},
+      },
+    ];
+    await flow.updateComplete;
+
+    const promptNode = flow.shadowRoot?.querySelector(
+      'lit-gemini-prompt-node',
+    ) as any;
+    await promptNode?.updateComplete;
+    const textarea = (promptNode?.shadowRoot || promptNode)?.querySelector(
+      'textarea',
+    ) as HTMLTextAreaElement;
+    expect(textarea).toBeTruthy();
+
+    textarea.dispatchEvent(
+      new MouseEvent('click', {bubbles: true, composed: true}),
+    );
+    await flow.updateComplete;
+    expect(flow.nodes[0].selected).toBe(false);
+
+    promptNode.dispatchEvent(
+      new MouseEvent('click', {bubbles: true, composed: true}),
+    );
+    await flow.updateComplete;
+    expect(flow.nodes[0].selected).toBe(true);
+  });
+
   test('aligns node aria-describedby and edge aria-pressed without invalid aria-selected', async () => {
     const flow = await fixture<LitFlow>(html`<lit-flow></lit-flow>`);
     flow.nodes = [

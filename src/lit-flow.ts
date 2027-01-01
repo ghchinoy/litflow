@@ -1657,6 +1657,9 @@ export class LitFlow extends (
         this._resizeObserver?.observe(nodeEl);
         this._dragElements.set(id, nodeEl);
         nodeEl.onclick = (e) => {
+          if (this._isNestedInteractiveEvent(e, nodeEl)) {
+            return;
+          }
           e.stopPropagation();
           this._selectNode(id, e.shiftKey || e.metaKey);
         };
@@ -2086,6 +2089,34 @@ export class LitFlow extends (
         }
       </g>
     `;
+  }
+
+  private _isNestedInteractiveEvent(
+    e: Event,
+    nodeEl: EventTarget | null,
+  ): boolean {
+    const targetEl =
+      (e.composedPath?.()[0] as HTMLElement | undefined) ||
+      (e.target as HTMLElement | null);
+    if (!targetEl || targetEl === nodeEl) return false;
+    if (
+      targetEl instanceof HTMLInputElement ||
+      targetEl instanceof HTMLTextAreaElement ||
+      targetEl instanceof HTMLSelectElement ||
+      targetEl instanceof HTMLButtonElement ||
+      targetEl.isContentEditable
+    ) {
+      return true;
+    }
+    if (targetEl instanceof Element) {
+      const interactiveAncestor = targetEl.closest(
+        'input, textarea, select, button, [contenteditable="true"]',
+      );
+      if (interactiveAncestor && interactiveAncestor !== nodeEl) {
+        return true;
+      }
+    }
+    return false;
   }
 
   private _isPaneClick(target: EventTarget | null): boolean {
@@ -2821,17 +2852,7 @@ export class LitFlow extends (
                   .orientation="${orientation}"
                   @keydown="${(e: KeyboardEvent) => {
                     if (e.key !== 'Enter' && e.key !== ' ') return;
-                    const activeEl =
-                      (e.composedPath?.()[0] as HTMLElement | undefined) ||
-                      (e.target as HTMLElement | null);
-                    if (
-                      activeEl !== e.currentTarget &&
-                      (activeEl instanceof HTMLInputElement ||
-                        activeEl instanceof HTMLTextAreaElement ||
-                        activeEl instanceof HTMLSelectElement ||
-                        activeEl instanceof HTMLButtonElement ||
-                        activeEl?.isContentEditable)
-                    ) {
+                    if (this._isNestedInteractiveEvent(e, e.currentTarget)) {
                       return;
                     }
                     e.preventDefault();
