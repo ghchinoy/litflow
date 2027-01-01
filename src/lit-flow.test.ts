@@ -731,6 +731,55 @@ describe('applyNodeChanges, applyEdgeChanges, snapToGrid, and selection', () => 
     expect(flow.nodes).toHaveLength(1);
   });
 
+  test('propagates panZoom to controls and minimap without change-in-update warnings', async () => {
+    const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    try {
+      const flow = await fixture<LitFlow>(html`
+        <lit-flow show-controls show-minimap></lit-flow>
+      `);
+      await flow.updateComplete;
+
+      const controls = flow.shadowRoot?.querySelector(
+        'lit-controls',
+      ) as LitControls | null;
+      const minimap = flow.shadowRoot?.querySelector('lit-minimap') as any;
+      await controls?.updateComplete;
+      await minimap?.updateComplete;
+
+      expect(controls?.panZoom).toBeDefined();
+      expect(minimap?.panZoom).toBeDefined();
+      expect(controls?.panZoom).toBe(minimap?.panZoom);
+
+      // Toggle off and back on to verify template bindings pass the live instance
+      flow.showControls = false;
+      flow.showMinimap = false;
+      await flow.updateComplete;
+
+      flow.showControls = true;
+      flow.showMinimap = true;
+      await flow.updateComplete;
+
+      const toggledControls = flow.shadowRoot?.querySelector(
+        'lit-controls',
+      ) as LitControls | null;
+      const toggledMinimap = flow.shadowRoot?.querySelector(
+        'lit-minimap',
+      ) as any;
+      await toggledControls?.updateComplete;
+      await toggledMinimap?.updateComplete;
+
+      expect(toggledControls?.panZoom).toBe(controls?.panZoom);
+      expect(toggledMinimap?.panZoom).toBe(minimap?.panZoom);
+
+      const changeInUpdateWarnings = warnSpy.mock.calls
+        .map((args) => args.join(' '))
+        .filter((msg) => msg.includes('scheduled an update'));
+      expect(changeInUpdateWarnings).toEqual([]);
+    } finally {
+      warnSpy.mockRestore();
+    }
+  });
+
   test('drags a node imperatively without full LitFlow.render() or LitMinimap._ensureNodeCache() rebuilds per move', async () => {
     const makeMouseEvent = (type: string, clientX: number, clientY: number) => {
       const ev = new MouseEvent(type, {
@@ -1444,5 +1493,266 @@ describe('applyNodeChanges, applyEdgeChanges, snapToGrid, and selection', () => 
       true,
     );
     expect(reconnected.some((e) => e.id === 'e-ab')).toBe(false);
+  });
+
+  test('emits connect-invalid on rejected pointer drags and ignores empty drops or clicks', async () => {
+    const flow = await fixture<LitFlow>(html`<lit-flow></lit-flow>`);
+    flow.nodes = [
+      {
+        id: 'source-a',
+        type: 'input',
+        position: {x: 40, y: 60},
+        data: {label: 'Source A'},
+      },
+      {
+        id: 'processor',
+        position: {x: 300, y: 60},
+        data: {label: 'Processor'},
+      },
+      {
+        id: 'locked',
+        type: 'output',
+        position: {x: 300, y: 200},
+        data: {label: 'Locked', locked: true},
+      },
+    ];
+    flow.isValidConnection = (connection) => {
+      if (connection.source === connection.target) return false;
+      if (connection.target === 'locked') return false;
+      return true;
+    };
+    await flow.updateComplete;
+
+    const shadowRoot = flow.shadowRoot as ShadowRoot & {
+      elementFromPoint?: (x: number, y: number) => Element | null;
+    };
+    const renderer = shadowRoot.querySelector(
+      '.xyflow__renderer',
+    ) as HTMLElement;
+    renderer.getBoundingClientRect = () =>
+      ({
+        left: 0,
+        top: 0,
+        right: 1000,
+        bottom: 800,
+        width: 1000,
+        height: 800,
+        x: 0,
+        y: 0,
+        toJSON: () => {},
+      }) as DOMRect;
+    const sourceHandle = shadowRoot.querySelector(
+      '.xyflow__node[data-id="source-a"] lit-handle[type="source"]',
+    ) as HTMLElement;
+    const processorSourceHandle = shadowRoot.querySelector(
+      '.xyflow__node[data-id="processor"] lit-handle[type="source"]',
+    ) as HTMLElement;
+    const processorTargetHandle = shadowRoot.querySelector(
+      '.xyflow__node[data-id="processor"] lit-handle[type="target"]',
+    ) as HTMLElement;
+    const lockedTargetHandle = shadowRoot.querySelector(
+      '.xyflow__node[data-id="locked"] lit-handle[type="target"]',
+    ) as HTMLElement;
+
+    const handleCoords = new Map<HTMLElement, {x: number; y: number}>([
+      [sourceHandle, {x: 115, y: 110}],
+      [processorTargetHandle, {x: 375, y: 60}],
+      [processorSourceHandle, {x: 375, y: 110}],
+      [lockedTargetHandle, {x: 375, y: 200}],
+    ]);
+
+    for (const [el, pt] of handleCoords) {
+      el.getBoundingClientRect = () =>
+        ({
+          left: pt.x - 5,
+          top: pt.y - 5,
+          right: pt.x + 5,
+          bottom: pt.y + 5,
+          width: 10,
+          height: 10,
+          x: pt.x - 5,
+          y: pt.y - 5,
+          toJSON: () => {},
+        }) as DOMRect;
+    }
+
+    const nodeLookup = (flow as any)._state.nodeLookup as Map<string, any>;
+    nodeLookup.get('source-a').measured = {width: 150, height: 50};
+    nodeLookup.get('source-a').internals.handleBounds = {
+      source: [
+        {
+          id: null,
+          nodeId: 'source-a',
+          type: 'source',
+          position: 'bottom',
+          x: 70,
+          y: 45,
+          width: 10,
+          height: 10,
+        },
+      ],
+      target: [],
+    };
+    nodeLookup.get('processor').measured = {width: 150, height: 50};
+    nodeLookup.get('processor').internals.handleBounds = {
+      source: [
+        {
+          id: null,
+          nodeId: 'processor',
+          type: 'source',
+          position: 'bottom',
+          x: 70,
+          y: 45,
+          width: 10,
+          height: 10,
+        },
+      ],
+      target: [
+        {
+          id: null,
+          nodeId: 'processor',
+          type: 'target',
+          position: 'top',
+          x: 70,
+          y: -5,
+          width: 10,
+          height: 10,
+        },
+      ],
+    };
+    nodeLookup.get('locked').measured = {width: 150, height: 50};
+    nodeLookup.get('locked').internals.handleBounds = {
+      source: [],
+      target: [
+        {
+          id: null,
+          nodeId: 'locked',
+          type: 'target',
+          position: 'top',
+          x: 70,
+          y: -5,
+          width: 10,
+          height: 10,
+        },
+      ],
+    };
+
+    let currentElementUnderPointer: Element | null = null;
+    shadowRoot.elementFromPoint = () => currentElementUnderPointer;
+
+    const invalidEvents: Array<Record<string, unknown>> = [];
+    flow.addEventListener('connect-invalid', (e: Event) => {
+      invalidEvents.push((e as CustomEvent).detail);
+    });
+
+    const dragHandle = (
+      fromEl: HTMLElement,
+      toPoint: {x: number; y: number},
+      elementAtTarget: Element | null,
+    ) => {
+      const fromPt = handleCoords.get(fromEl)!;
+      fromEl.dispatchEvent(
+        new MouseEvent('mousedown', {
+          bubbles: true,
+          button: 0,
+          clientX: fromPt.x,
+          clientY: fromPt.y,
+        }),
+      );
+      currentElementUnderPointer = elementAtTarget;
+      shadowRoot.dispatchEvent(
+        new MouseEvent('mousemove', {
+          bubbles: true,
+          clientX: toPoint.x,
+          clientY: toPoint.y,
+        }),
+      );
+      shadowRoot.dispatchEvent(
+        new MouseEvent('mouseup', {
+          bubbles: true,
+          clientX: toPoint.x,
+          clientY: toPoint.y,
+        }),
+      );
+    };
+
+    // 1. Invalid source-to-target drag (source-a -> locked)
+    dragHandle(
+      sourceHandle,
+      handleCoords.get(lockedTargetHandle)!,
+      lockedTargetHandle,
+    );
+    await flow.updateComplete;
+    expect(invalidEvents).toEqual([
+      {
+        source: 'source-a',
+        sourceHandle: null,
+        target: 'locked',
+        targetHandle: null,
+      },
+    ]);
+    expect(
+      shadowRoot.querySelector('[aria-live="polite"]')?.textContent,
+    ).toContain('Invalid connection');
+    expect(flow.edges).toHaveLength(0);
+
+    // 2. Reverse target-to-source invalid drag (locked -> source-a) normalizes direction
+    dragHandle(
+      lockedTargetHandle,
+      handleCoords.get(sourceHandle)!,
+      sourceHandle,
+    );
+    expect(invalidEvents).toHaveLength(2);
+    expect(invalidEvents[1]).toEqual({
+      source: 'source-a',
+      sourceHandle: null,
+      target: 'locked',
+      targetHandle: null,
+    });
+
+    // 3. Self-loop drag (processor source -> processor target) emits connect-invalid
+    dragHandle(
+      processorSourceHandle,
+      handleCoords.get(processorTargetHandle)!,
+      processorTargetHandle,
+    );
+    expect(invalidEvents).toHaveLength(3);
+    expect(invalidEvents[2]).toEqual({
+      source: 'processor',
+      sourceHandle: null,
+      target: 'processor',
+      targetHandle: null,
+    });
+
+    // 4. Cancelling a drag back onto the origin handle does NOT emit connect-invalid
+    dragHandle(
+      processorSourceHandle,
+      handleCoords.get(processorSourceHandle)!,
+      processorSourceHandle,
+    );
+    expect(invalidEvents).toHaveLength(3);
+
+    // 5. Empty-canvas drop does NOT emit connect-invalid
+    dragHandle(sourceHandle, {x: 600, y: 500}, null);
+    expect(invalidEvents).toHaveLength(3);
+
+    // 6. Simple handle click without movement does NOT emit connect-invalid
+    const srcPt = handleCoords.get(sourceHandle)!;
+    sourceHandle.dispatchEvent(
+      new MouseEvent('mousedown', {
+        bubbles: true,
+        button: 0,
+        clientX: srcPt.x,
+        clientY: srcPt.y,
+      }),
+    );
+    shadowRoot.dispatchEvent(
+      new MouseEvent('mouseup', {
+        bubbles: true,
+        clientX: srcPt.x,
+        clientY: srcPt.y,
+      }),
+    );
+    expect(invalidEvents).toHaveLength(3);
   });
 });
