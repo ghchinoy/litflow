@@ -41,8 +41,34 @@ jobs:
       - name: Run unit tests & lint
         run: pnpm test
 
+      - name: Resolve Playwright version
+        id: playwright-version
+        run: |
+          node -e '
+            const fs = require("node:fs");
+            const lockfile = fs.readFileSync("pnpm-lock.yaml", "utf8");
+            const match = lockfile.match(/["\x27]?@playwright\/test["\x27]?:\s*\n\s+specifier:[^\n]*\n\s+version:\s*["\x27]?([^\s("\x27]+)/);
+            if (!match) {
+              console.error("Could not resolve @playwright/test version from pnpm-lock.yaml");
+              process.exit(1);
+            }
+            fs.appendFileSync(process.env.GITHUB_OUTPUT, `version=${match[1]}\n`);
+            console.log(`Resolved @playwright/test version: ${match[1]}`);
+          '
+
+      - name: Cache Playwright Chromium
+        id: playwright-cache
+        uses: actions/cache@v6
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-${{ steps.playwright-version.outputs.version }}
+
       - name: Install Playwright Chromium
-        run: pnpm exec playwright install --with-deps chromium
+        if: steps.playwright-cache.outputs.cache-hit != 'true'
+        run: pnpm exec playwright install chromium
+
+      - name: Install Playwright system dependencies
+        run: pnpm exec playwright install-deps chromium
 
       - name: Run E2E tests across all 18 examples
         run: pnpm run test:e2e
