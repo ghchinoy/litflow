@@ -87,13 +87,22 @@ export class LitMinimap extends (
   private _cachedVersion = -1;
   private _cachedSize = -1;
   private _cachedNodesBounds: Rect | null = null;
-  private _cachedRects: Array<{x: number; y: number; w: number; h: number}> =
-    [];
+  private _cachedRects: Array<{
+    id: string;
+    x: number;
+    y: number;
+    w: number;
+    h: number;
+  }> = [];
+  private _rectIndexById = new Map<string, number>();
+  private _rectElById = new Map<string, SVGRectElement>();
+  private _syncedRectsVersion = -1;
 
   disconnectedCallback() {
     super.disconnectedCallback();
     this._minimapInstance?.destroy();
     this._minimapInstance = undefined;
+    this._rectElById.clear();
   }
 
   private _getCurrentTransform(): Transform {
@@ -114,20 +123,152 @@ export class LitMinimap extends (
     this._cachedSize = size;
     this._cachedNodesBounds =
       size > 0 ? getInternalNodesBounds(this.nodeLookup) : null;
-    const rects: Array<{x: number; y: number; w: number; h: number}> = [];
-    for (const node of this.nodeLookup.values()) {
+    const rects: Array<{
+      id: string;
+      x: number;
+      y: number;
+      w: number;
+      h: number;
+    }> = [];
+    this._rectIndexById.clear();
+    let idx = 0;
+    for (const [id, node] of this.nodeLookup.entries()) {
       const {x, y} = node.internals.positionAbsolute;
       rects.push({
+        id,
         x,
         y,
         w: node.measured.width || 0,
         h: node.measured.height || 0,
       });
+      this._rectIndexById.set(id, idx++);
     }
     this._cachedRects = rects;
   }
 
+  private _syncRectElementCache() {
+    this._rectElById.clear();
+    const rects = this.shadowRoot?.querySelectorAll<SVGRectElement>(
+      'rect.minimap-node[data-node-id]',
+    );
+    rects?.forEach((rect) => {
+      const id = rect.getAttribute('data-node-id');
+      if (id) {
+        this._rectElById.set(id, rect);
+      }
+    });
+    this._syncedRectsVersion = this._cachedVersion;
+  }
+
+  private _computeViewBox(boundingRect: Rect) {
+    const elementWidth = 200;
+    const elementHeight = 150;
+    const scaledWidth = boundingRect.width / elementWidth;
+    const scaledHeight = boundingRect.height / elementHeight;
+    const viewScale = Math.max(scaledWidth, scaledHeight);
+    const viewWidth = viewScale * elementWidth;
+    const viewHeight = viewScale * elementHeight;
+    const offset = 5 * viewScale;
+
+    const x = boundingRect.x - (viewWidth - boundingRect.width) / 2 - offset;
+    const y = boundingRect.y - (viewHeight - boundingRect.height) / 2 - offset;
+    const width = viewWidth + offset * 2;
+    const height = viewHeight + offset * 2;
+    return {elementWidth, elementHeight, offset, x, y, width, height};
+  }
+
+  /**
+   * Incrementally updates moved or resized node rectangles without rebuilding
+   * the full node cache or triggering a full LitMinimap re-render.
+   */
+  updateNodeBounds(
+    updates: Array<{
+      id: string;
+      x: number;
+      y: number;
+      width: number;
+      height: number;
+    }>,
+  ) {
+    if (updates.length === 0 || this._cachedNodesBounds === null) return;
+
+    if (this._syncedRectsVersion !== this._cachedVersion) {
+      this._syncRectElementCache();
+    }
+
+    let boundsExpanded = false;
+    let currentBounds = this._cachedNodesBounds;
+
+    for (const u of updates) {
+      const idx = this._rectIndexById.get(u.id);
+      if (idx !== undefined) {
+        const entry = this._cachedRects[idx];
+        entry.x = u.x;
+        entry.y = u.y;
+        entry.w = u.width;
+        entry.h = u.height;
+      }
+
+      const rectEl = this._rectElById.get(u.id);
+      if (rectEl && rectEl.isConnected) {
+        rectEl.setAttribute('x', String(u.x));
+        rectEl.setAttribute('y', String(u.y));
+        rectEl.setAttribute('width', String(u.width));
+        rectEl.setAttribute('height', String(u.height));
+      }
+
+      const nextBounds = getBoundsOfRects(currentBounds, {
+        x: u.x,
+        y: u.y,
+        width: u.width,
+        height: u.height,
+      });
+      if (
+        nextBounds.x !== currentBounds.x ||
+        nextBounds.y !== currentBounds.y ||
+        nextBounds.width !== currentBounds.width ||
+        nextBounds.height !== currentBounds.height
+      ) {
+        currentBounds = nextBounds;
+        boundsExpanded = true;
+      }
+    }
+
+    if (boundsExpanded) {
+      this._cachedNodesBounds = currentBounds;
+      const svgEl = this.shadowRoot?.querySelector('svg');
+      if (svgEl) {
+        const t = this._getCurrentTransform();
+        const viewBB: Rect = {
+          x: -t[0] / t[2],
+          y: -t[1] / t[2],
+          width: this.width / t[2],
+          height: this.height / t[2],
+        };
+        const boundingRect = getBoundsOfRects(currentBounds, viewBB);
+        const {offset, x, y, width, height} =
+          this._computeViewBox(boundingRect);
+        svgEl.setAttribute('viewBox', `${x} ${y} ${width} ${height}`);
+        const maskEl = svgEl.querySelector('.minimap-mask');
+        if (maskEl) {
+          maskEl.setAttribute(
+            'd',
+            `M${x - offset},${y - offset}h${width + offset * 2}v${
+              height + offset * 2
+            }h${-width - offset * 2}z M${viewBB.x},${viewBB.y}h${
+              viewBB.width
+            }v${viewBB.height}h${-viewBB.width}z`,
+          );
+        }
+      }
+    }
+  }
+
   updated(changedProperties: Map<string, any>) {
+    if (this._syncedRectsVersion !== this._cachedVersion) {
+      this._syncRectElementCache();
+    }
+
     if (!this._minimapInstance && this.panZoom) {
       const svgEl = this.shadowRoot?.querySelector('svg');
       if (svgEl) {
@@ -185,19 +326,8 @@ export class LitMinimap extends (
       height: this.height / t[2],
     };
 
-    const elementWidth = 200;
-    const elementHeight = 150;
-    const scaledWidth = boundingRect.width / elementWidth;
-    const scaledHeight = boundingRect.height / elementHeight;
-    const viewScale = Math.max(scaledWidth, scaledHeight);
-    const viewWidth = viewScale * elementWidth;
-    const viewHeight = viewScale * elementHeight;
-    const offset = 5 * viewScale;
-
-    const x = boundingRect.x - (viewWidth - boundingRect.width) / 2 - offset;
-    const y = boundingRect.y - (viewHeight - boundingRect.height) / 2 - offset;
-    const width = viewWidth + offset * 2;
-    const height = viewHeight + offset * 2;
+    const {elementWidth, elementHeight, offset, x, y, width, height} =
+      this._computeViewBox(boundingRect);
 
     return html`
       <svg
@@ -211,6 +341,7 @@ export class LitMinimap extends (
           (r) => svg`
             <rect
               class="minimap-node"
+              data-node-id="${r.id}"
               x="${r.x}"
               y="${r.y}"
               width="${r.w}"

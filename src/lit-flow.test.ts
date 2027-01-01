@@ -771,4 +771,296 @@ describe('applyNodeChanges, applyEdgeChanges, snapToGrid, and selection', () => 
       warnSpy.mockRestore();
     }
   });
+
+  test('drags a node imperatively without full LitFlow.render() or LitMinimap._ensureNodeCache() rebuilds per move', async () => {
+    const makeMouseEvent = (type: string, clientX: number, clientY: number) => {
+      const ev = new MouseEvent(type, {
+        bubbles: true,
+        cancelable: true,
+        clientX,
+        clientY,
+        button: 0,
+      });
+      Object.defineProperty(ev, 'view', {value: window});
+      return ev;
+    };
+
+    const flow = await fixture<LitFlow>(
+      html`<lit-flow show-minimap></lit-flow>`,
+    );
+    flow.nodes = [
+      {
+        id: '1',
+        position: {x: 10, y: 20},
+        measured: {width: 120, height: 40},
+        data: {label: 'One'},
+      },
+      {
+        id: '2',
+        position: {x: 200, y: 40},
+        measured: {width: 120, height: 40},
+        data: {label: 'Two'},
+      },
+      {
+        id: '3',
+        position: {x: 400, y: 60},
+        measured: {width: 120, height: 40},
+        data: {label: 'Three'},
+      },
+    ];
+    flow.edges = [
+      {id: 'e1-2', source: '1', target: '2', label: 'Connected'},
+      {id: 'e2-3', source: '2', target: '3'},
+    ];
+    await flow.updateComplete;
+
+    const minimap = flow.shadowRoot?.querySelector('lit-minimap') as any;
+    expect(minimap).toBeTruthy();
+    await minimap.updateComplete;
+
+    const node1El = flow.shadowRoot?.querySelector(
+      '.xyflow__node[data-id="1"]',
+    ) as HTMLElement;
+    const incidentPath = flow.shadowRoot?.querySelector(
+      '.xyflow__edge[data-edge-id="e1-2"] .xyflow__edge-path',
+    ) as SVGPathElement;
+    const incidentLabelFo = flow.shadowRoot?.querySelector(
+      '.xyflow__edge[data-edge-id="e1-2"] foreignObject',
+    ) as SVGForeignObjectElement;
+    const unrelatedPath = flow.shadowRoot?.querySelector(
+      '.xyflow__edge[data-edge-id="e2-3"] .xyflow__edge-path',
+    ) as SVGPathElement;
+    const minimapRect1 = minimap.shadowRoot?.querySelector(
+      'rect.minimap-node[data-node-id="1"]',
+    ) as SVGRectElement;
+
+    const initialIncidentD = incidentPath.getAttribute('d');
+    const initialLabelX = incidentLabelFo.getAttribute('x');
+    const initialUnrelatedD = unrelatedPath.getAttribute('d');
+    const initialCachedRects = minimap._cachedRects;
+
+    // Give the renderer a realistic bounding box in jsdom so XYDrag autoPan does not trigger
+    vi.spyOn(flow._renderer!, 'getBoundingClientRect').mockReturnValue({
+      x: 0,
+      y: 0,
+      left: 0,
+      top: 0,
+      right: 800,
+      bottom: 600,
+      width: 800,
+      height: 600,
+      toJSON: () => ({}),
+    });
+
+    const renderSpy = vi.spyOn(flow, 'render');
+    const minimapCacheSpy = vi.spyOn(minimap, '_ensureNodeCache');
+    const nodesChangeSpy = vi.fn();
+    const changeSpy = vi.fn();
+    flow.addEventListener('nodes-change', nodesChangeSpy);
+    flow.addEventListener('change', changeSpy);
+
+    // Start drag on node 1 via d3-drag (mousedown -> mousemove -> mouseup)
+    node1El.dispatchEvent(makeMouseEvent('mousedown', 200, 200));
+
+    for (let step = 1; step <= 10; step++) {
+      window.dispatchEvent(
+        makeMouseEvent('mousemove', 200 + step * 5, 200 + step * 3),
+      );
+      await flow.updateComplete;
+      await minimap.updateComplete;
+    }
+
+    // Zero full LitFlow renders and zero LitMinimap full cache rebuilds mid-drag
+    expect(renderSpy).toHaveBeenCalledTimes(0);
+    expect(minimapCacheSpy).toHaveBeenCalledTimes(0);
+    expect(minimap._cachedRects).toBe(initialCachedRects);
+
+    // DOM transform, incident edge, label, and minimap rect updated imperatively
+    expect(node1El.style.transform).toBe('translate(60px, 50px)');
+    expect(incidentPath.getAttribute('d')).not.toBe(initialIncidentD);
+    expect(incidentLabelFo.getAttribute('x')).not.toBe(initialLabelX);
+    expect(unrelatedPath.getAttribute('d')).toBe(initialUnrelatedD);
+    expect(minimapRect1.getAttribute('x')).toBe('60');
+    expect(minimapRect1.getAttribute('y')).toBe('50');
+    expect(nodesChangeSpy).toHaveBeenCalled();
+    expect(changeSpy).toHaveBeenCalled();
+
+    // Release drag -> single commit render
+    window.dispatchEvent(makeMouseEvent('mouseup', 250, 230));
+    await flow.updateComplete;
+    await minimap.updateComplete;
+
+    expect(renderSpy).toHaveBeenCalledTimes(1);
+    expect(flow.nodes.find((n) => n.id === '1')?.position).toEqual({
+      x: 60,
+      y: 50,
+    });
+  });
+
+  test('resizes a node imperatively without full LitFlow.render() per pointermove and commits on pointerup', async () => {
+    const flow = await fixture<LitFlow>(html`<lit-flow></lit-flow>`);
+    flow.nodes = [
+      {
+        id: '1',
+        position: {x: 0, y: 0},
+        measured: {width: 150, height: 50},
+        resizable: true,
+        data: {label: 'Resizable'},
+      } as any,
+      {
+        id: '2',
+        position: {x: 0, y: 200},
+        measured: {width: 150, height: 50},
+        data: {label: 'Target'},
+      },
+    ];
+    flow.edges = [{id: 'e1-2', source: '1', target: '2'}];
+    await flow.updateComplete;
+
+    const node1El = flow.shadowRoot?.querySelector(
+      '.xyflow__node[data-id="1"]',
+    ) as HTMLElement;
+    const edgePath = flow.shadowRoot?.querySelector(
+      '.xyflow__edge[data-edge-id="e1-2"] .xyflow__edge-path',
+    ) as SVGPathElement;
+    const initialD = edgePath.getAttribute('d');
+
+    const renderSpy = vi.spyOn(flow, 'render');
+    const resizeEndSpy = vi.fn();
+    flow.addEventListener('node-resize-end', resizeEndSpy);
+
+    const nodesLayer = flow.shadowRoot?.querySelector(
+      '.xyflow__nodes',
+    ) as HTMLElement;
+    nodesLayer.dispatchEvent(
+      new CustomEvent('node-resize-start', {
+        detail: {nodeId: '1', event: {clientX: 150, clientY: 50}},
+        bubbles: true,
+        composed: true,
+      }),
+    );
+
+    for (let step = 1; step <= 10; step++) {
+      window.dispatchEvent(
+        new MouseEvent('pointermove', {
+          bubbles: true,
+          clientX: 150 + step * 10,
+          clientY: 50 + step * 5,
+        }),
+      );
+      await flow.updateComplete;
+    }
+
+    // Zero full renders mid-resize
+    expect(renderSpy).toHaveBeenCalledTimes(0);
+    expect(node1El.style.width).toBe('250px');
+    expect(node1El.style.height).toBe('100px');
+    expect(edgePath.getAttribute('d')).not.toBe(initialD);
+
+    window.dispatchEvent(new MouseEvent('pointerup', {bubbles: true}));
+    await flow.updateComplete;
+
+    expect(renderSpy).toHaveBeenCalledTimes(1);
+    expect(resizeEndSpy).toHaveBeenCalledTimes(1);
+    expect(resizeEndSpy.mock.calls[0][0].detail).toEqual({
+      nodeId: '1',
+      width: 250,
+      height: 100,
+    });
+  });
+
+  test('dragging a parent node updates descendant positions and descendant incident edges without full render', async () => {
+    const flow = await fixture<LitFlow>(html`<lit-flow></lit-flow>`);
+    flow.nodes = [
+      {
+        id: 'parent',
+        position: {x: 100, y: 100},
+        measured: {width: 300, height: 200},
+        data: {label: 'Parent'},
+      },
+      {
+        id: 'child',
+        parentId: 'parent',
+        position: {x: 20, y: 30},
+        measured: {width: 100, height: 40},
+        data: {label: 'Child'},
+      },
+      {
+        id: 'grandchild',
+        parentId: 'child',
+        position: {x: 10, y: 15},
+        measured: {width: 50, height: 20},
+        data: {label: 'Grandchild'},
+      },
+      {
+        id: 'outside',
+        position: {x: 500, y: 100},
+        measured: {width: 100, height: 40},
+        data: {label: 'Outside'},
+      },
+    ];
+    flow.edges = [
+      {id: 'e-child-out', source: 'child', target: 'outside'},
+      {id: 'e-grand-out', source: 'grandchild', target: 'outside'},
+    ];
+    await flow.updateComplete;
+
+    const parentEl = flow.shadowRoot?.querySelector(
+      '.xyflow__node[data-id="parent"]',
+    ) as HTMLElement;
+    const childEl = flow.shadowRoot?.querySelector(
+      '.xyflow__node[data-id="child"]',
+    ) as HTMLElement;
+    const grandEl = flow.shadowRoot?.querySelector(
+      '.xyflow__node[data-id="grandchild"]',
+    ) as HTMLElement;
+    const childEdgePath = flow.shadowRoot?.querySelector(
+      '.xyflow__edge[data-edge-id="e-child-out"] .xyflow__edge-path',
+    ) as SVGPathElement;
+    const grandEdgePath = flow.shadowRoot?.querySelector(
+      '.xyflow__edge[data-edge-id="e-grand-out"] .xyflow__edge-path',
+    ) as SVGPathElement;
+
+    const initialChildEdgeD = childEdgePath.getAttribute('d');
+    const initialGrandEdgeD = grandEdgePath.getAttribute('d');
+
+    const makeMouseEvent = (type: string, clientX: number, clientY: number) => {
+      const ev = new MouseEvent(type, {
+        bubbles: true,
+        cancelable: true,
+        clientX,
+        clientY,
+        button: 0,
+      });
+      Object.defineProperty(ev, 'view', {value: window});
+      return ev;
+    };
+
+    const renderSpy = vi.spyOn(flow, 'render');
+
+    parentEl.dispatchEvent(makeMouseEvent('mousedown', 100, 100));
+    window.dispatchEvent(makeMouseEvent('mousemove', 150, 140));
+    await flow.updateComplete;
+
+    expect(renderSpy).toHaveBeenCalledTimes(0);
+    expect(parentEl.style.transform).toBe('translate(150px, 140px)');
+    expect(childEl.style.transform).toBe('translate(170px, 170px)');
+    expect(grandEl.style.transform).toBe('translate(180px, 185px)');
+    expect(childEdgePath.getAttribute('d')).not.toBe(initialChildEdgeD);
+    expect(grandEdgePath.getAttribute('d')).not.toBe(initialGrandEdgeD);
+
+    const nodeLookup = (flow as any)._state.nodeLookup;
+    expect(nodeLookup.get('child').internals.positionAbsolute).toEqual({
+      x: 170,
+      y: 170,
+    });
+    expect(nodeLookup.get('grandchild').internals.positionAbsolute).toEqual({
+      x: 180,
+      y: 185,
+    });
+
+    window.dispatchEvent(makeMouseEvent('mouseup', 150, 140));
+    await flow.updateComplete;
+    expect(renderSpy).toHaveBeenCalledTimes(1);
+  });
 });
