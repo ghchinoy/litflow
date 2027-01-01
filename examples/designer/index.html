@@ -33,64 +33,116 @@
     }
 
     .designer-container {
+      --palette-col: 240px;
+      --inspector-col: 380px;
       display: grid;
-      grid-template-columns: 240px 1fr 380px;
+      grid-template-columns: var(--palette-col) minmax(0, 1fr) var(--inspector-col);
       height: 100vh;
       width: 100vw;
+      overflow: hidden;
     }
 
-    @media (max-width: 900px) {
-      body, html {
-        overflow-x: hidden;
-        overflow-y: auto;
-        height: auto;
-      }
+    .designer-container.palette-collapsed {
+      --palette-col: 0px;
+    }
 
-      .designer-container {
-        grid-template-columns: 1fr;
-        grid-template-rows: auto minmax(420px, 60vh) auto;
-        height: auto;
-        min-height: 100vh;
-        width: 100%;
-      }
+    .designer-container.inspector-collapsed {
+      --inspector-col: 0px;
+    }
 
-      .palette-pane {
-        border-right: none;
-        border-bottom: 1px solid #d4d4d8;
-        max-height: 280px;
-        overflow-y: auto;
-      }
-
-      .canvas-pane {
-        min-height: 420px;
-      }
-
-      .canvas-toolbar {
-        flex-wrap: wrap;
-        max-width: calc(100% - 24px);
-      }
-
-      .inspector-pane {
-        border-left: none;
-        border-top: 1px solid #333;
-        min-height: 320px;
-      }
-
-      .status-bar {
-        position: static;
-        flex-wrap: wrap;
-        height: auto;
-        padding: 4px 12px;
-      }
+    .designer-container.palette-collapsed .palette-pane,
+    .designer-container.inspector-collapsed .inspector-pane {
+      display: none;
     }
 
     .palette-pane {
+      grid-column: 1;
       background-color: var(--md-sys-color-surface, #fff);
       border-right: 1px solid #d4d4d8;
       z-index: 100;
       display: flex;
       flex-direction: column;
       padding-bottom: 22px;
+      min-width: 0;
+      overflow-y: auto;
+    }
+
+    .palette-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding: 10px 12px;
+      border-bottom: 1px solid #e4e4e7;
+      background-color: var(--md-sys-color-surface-container-low, #f8fafc);
+      flex-shrink: 0;
+    }
+
+    .back-link {
+      display: inline-flex;
+      align-items: center;
+      text-decoration: none;
+      color: #1e293b;
+      font-size: 13px;
+      font-weight: 600;
+      border-radius: 4px;
+      padding: 2px 4px;
+    }
+
+    .back-link:hover {
+      color: #0e639c;
+      text-decoration: underline;
+    }
+
+    .palette-embedded-title {
+      display: none;
+      font-size: 12px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      color: #475569;
+    }
+
+    body.embedded .back-link {
+      display: none;
+    }
+
+    body.embedded .palette-embedded-title {
+      display: inline;
+    }
+
+    .pane-collapse-btn {
+      background: transparent;
+      color: #475569;
+      border: 1px solid #d4d4d8;
+      border-radius: 4px;
+      padding: 2px 7px;
+      font-size: 12px;
+      font-weight: 600;
+      line-height: 1.4;
+      cursor: pointer;
+    }
+
+    .pane-collapse-btn:hover {
+      background: #e4e4e7;
+      color: #0f172a;
+    }
+
+    .inspector-pane .pane-collapse-btn {
+      color: #d4d4d8;
+      border-color: #3f3f46;
+    }
+
+    .inspector-pane .pane-collapse-btn:hover {
+      background: #3f3f46;
+      color: #ffffff;
+    }
+
+    .palette-pane lit-sidebar {
+      --lit-sidebar-width: 100%;
+      --lit-sidebar-border-right: none;
+      height: auto;
+      flex: 1 0 auto;
     }
 
     .settings-pane {
@@ -128,27 +180,44 @@
     }
 
     .canvas-pane {
+      grid-column: 2;
       position: relative;
       background-color: #fff;
       padding-bottom: 22px;
+      min-width: 0;
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
     }
 
-    /* Floating Canvas Actions Toolbar (litflow-cbq) */
+    .canvas-pane lit-flow {
+      flex: 1;
+      min-height: 0;
+    }
+
+    /* Canvas Actions Toolbar */
     .canvas-toolbar {
-      position: absolute;
-      top: 12px;
-      left: 50%;
-      transform: translateX(-50%);
+      position: relative;
       z-index: 200;
       display: flex;
       align-items: center;
+      justify-content: center;
+      flex-wrap: wrap;
       gap: 6px;
-      padding: 6px 10px;
-      background: rgba(255, 255, 255, 0.94);
-      backdrop-filter: blur(8px);
-      border: 1px solid #d4d4d8;
-      border-radius: 10px;
-      box-shadow: 0 4px 12px rgba(0, 0, 0, 0.08);
+      width: 100%;
+      box-sizing: border-box;
+      padding: 8px 12px;
+      background: rgba(255, 255, 255, 0.96);
+      border-bottom: 1px solid #e4e4e7;
+      flex-shrink: 0;
+    }
+
+    .toolbar-divider {
+      width: 1px;
+      height: 18px;
+      background: #d4d4d8;
+      margin: 0 2px;
+      flex-shrink: 0;
     }
 
     .canvas-toolbar button {
@@ -160,11 +229,22 @@
       cursor: pointer;
       font-size: 12px;
       font-weight: 500;
+      white-space: nowrap;
       transition: background 0.15s, border-color 0.15s;
+    }
+
+    .canvas-toolbar button[aria-expanded="true"].drawer-toggle {
+      background: #e0f2fe;
+      border-color: #7dd3fc;
+      color: #0c4a6e;
     }
 
     .canvas-toolbar button:hover:not(:disabled) {
       background: #e4e4e7;
+    }
+
+    .canvas-toolbar button[aria-expanded="true"].drawer-toggle:hover:not(:disabled) {
+      background: #bae6fd;
     }
 
     .canvas-toolbar button:disabled {
@@ -178,7 +258,20 @@
       color: #991b1b;
     }
 
+    .canvas-toolbar button.danger-clear {
+      border-color: #fca5a5;
+      color: #991b1b;
+      background: #fef2f2;
+    }
+
+    .canvas-toolbar button.danger-clear:hover:not(:disabled) {
+      background: #fee2e2;
+      border-color: #dc2626;
+      color: #7f1d1d;
+    }
+
     .inspector-pane {
+      grid-column: 3;
       background-color: #1e1e1e;
       color: #d4d4d4;
       display: flex;
@@ -204,6 +297,39 @@
       text-transform: uppercase;
       letter-spacing: 0.1em;
       color: #969696;
+    }
+
+    .inspector-header-actions {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .sync-badge {
+      font-size: 10px;
+      font-weight: 700;
+      letter-spacing: 0.05em;
+      padding: 2px 6px;
+      border-radius: 4px;
+      border: 1px solid transparent;
+    }
+
+    .sync-badge.sync-live {
+      color: #86efac;
+      background: rgba(22, 101, 52, 0.35);
+      border-color: rgba(134, 239, 172, 0.35);
+    }
+
+    .sync-badge.sync-manual {
+      color: #fcd34d;
+      background: rgba(146, 64, 14, 0.35);
+      border-color: rgba(252, 211, 77, 0.35);
+    }
+
+    .sync-badge.sync-error {
+      color: #fca5a5;
+      background: rgba(153, 27, 27, 0.45);
+      border-color: rgba(252, 165, 165, 0.45);
     }
 
     .inspector-tabs {
@@ -405,22 +531,51 @@
     }
 
     .toast {
-      position: fixed;
-      bottom: 40px;
-      right: 400px;
-      background: #333;
-      color: white;
-      padding: 8px 16px;
-      border-radius: 4px;
+      position: absolute;
+      bottom: 36px;
+      left: 50%;
+      transform: translateX(-50%);
+      max-width: calc(100% - 32px);
+      background: #1f2937;
+      color: #f9fafb;
+      padding: 8px 14px;
+      border-radius: 8px;
+      border: 1px solid #374151;
+      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.25);
       font-size: 12px;
+      display: flex;
+      align-items: center;
+      gap: 10px;
       opacity: 0;
-      transition: opacity 0.3s;
+      visibility: hidden;
+      transition: opacity 0.25s, visibility 0.25s;
       pointer-events: none;
       z-index: 1200;
     }
 
     .toast.show {
       opacity: 1;
+      visibility: visible;
+      pointer-events: auto;
+    }
+
+    .toast-action {
+      background: #38bdf8;
+      color: #0f172a;
+      border: none;
+      border-radius: 4px;
+      padding: 4px 10px;
+      font-size: 12px;
+      font-weight: 700;
+      cursor: pointer;
+    }
+
+    .toast-action:hover {
+      background: #7dd3fc;
+    }
+
+    .toast-action[hidden] {
+      display: none;
     }
 
     /* Shortcuts Help Modal (litflow-cbq) */
@@ -479,13 +634,101 @@
       font-size: 11px;
       font-family: monospace;
     }
+
+    @media (max-width: 900px) {
+      body, html {
+        overflow-x: hidden;
+        overflow-y: auto;
+        height: auto;
+      }
+
+      .designer-container {
+        grid-template-columns: 1fr;
+        grid-template-rows: auto auto auto;
+        height: auto;
+        min-height: 100vh;
+        width: 100%;
+        overflow: visible;
+      }
+
+      .palette-pane {
+        grid-column: 1;
+        border-right: none;
+        border-bottom: 1px solid #d4d4d8;
+        padding-bottom: 0;
+        max-height: none;
+        overflow-y: visible;
+      }
+
+      .canvas-pane {
+        grid-column: 1;
+        display: flex;
+        flex-direction: column;
+        min-height: 440px;
+        padding-bottom: 0;
+        overflow: visible;
+      }
+
+      .canvas-pane lit-flow {
+        flex: 1;
+        min-height: 390px;
+      }
+
+      .canvas-toolbar {
+        padding: 8px 10px;
+      }
+
+      .toolbar-divider {
+        display: none;
+      }
+
+      .inspector-pane {
+        grid-column: 1;
+        border-left: none;
+        border-top: 1px solid #333;
+        min-height: 340px;
+        padding-bottom: 0;
+        box-shadow: none;
+      }
+
+      #json-editor {
+        min-height: 220px;
+      }
+
+      .status-bar {
+        position: static;
+        flex-wrap: wrap;
+        height: auto;
+        padding: 6px 12px;
+      }
+
+      .toast {
+        position: fixed;
+        bottom: 16px;
+        left: 50%;
+        right: auto;
+        transform: translateX(-50%);
+        max-width: calc(100vw - 32px);
+      }
+    }
   </style>
 </head>
 <body>
-  <div class="designer-container">
+  <div class="designer-container" id="designer-container">
     <h1 class="sr-only">LitFlow Graph Inspector Designer</h1>
-    <aside class="palette-pane" aria-label="Node Palette and View Settings">
-      <lit-sidebar id="sidebar" style="flex: 1;"></lit-sidebar>
+    <aside class="palette-pane" id="palette-pane" aria-label="Node Palette and View Settings">
+      <div class="palette-header">
+        <a href="../index.html" class="back-link" id="back-link">← Back to Examples</a>
+        <span class="palette-embedded-title">Palette</span>
+        <button
+          type="button"
+          id="collapse-palette"
+          class="pane-collapse-btn"
+          aria-label="Collapse Palette Drawer"
+          title="Collapse Palette"
+        >«</button>
+      </div>
+      <lit-sidebar id="sidebar"></lit-sidebar>
       <div class="settings-pane">
         <div class="settings-title">View Settings</div>
         <div class="settings-group">
@@ -504,10 +747,25 @@
 
     <main class="canvas-pane" aria-label="Graph Canvas">
       <div class="canvas-toolbar" role="toolbar" aria-label="Canvas Actions">
+        <button
+          type="button"
+          id="toggle-palette"
+          class="drawer-toggle"
+          aria-expanded="true"
+          aria-controls="palette-pane"
+        >Palette</button>
+        <button
+          type="button"
+          id="toggle-inspector"
+          class="drawer-toggle"
+          aria-expanded="true"
+          aria-controls="inspector-pane"
+        >Inspector</button>
+        <span class="toolbar-divider" aria-hidden="true"></span>
         <button type="button" id="action-delete" class="danger" disabled>Delete Selected</button>
-        <button type="button" id="action-clear" class="danger">Clear Graph</button>
-        <button type="button" id="action-fit">Fit View</button>
         <button type="button" id="action-help" aria-label="Keyboard Shortcuts">Help / Shortcuts</button>
+        <span class="toolbar-divider" aria-hidden="true"></span>
+        <button type="button" id="action-clear" class="danger danger-clear">Clear Graph</button>
       </div>
       <lit-flow
         id="flow"
@@ -518,12 +776,25 @@
         selection-mode="select"
         layout-direction="TB"
       ></lit-flow>
+      <div id="toast" class="toast" role="status" aria-live="polite" aria-atomic="true">
+        <span id="toast-message">Copied to clipboard!</span>
+        <button type="button" id="toast-undo" class="toast-action" hidden>Undo</button>
+      </div>
     </main>
 
-    <aside class="inspector-pane" aria-label="Graph Inspector">
+    <aside class="inspector-pane" id="inspector-pane" aria-label="Graph Inspector">
       <div class="inspector-header">
         <h2>Graph Inspector</h2>
-        <span id="sync-indicator" style="font-size: 10px; color: #6a9955;">LIVE SYNC ON</span>
+        <div class="inspector-header-actions">
+          <span id="sync-indicator" class="sync-badge sync-manual" aria-live="polite">MANUAL APPLY</span>
+          <button
+            type="button"
+            id="collapse-inspector"
+            class="pane-collapse-btn"
+            aria-label="Collapse Inspector Drawer"
+            title="Collapse Inspector"
+          >»</button>
+        </div>
       </div>
       <div class="inspector-tabs" role="tablist">
         <button type="button" class="tab-btn active" id="tab-properties" role="tab" aria-selected="true">Properties</button>
@@ -615,8 +886,6 @@
     <span>| selected: <span id="selected-summary">none</span></span>
   </div>
 
-  <div id="toast" class="toast">Copied to clipboard!</div>
-
   <div id="help-modal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="help-title">
     <div class="modal-card">
       <h3 id="help-title">Keyboard Shortcuts & Controls</h3>
@@ -638,6 +907,7 @@
   <script type="module">
     import '../../src/index.ts';
 
+    const designerContainer = document.getElementById('designer-container');
     const flow = document.getElementById('flow');
     const sidebar = document.getElementById('sidebar');
     const editor = document.getElementById('json-editor');
@@ -648,18 +918,105 @@
     const formatBtn = document.getElementById('format-btn');
     const copyBtn = document.getElementById('copy-btn');
     const toast = document.getElementById('toast');
+    const toastMessage = document.getElementById('toast-message');
+    const toastUndoBtn = document.getElementById('toast-undo');
     const autoApply = document.getElementById('auto-apply');
+    const syncIndicator = document.getElementById('sync-indicator');
     const toggleOrientation = document.getElementById('toggle-orientation');
     const toggleMinimap = document.getElementById('toggle-minimap');
     const toggleSnap = document.getElementById('toggle-snap');
 
+    // Drawer toggles
+    const togglePaletteBtn = document.getElementById('toggle-palette');
+    const toggleInspectorBtn = document.getElementById('toggle-inspector');
+    const collapsePaletteBtn = document.getElementById('collapse-palette');
+    const collapseInspectorBtn = document.getElementById('collapse-inspector');
+
     // Canvas Actions Toolbar
     const deleteBtn = document.getElementById('action-delete');
     const clearBtn = document.getElementById('action-clear');
-    const fitBtn = document.getElementById('action-fit');
     const helpBtn = document.getElementById('action-help');
     const helpModal = document.getElementById('help-modal');
     const closeHelpBtn = document.getElementById('close-help');
+
+    // Hide standalone Back link when embedded in an iframe
+    const isEmbedded = (() => {
+      try {
+        return window.self !== window.top;
+      } catch {
+        return true;
+      }
+    })();
+    if (isEmbedded) {
+      document.body.classList.add('embedded');
+    }
+
+    function setPaletteOpen(open) {
+      designerContainer.classList.toggle('palette-collapsed', !open);
+      togglePaletteBtn.setAttribute('aria-expanded', String(open));
+    }
+
+    function setInspectorOpen(open) {
+      designerContainer.classList.toggle('inspector-collapsed', !open);
+      toggleInspectorBtn.setAttribute('aria-expanded', String(open));
+    }
+
+    togglePaletteBtn.addEventListener('click', () => {
+      const isOpen = !designerContainer.classList.contains('palette-collapsed');
+      setPaletteOpen(!isOpen);
+    });
+
+    collapsePaletteBtn.addEventListener('click', () => {
+      setPaletteOpen(false);
+      togglePaletteBtn.focus();
+    });
+
+    toggleInspectorBtn.addEventListener('click', () => {
+      const isOpen = !designerContainer.classList.contains('inspector-collapsed');
+      setInspectorOpen(!isOpen);
+    });
+
+    collapseInspectorBtn.addEventListener('click', () => {
+      setInspectorOpen(false);
+      toggleInspectorBtn.focus();
+    });
+
+    let toastTimer = null;
+    let clearUndoSnapshot = null;
+
+    function hideToast() {
+      clearTimeout(toastTimer);
+      toast.classList.remove('show');
+      toastUndoBtn.hidden = true;
+    }
+
+    function showToast(message, { duration = 2200, showUndo = false } = {}) {
+      clearTimeout(toastTimer);
+      toastMessage.textContent = message;
+      toastUndoBtn.hidden = !showUndo;
+      toast.classList.add('show');
+      toastTimer = setTimeout(() => {
+        toast.classList.remove('show');
+        toastUndoBtn.hidden = true;
+        if (showUndo) clearUndoSnapshot = null;
+      }, duration);
+    }
+
+    let hasJsonError = false;
+
+    function updateSyncIndicator() {
+      syncIndicator.classList.remove('sync-live', 'sync-manual', 'sync-error');
+      if (hasJsonError) {
+        syncIndicator.textContent = 'JSON ERROR';
+        syncIndicator.classList.add('sync-error');
+      } else if (autoApply.checked) {
+        syncIndicator.textContent = 'LIVE SYNC ON';
+        syncIndicator.classList.add('sync-live');
+      } else {
+        syncIndicator.textContent = 'MANUAL APPLY';
+        syncIndicator.classList.add('sync-manual');
+      }
+    }
 
     // Tabs
     const tabProperties = document.getElementById('tab-properties');
@@ -701,6 +1058,12 @@
     tabProperties.addEventListener('click', () => switchTab('properties'));
     tabJson.addEventListener('click', () => switchTab('json'));
 
+    // Default minimap off on narrow mobile screens to prevent overlapping canvas nodes
+    if (window.innerWidth <= 640) {
+      flow.showMinimap = false;
+      toggleMinimap.checked = false;
+    }
+
     // View settings
     toggleOrientation.addEventListener('change', (e) => {
       flow.layoutDirection = e.target.checked ? 'TB' : 'LR';
@@ -731,13 +1094,32 @@
     });
 
     clearBtn.addEventListener('click', () => {
+      if (flow.nodes.length === 0 && flow.edges.length === 0) {
+        showToast('Graph is already empty.');
+        return;
+      }
+      clearUndoSnapshot = JSON.parse(
+        JSON.stringify({ nodes: flow.nodes, edges: flow.edges }),
+      );
+      const clearedNodes = clearUndoSnapshot.nodes.length;
+      const clearedEdges = clearUndoSnapshot.edges.length;
       flow.nodes = [];
       flow.edges = [];
       syncSelectionUI();
+      showToast(`Cleared ${clearedNodes} nodes and ${clearedEdges} edges.`, {
+        duration: 8000,
+        showUndo: true,
+      });
     });
 
-    fitBtn.addEventListener('click', () => {
-      flow.fitView();
+    toastUndoBtn.addEventListener('click', () => {
+      if (!clearUndoSnapshot) return;
+      const snapshot = clearUndoSnapshot;
+      clearUndoSnapshot = null;
+      flow.nodes = snapshot.nodes;
+      flow.edges = snapshot.edges;
+      syncSelectionUI();
+      showToast('Graph restored.');
     });
 
     helpBtn.addEventListener('click', () => helpModal.classList.add('open'));
@@ -909,7 +1291,13 @@
 
     function updateInspector(nodes, edges) {
       const graph = {
-        nodes: nodes.map(({ id, type, position, data }) => ({ id, type, position, data })),
+        nodes: nodes.map(({ id, type, position, data, width, height, resizable }) => {
+          const serialized = { id, type, position, data };
+          if (width !== undefined) serialized.width = width;
+          if (height !== undefined) serialized.height = height;
+          if (resizable !== undefined) serialized.resizable = resizable;
+          return serialized;
+        }),
         edges: edges.map(({ id, source, target, sourceHandle, targetHandle, type, label, markerEnd, animated }) => ({
           id, source, target, sourceHandle, targetHandle, type, label, markerEnd, animated,
         })),
@@ -917,6 +1305,13 @@
 
       if (document.activeElement !== editor) {
         editor.value = JSON.stringify(graph, null, 2);
+        const errorBanner = document.getElementById('json-error');
+        if (errorBanner) {
+          errorBanner.textContent = '';
+          errorBanner.classList.remove('visible');
+        }
+        hasJsonError = false;
+        updateSyncIndicator();
       }
 
       nodeCount.textContent = nodes.length;
@@ -937,13 +1332,20 @@
       const errorBanner = document.getElementById('json-error');
       try {
         const graph = JSON.parse(editor.value);
+        if (!graph || typeof graph !== 'object') {
+          throw new Error('Root JSON value must be an object.');
+        }
         if (errorBanner) {
           errorBanner.textContent = '';
           errorBanner.classList.remove('visible');
         }
+        hasJsonError = false;
+        updateSyncIndicator();
         if (graph.nodes) flow.nodes = graph.nodes;
         if (graph.edges) flow.edges = graph.edges;
       } catch (err) {
+        hasJsonError = true;
+        updateSyncIndicator();
         if (errorBanner) {
           errorBanner.textContent = 'Invalid JSON: ' + err.message;
           errorBanner.classList.add('visible');
@@ -952,25 +1354,59 @@
     }
 
     updateInspector(flow.nodes, flow.edges);
+    updateSyncIndicator();
 
     applyBtn.addEventListener('click', applyChanges);
 
+    autoApply.addEventListener('change', () => {
+      updateSyncIndicator();
+    });
+
     formatBtn.addEventListener('click', () => {
+      const errorBanner = document.getElementById('json-error');
       try {
         const graph = JSON.parse(editor.value);
         editor.value = JSON.stringify(graph, null, 2);
-      } catch (err) {}
+        if (errorBanner) {
+          errorBanner.textContent = '';
+          errorBanner.classList.remove('visible');
+        }
+        hasJsonError = false;
+        updateSyncIndicator();
+      } catch (err) {
+        hasJsonError = true;
+        updateSyncIndicator();
+        if (errorBanner) {
+          errorBanner.textContent = 'Invalid JSON: ' + err.message;
+          errorBanner.classList.add('visible');
+        }
+      }
     });
 
     copyBtn.addEventListener('click', () => {
       navigator.clipboard.writeText(editor.value).then(() => {
-        toast.classList.add('show');
-        setTimeout(() => toast.classList.remove('show'), 2000);
+        showToast('Copied to clipboard!');
       });
     });
 
     let typingTimer;
     editor.addEventListener('input', () => {
+      const errorBanner = document.getElementById('json-error');
+      try {
+        const parsed = JSON.parse(editor.value);
+        if (!parsed || typeof parsed !== 'object') {
+          throw new Error('Root JSON value must be an object.');
+        }
+        hasJsonError = false;
+        if (errorBanner) {
+          errorBanner.textContent = '';
+          errorBanner.classList.remove('visible');
+        }
+      } catch {
+        hasJsonError = true;
+      }
+      updateSyncIndicator();
+
       if (!autoApply.checked) return;
       clearTimeout(typingTimer);
       typingTimer = setTimeout(applyChanges, 300);
