@@ -2508,6 +2508,27 @@
             },
             {
               "kind": "field",
+              "name": "_edgeBundles",
+              "privacy": "private",
+              "default": "new Map<string, {index: number; count: number}>()"
+            },
+            {
+              "kind": "field",
+              "name": "_edgeBundlesDirty",
+              "type": {
+                "text": "boolean"
+              },
+              "privacy": "private",
+              "default": "true"
+            },
+            {
+              "kind": "field",
+              "name": "_endpointVisited",
+              "privacy": "private",
+              "default": "new Set<string>()"
+            },
+            {
+              "kind": "field",
               "name": "_minimapEl",
               "type": {
                 "text": "LitMinimap | null"
@@ -3902,6 +3923,30 @@
                   "name": "childNode",
                   "type": {
                     "text": "NodeBase"
+                  }
+                }
+              ]
+            },
+            {
+              "kind": "method",
+              "name": "_setsEqual",
+              "privacy": "private",
+              "return": {
+                "type": {
+                  "text": "boolean"
+                }
+              },
+              "parameters": [
+                {
+                  "name": "a",
+                  "type": {
+                    "text": "Set<string>"
+                  }
+                },
+                {
+                  "name": "b",
+                  "type": {
+                    "text": "Set<string>"
                   }
                 }
               ]

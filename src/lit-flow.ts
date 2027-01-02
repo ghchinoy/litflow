@@ -1669,6 +1669,9 @@ export class LitFlow extends SignalLitElement {
     }
   >();
   private _edgeElementsDirty = false;
+  private _edgeBundles = new Map<string, {index: number; count: number}>();
+  private _edgeBundlesDirty = true;
+  private _endpointVisited = new Set<string>();
   private _minimapEl: LitMinimap | null = null;
   private _resizingNodeId: string | null = null;
   private _activeResizeCleanup: (() => void) | null = null;
@@ -1791,10 +1794,25 @@ export class LitFlow extends SignalLitElement {
       this._isMeasuring = true;
     }
 
+    const prevUserNodeSize = this._userNodeMap.size;
+    let bundleTopologyChanged = nodesWithPosition.length !== prevUserNodeSize;
+    if (!bundleTopologyChanged) {
+      for (const node of nodesWithPosition) {
+        const prev = this._userNodeMap.get(node.id);
+        if (!prev || prev.parentId !== node.parentId) {
+          bundleTopologyChanged = true;
+          break;
+        }
+      }
+    }
+
     this._graphVersion++;
     this._userNodeMap.clear();
     for (const node of nodesWithPosition) {
       this._userNodeMap.set(node.id, node);
+    }
+    if (bundleTopologyChanged || this._userNodeMap.size !== prevUserNodeSize) {
+      this._edgeBundlesDirty = true;
     }
     this._state.nodes.set(nodesWithPosition);
     adoptUserNodes(
@@ -2323,6 +2341,7 @@ export class LitFlow extends SignalLitElement {
       this._clearPendingReconnect();
     }
     this._edgeElementsDirty = true;
+    this._edgeBundlesDirty = true;
     this._notifyChange();
   }
 
@@ -3863,6 +3882,14 @@ export class LitFlow extends SignalLitElement {
     return DEFAULT_PARENT_PADDING;
   }
 
+  private _setsEqual(a: Set<string>, b: Set<string>): boolean {
+    if (a.size !== b.size) return false;
+    for (const value of a) {
+      if (!b.has(value)) return false;
+    }
+    return true;
+  }
+
   private _recomputeCollapsedHiddenIds(nodesList: NodeBase[] = this.nodes) {
     const collapsedIds = new Set<string>();
     const userHiddenIds = new Set<string>();
@@ -3893,19 +3920,34 @@ export class LitFlow extends SignalLitElement {
       }
     }
 
+    const nextHiddenIds = new Set<string>([...userHiddenIds, ...derivedHidden]);
+    if (
+      !this._setsEqual(this._collapsedNodeIds, collapsedIds) ||
+      !this._setsEqual(this._hiddenNodeIds, nextHiddenIds)
+    ) {
+      this._edgeBundlesDirty = true;
+    }
     this._collapsedNodeIds = collapsedIds;
-    this._hiddenNodeIds = new Set<string>([...userHiddenIds, ...derivedHidden]);
+    this._hiddenNodeIds = nextHiddenIds;
   }
 
   private _resolveEdgeEndpoint(nodeId: string): {
     nodeId: string;
     proxied: boolean;
   } | null {
-    if (!this._state.nodeLookup.has(nodeId)) return null;
+    const node = this._state.nodeLookup.get(nodeId);
+    if (!node) return null;
+
+    if (this._collapsedNodeIds.size === 0 || !node.parentId) {
+      if (this._hiddenNodeIds.has(nodeId)) return null;
+      return {nodeId, proxied: false};
+    }
 
     let highestCollapsedAncestor: string | null = null;
-    const visited = new Set<string>([nodeId]);
-    let parentId = this._state.nodeLookup.get(nodeId)?.parentId;
+    const visited = this._endpointVisited;
+    visited.clear();
+    visited.add(nodeId);
+    let parentId: string | undefined = node.parentId;
 
     while (parentId && !visited.has(parentId)) {
       visited.add(parentId);
@@ -3914,6 +3956,7 @@ export class LitFlow extends SignalLitElement {
       }
       parentId = this._state.nodeLookup.get(parentId)?.parentId;
     }
+    visited.clear();
 
     if (highestCollapsedAncestor !== null) {
       const ancestorUserNode = this._userNodeMap.get(highestCollapsedAncestor);
@@ -5007,6 +5050,10 @@ export class LitFlow extends SignalLitElement {
   }
 
   private _computeEdgeBundles(): Map<string, {index: number; count: number}> {
+    if (!this._edgeBundlesDirty) {
+      return this._edgeBundles;
+    }
+
     const groups = new Map<string, any[]>();
     for (const edge of this.edges as any[]) {
       if (!edge || edge.hidden) continue;
@@ -5037,6 +5084,8 @@ export class LitFlow extends SignalLitElement {
         bundles.set(list[i].id, {index: i, count});
       }
     }
+    this._edgeBundles = bundles;
+    this._edgeBundlesDirty = false;
     return bundles;
   }
 

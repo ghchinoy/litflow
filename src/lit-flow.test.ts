@@ -11543,3 +11543,257 @@ describe('LitFlow node-data-change handling', () => {
     expect(flow.shadowRoot?.activeElement).toBe(edgeEl);
   });
 });
+
+describe('Edge bundle caching and endpoint resolution', () => {
+  afterEach(() => {
+    document.body.innerHTML = '';
+  });
+
+  test('reuses cached edge bundles across drag, resize, position-only node updates, and marquee selection', async () => {
+    const flow = await fixture<LitFlow>(html`
+      <lit-flow
+        show-controls="false"
+        show-minimap="false"
+        show-grid="false"
+      ></lit-flow>
+    `);
+
+    flow.nodes = [
+      {
+        id: 'n1',
+        position: {x: 0, y: 0},
+        measured: {width: 120, height: 40},
+        data: {label: 'N1'},
+      },
+      {
+        id: 'n2',
+        position: {x: 240, y: 0},
+        measured: {width: 120, height: 40},
+        data: {label: 'N2'},
+      },
+      {
+        id: 'n3',
+        position: {x: 0, y: 180},
+        measured: {width: 120, height: 40},
+        data: {label: 'N3'},
+      },
+      {
+        id: 'n4',
+        position: {x: 240, y: 180},
+        measured: {width: 120, height: 40},
+        data: {label: 'N4'},
+      },
+    ];
+    flow.edges = [
+      {id: 'e1', source: 'n1', target: 'n2'},
+      {id: 'e2', source: 'n1', target: 'n2'},
+      {id: 'e3', source: 'n3', target: 'n4'},
+    ];
+    await flow.updateComplete;
+
+    const initialBundles = (flow as any)._computeEdgeBundles();
+    expect(initialBundles.get('e1')).toEqual({index: 0, count: 2});
+    expect(initialBundles.get('e2')).toEqual({index: 1, count: 2});
+    expect(initialBundles.get('e3')).toEqual({index: 0, count: 1});
+    expect((flow as any)._edgeBundlesDirty).toBe(false);
+
+    // Drag frame: _updateIncidentEdges on n1 should reuse cached bundles and only
+    // resolve endpoints for edges incident to n1 (e1, e2 -> 4 endpoint lookups, not e3).
+    const resolveSpy = vi.spyOn(flow as any, '_resolveEdgeEndpoint');
+    const n1Internal = (flow as any)._state.nodeLookup.get('n1');
+    n1Internal.internals.positionAbsolute = {x: 50, y: 20};
+    (flow as any)._updateIncidentEdges(['n1']);
+
+    expect((flow as any)._computeEdgeBundles()).toBe(initialBundles);
+    expect(resolveSpy).toHaveBeenCalledTimes(4);
+
+    // Resize frame: _updateIncidentEdges on n3 should still reuse the exact same cache.
+    resolveSpy.mockClear();
+    const n3Internal = (flow as any)._state.nodeLookup.get('n3');
+    n3Internal.measured = {width: 180, height: 60};
+    (flow as any)._updateIncidentEdges(['n3']);
+
+    expect((flow as any)._computeEdgeBundles()).toBe(initialBundles);
+    expect(resolveSpy).toHaveBeenCalledTimes(2);
+    resolveSpy.mockRestore();
+
+    // Controlled-mode position-only nodes update keeps cache valid.
+    flow.nodes = flow.nodes.map((n) =>
+      n.id === 'n1' ? {...n, position: {x: 80, y: 30}} : n,
+    );
+    await flow.updateComplete;
+    expect((flow as any)._edgeBundlesDirty).toBe(false);
+    expect((flow as any)._computeEdgeBundles()).toBe(initialBundles);
+
+    // Marquee selection toggles keep cache valid.
+    (flow as any)._commitMarqueeSelection(
+      flow.nodes.map((n) => ({...n, selected: n.id === 'n1'})),
+      flow.edges.map((e: any) => ({...e, selected: e.id === 'e1'})),
+    );
+    await flow.updateComplete;
+    expect((flow as any)._edgeBundlesDirty).toBe(false);
+    expect((flow as any)._computeEdgeBundles()).toBe(initialBundles);
+  });
+
+  test('invalidates edge bundle cache on edges, node membership, parentId, collapse, and hidden changes', async () => {
+    const flow = await fixture<LitFlow>(html`
+      <lit-flow
+        show-controls="false"
+        show-minimap="false"
+        show-grid="false"
+      ></lit-flow>
+    `);
+
+    flow.nodes = [
+      {
+        id: 'g1',
+        type: 'group',
+        position: {x: 0, y: 0},
+        width: 260,
+        height: 200,
+        data: {label: 'Group', collapsed: false},
+      },
+      {
+        id: 'c1',
+        parentId: 'g1',
+        position: {x: 20, y: 40},
+        measured: {width: 100, height: 40},
+        data: {label: 'Child 1'},
+      },
+      {
+        id: 'c2',
+        parentId: 'g1',
+        position: {x: 20, y: 110},
+        measured: {width: 100, height: 40},
+        data: {label: 'Child 2'},
+      },
+      {
+        id: 'ext',
+        position: {x: 400, y: 60},
+        measured: {width: 100, height: 40},
+        data: {label: 'External'},
+      },
+    ];
+    flow.edges = [
+      {id: 'e1', source: 'c1', target: 'ext'},
+      {id: 'e2', source: 'c2', target: 'ext'},
+    ];
+    await flow.updateComplete;
+
+    // Expanded: c1->ext and c2->ext are distinct bundles.
+    const bundlesExpanded = (flow as any)._computeEdgeBundles();
+    expect(bundlesExpanded.get('e1')).toEqual({index: 0, count: 1});
+    expect(bundlesExpanded.get('e2')).toEqual({index: 0, count: 1});
+
+    // 1. Collapse change: both edges proxy to g1->ext and merge into a 2-edge bundle.
+    flow.nodes = flow.nodes.map((n) =>
+      n.id === 'g1' ? {...n, data: {...n.data, collapsed: true}} : n,
+    );
+    expect((flow as any)._edgeBundlesDirty).toBe(true);
+    await flow.updateComplete;
+    const bundlesCollapsed = (flow as any)._computeEdgeBundles();
+    expect(bundlesCollapsed).not.toBe(bundlesExpanded);
+    expect(bundlesCollapsed.get('e1')).toEqual({index: 0, count: 2});
+    expect(bundlesCollapsed.get('e2')).toEqual({index: 1, count: 2});
+
+    // 2. parentId change: detaching c2 from collapsed g1 splits the bundle back to 1+1.
+    flow.nodes = flow.nodes.map((n) =>
+      n.id === 'c2' ? {...n, parentId: undefined} : n,
+    );
+    expect((flow as any)._edgeBundlesDirty).toBe(true);
+    await flow.updateComplete;
+    const bundlesDetached = (flow as any)._computeEdgeBundles();
+    expect(bundlesDetached).not.toBe(bundlesCollapsed);
+    expect(bundlesDetached.get('e1')).toEqual({index: 0, count: 1});
+    expect(bundlesDetached.get('e2')).toEqual({index: 0, count: 1});
+
+    // 3. Node hidden change: hiding c2 removes e2 from bundles.
+    flow.nodes = flow.nodes.map((n) =>
+      n.id === 'c2' ? {...n, hidden: true} : n,
+    );
+    expect((flow as any)._edgeBundlesDirty).toBe(true);
+    await flow.updateComplete;
+    const bundlesHiddenNode = (flow as any)._computeEdgeBundles();
+    expect(bundlesHiddenNode).not.toBe(bundlesDetached);
+    expect(bundlesHiddenNode.get('e1')).toEqual({index: 0, count: 1});
+    expect(bundlesHiddenNode.has('e2')).toBe(false);
+
+    // 4. Edges change: hiding e1 removes it from bundles.
+    flow.edges = [
+      {id: 'e1', source: 'c1', target: 'ext', hidden: true},
+      {id: 'e2', source: 'c2', target: 'ext'},
+    ];
+    expect((flow as any)._edgeBundlesDirty).toBe(true);
+    await flow.updateComplete;
+    const bundlesHiddenEdge = (flow as any)._computeEdgeBundles();
+    expect(bundlesHiddenEdge).not.toBe(bundlesHiddenNode);
+    expect(bundlesHiddenEdge.size).toBe(0);
+
+    // 5. Node membership change: adding a new node invalidates the cache.
+    flow.nodes = [
+      ...flow.nodes,
+      {
+        id: 'extra',
+        position: {x: 600, y: 60},
+        measured: {width: 100, height: 40},
+        data: {label: 'Extra'},
+      },
+    ];
+    expect((flow as any)._edgeBundlesDirty).toBe(true);
+    await flow.updateComplete;
+    const bundlesAddedNode = (flow as any)._computeEdgeBundles();
+    expect(bundlesAddedNode).not.toBe(bundlesHiddenEdge);
+  });
+
+  test('_resolveEdgeEndpoint terminates safely on cyclic parentId references and reuses scratch Set', async () => {
+    const flow = await fixture<LitFlow>(html`
+      <lit-flow
+        show-controls="false"
+        show-minimap="false"
+        show-grid="false"
+      ></lit-flow>
+    `);
+
+    flow.nodes = [
+      {
+        id: 'a',
+        type: 'group',
+        position: {x: 0, y: 0},
+        data: {label: 'A', collapsed: true},
+      },
+      {
+        id: 'b',
+        parentId: 'a',
+        position: {x: 10, y: 10},
+        data: {label: 'B'},
+      },
+      {
+        id: 'c',
+        position: {x: 200, y: 0},
+        data: {label: 'C'},
+      },
+    ];
+    await flow.updateComplete;
+
+    // Inject malformed cyclic parentId links into internal lookup: a -> b -> a, and c -> c
+    const lookup = (flow as any)._state.nodeLookup;
+    lookup.get('a').parentId = 'b';
+    lookup.get('b').parentId = 'a';
+    lookup.get('c').parentId = 'c';
+
+    // Must terminate without infinite loop and resolve b via collapsed ancestor a.
+    expect((flow as any)._resolveEdgeEndpoint('b')).toEqual({
+      nodeId: 'a',
+      proxied: true,
+    });
+    // Scratch Set must be cleared and not leak state into subsequent calls.
+    expect((flow as any)._endpointVisited.size).toBe(0);
+
+    // Self-cycle on non-collapsed node c must terminate cleanly.
+    expect((flow as any)._resolveEdgeEndpoint('c')).toEqual({
+      nodeId: 'c',
+      proxied: false,
+    });
+    expect((flow as any)._endpointVisited.size).toBe(0);
+  });
+});
