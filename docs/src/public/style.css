@@ -238,7 +238,7 @@ pre {
     padding: 0.05rem 0.45rem;
     font-size: 0.75rem;
     border-radius: 999px;
-    background: rgba(255, 255, 255, 0.22);
+    background: rgba(0, 0, 0, 0.22);
 }
 
 .filter-chip[aria-pressed="false"] .filter-count {

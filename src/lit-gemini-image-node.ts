@@ -12,6 +12,9 @@ export class LitGeminiImageNode extends LitElement {
   @property({type: String, attribute: 'data-id', reflect: true})
   nodeId = '';
 
+  @property({type: Boolean, reflect: true})
+  selected = false;
+
   @property({type: Object})
   set data(val: any) {
     const oldVal = this._data;
@@ -89,25 +92,56 @@ export class LitGeminiImageNode extends LitElement {
     const errorText = this.errorMessage || 'Image generation failed';
 
     return html`
-      <div
-        class="gemini-node image-node"
-        style="
-        padding: 12px;
-        background: var(--md-sys-color-surface-container-high);
-        border-radius: 12px;
-        width: 220px;
-        box-sizing: border-box;
-        display: flex;
-        flex-direction: column;
-        gap: 8px;
-        border: 1px solid ${
-          isError
-            ? 'var(--md-sys-color-error, #ba1a1a)'
-            : 'var(--lit-flow-node-border, var(--md-sys-color-outline, #74777f))'
-        };
-        text-align: left;
-      "
-      >
+      <style>
+        lit-gemini-image-node {
+          display: block;
+        }
+
+        lit-gemini-image-node .gemini-node {
+          padding: 12px;
+          background: var(--md-sys-color-surface-container-high);
+          border-radius: var(
+            --lit-flow-node-radius,
+            var(--md-sys-shape-corner-small)
+          );
+          width: 220px;
+          box-sizing: border-box;
+          display: flex;
+          flex-direction: column;
+          gap: 8px;
+          border: 1px solid
+            var(--lit-flow-node-border, var(--md-sys-color-outline, #74777f));
+          box-shadow: var(--lit-flow-node-shadow, var(--md-sys-elevation-1));
+          text-align: left;
+          transition:
+            border-color var(--lit-flow-transition-medium, 0.2s),
+            box-shadow var(--lit-flow-transition-medium, 0.2s);
+        }
+
+        @media (prefers-reduced-motion: reduce) {
+          lit-gemini-image-node .gemini-node {
+            transition-duration: 0s;
+          }
+        }
+
+        lit-gemini-image-node .gemini-node.error {
+          border-color: var(--md-sys-color-error, #ba1a1a);
+        }
+
+        lit-gemini-image-node[selected] .gemini-node {
+          border: 3px solid
+            var(
+              --lit-flow-node-selected-border,
+              var(--md-sys-color-primary, #005ac1)
+            );
+          box-shadow: var(
+            --lit-flow-node-selected-shadow,
+            var(--md-sys-elevation-3)
+          );
+          margin: -2px;
+        }
+      </style>
+      <div class="gemini-node image-node ${isError ? 'error' : ''}">
         <div
           style="display: flex; align-items: center; gap: 8px; margin-bottom: 4px;"
         >

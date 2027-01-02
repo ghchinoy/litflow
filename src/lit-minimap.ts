@@ -1,5 +1,6 @@
 import {html, css, svg} from 'lit';
 import {customElement, property} from 'lit/decorators.js';
+import {guard} from 'lit/directives/guard.js';
 import {signal} from '@lit-labs/signals';
 import {
   getInternalNodesBounds,
@@ -112,6 +113,8 @@ export class LitMinimap extends SignalLitElement {
   private _pointerDownPos: {x: number; y: number} | null = null;
   private _lastViewBox = {x: 0, y: 0, width: 200, height: 150};
 
+  private _cacheInitialized = false;
+  private _cachedNodeLookup: Map<string, InternalNodeBase> | null = null;
   private _cachedVersion = -1;
   private _cachedSize = -1;
   private _cachedNodesBounds: Rect | null = null;
@@ -124,13 +127,14 @@ export class LitMinimap extends SignalLitElement {
   }> = [];
   private _rectIndexById = new Map<string, number>();
   private _rectElById = new Map<string, SVGRectElement>();
-  private _syncedRectsVersion = -1;
+  private _syncedRects: typeof this._cachedRects | null = null;
 
   disconnectedCallback() {
     super.disconnectedCallback();
     this._minimapInstance?.destroy();
     this._minimapInstance = undefined;
     this._rectElById.clear();
+    this._syncedRects = null;
   }
 
   private _getCurrentTransform(): Transform {
@@ -141,12 +145,15 @@ export class LitMinimap extends SignalLitElement {
     const version = this.nodesVersion;
     const size = this.nodeLookup.size;
     if (
+      this._cacheInitialized &&
+      this._cachedNodeLookup === this.nodeLookup &&
       this._cachedVersion === version &&
-      this._cachedSize === size &&
-      this._cachedNodesBounds !== null
+      this._cachedSize === size
     ) {
       return;
     }
+    this._cacheInitialized = true;
+    this._cachedNodeLookup = this.nodeLookup;
     this._cachedVersion = version;
     this._cachedSize = size;
     this._cachedNodesBounds =
@@ -185,7 +192,7 @@ export class LitMinimap extends SignalLitElement {
         this._rectElById.set(id, rect);
       }
     });
-    this._syncedRectsVersion = this._cachedVersion;
+    this._syncedRects = this._cachedRects;
   }
 
   private _computeViewBox(boundingRect: Rect) {
@@ -220,7 +227,7 @@ export class LitMinimap extends SignalLitElement {
   ) {
     if (updates.length === 0 || this._cachedNodesBounds === null) return;
 
-    if (this._syncedRectsVersion !== this._cachedVersion) {
+    if (this._syncedRects !== this._cachedRects) {
       this._syncRectElementCache();
     }
 
@@ -301,7 +308,7 @@ export class LitMinimap extends SignalLitElement {
   }
 
   updated(changedProperties: Map<string, any>) {
-    if (this._syncedRectsVersion !== this._cachedVersion) {
+    if (this._syncedRects !== this._cachedRects) {
       this._syncRectElementCache();
     }
 
@@ -463,19 +470,21 @@ export class LitMinimap extends SignalLitElement {
         @pointerup="${this._onSvgPointerUp}"
         @keydown="${this._onSvgKeyDown}"
       >
-        ${this._cachedRects.map(
-          (r) => svg`
-            <rect
-              class="minimap-node"
-              data-node-id="${r.id}"
-              x="${r.x}"
-              y="${r.y}"
-              width="${r.w}"
-              height="${r.h}"
-              rx="2"
-              ry="2"
-            />
-          `,
+        ${guard([this._cachedRects], () =>
+          this._cachedRects.map(
+            (r) => svg`
+              <rect
+                class="minimap-node"
+                data-node-id="${r.id}"
+                x="${r.x}"
+                y="${r.y}"
+                width="${r.w}"
+                height="${r.h}"
+                rx="2"
+                ry="2"
+              />
+            `,
+          ),
         )}
         <path
           class="minimap-mask"

@@ -81,6 +81,12 @@ export class CustomToolbarNode extends LitElement {
       );
     } else {
       flow.nodes = flow.nodes.filter((n: any) => n.id !== this.nodeId);
+      if (Array.isArray(flow.edges)) {
+        flow.edges = flow.edges.filter(
+          (edge: any) =>
+            edge.source !== this.nodeId && edge.target !== this.nodeId,
+        );
+      }
     }
   }
 }

@@ -1,6 +1,7 @@
 ---
 layout: base.njk
 title: Tutorials
+needsLitFlow: true
 ---
 
 # Tutorials
