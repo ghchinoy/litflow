@@ -443,6 +443,21 @@
       border-color: #0e639c;
     }
 
+    .field-group input[aria-invalid="true"] {
+      border-color: #f87171;
+    }
+
+    .field-error {
+      display: none;
+      font-size: 11px;
+      line-height: 1.4;
+      color: #fca5a5;
+    }
+
+    .field-error.visible {
+      display: block;
+    }
+
     .checkbox-field {
       display: flex;
       align-items: center;
@@ -782,14 +797,14 @@
             >Inspector</button>
             <span class="toolbar-divider" aria-hidden="true"></span>
             <button type="button" id="action-delete" class="danger" disabled>Delete Selected</button>
-            <button type="button" id="action-help" aria-label="Keyboard Shortcuts">Help / Shortcuts</button>
+            <button type="button" id="action-help">Help / Shortcuts</button>
             <span class="toolbar-divider" aria-hidden="true"></span>
             <button type="button" id="action-clear" class="danger danger-clear">Clear Graph</button>
           </div>
         </lit-panel>
       </lit-flow>
       <div id="toast" class="toast" role="status" aria-live="polite" aria-atomic="true">
-        <span id="toast-message">Copied to clipboard!</span>
+        <span id="toast-message"></span>
         <button type="button" id="toast-undo" class="toast-action" hidden>Undo</button>
       </div>
     </main>
@@ -808,12 +823,12 @@
           >»</button>
         </div>
       </div>
-      <div class="inspector-tabs" role="tablist">
-        <button type="button" class="tab-btn active" id="tab-properties" role="tab" aria-selected="true">Properties</button>
-        <button type="button" class="tab-btn" id="tab-json" role="tab" aria-selected="false">Raw JSON</button>
+      <div class="inspector-tabs" role="tablist" aria-label="Inspector Views">
+        <button type="button" class="tab-btn active" id="tab-properties" role="tab" aria-selected="true" aria-controls="panel-properties" tabindex="0">Properties</button>
+        <button type="button" class="tab-btn" id="tab-json" role="tab" aria-selected="false" aria-controls="panel-json" tabindex="-1">Raw JSON</button>
       </div>
       <div class="inspector-body">
-        <div id="panel-properties" class="tab-panel props-panel active" role="tabpanel">
+        <div id="panel-properties" class="tab-panel props-panel active" role="tabpanel" aria-labelledby="tab-properties">
           <div id="props-empty" class="props-empty">
             Select a node or edge on the canvas to inspect and edit its properties.
           </div>
@@ -826,7 +841,8 @@
             </div>
             <div class="field-group">
               <label for="prop-node-id">ID</label>
-              <input type="text" id="prop-node-id" />
+              <input type="text" id="prop-node-id" aria-describedby="prop-node-id-error" />
+              <div id="prop-node-id-error" class="field-error" role="alert"></div>
             </div>
             <div class="field-group">
               <label for="prop-node-type">Type</label>
@@ -874,7 +890,7 @@
           </div>
         </div>
 
-        <div id="panel-json" class="tab-panel" role="tabpanel">
+        <div id="panel-json" class="tab-panel" role="tabpanel" aria-labelledby="tab-json">
           <div id="json-error" class="json-error-banner" role="alert"></div>
           <textarea id="json-editor" aria-label="Raw JSON Graph" spellcheck="false"></textarea>
         </div>
@@ -920,6 +936,7 @@
     import '../../src/index.ts';
 
     const designerContainer = document.getElementById('designer-container');
+    const statusBar = document.querySelector('.status-bar');
     const flow = document.getElementById('flow');
     const sidebar = document.getElementById('sidebar');
     const editor = document.getElementById('json-editor');
@@ -994,21 +1011,34 @@
     });
 
     let toastTimer = null;
+    let toastRaf = null;
     let clearUndoSnapshot = null;
 
     function hideToast() {
       clearTimeout(toastTimer);
+      cancelAnimationFrame(toastRaf);
       toast.classList.remove('show');
+      toastMessage.textContent = '';
       toastUndoBtn.hidden = true;
     }
 
     function showToast(message, { duration = 2200, showUndo = false } = {}) {
       clearTimeout(toastTimer);
-      toastMessage.textContent = message;
+      cancelAnimationFrame(toastRaf);
+      const isRepeat = toastMessage.textContent === message;
+      toastMessage.textContent = '';
       toastUndoBtn.hidden = !showUndo;
       toast.classList.add('show');
+      if (isRepeat) {
+        toastRaf = requestAnimationFrame(() => {
+          toastMessage.textContent = message;
+        });
+      } else {
+        toastMessage.textContent = message;
+      }
       toastTimer = setTimeout(() => {
         toast.classList.remove('show');
+        toastMessage.textContent = '';
         toastUndoBtn.hidden = true;
         if (showUndo) clearUndoSnapshot = null;
       }, duration);
@@ -1031,6 +1061,7 @@
     }
 
     // Tabs
+    const inspectorTabs = document.querySelector('.inspector-tabs');
     const tabProperties = document.getElementById('tab-properties');
     const tabJson = document.getElementById('tab-json');
     const panelProperties = document.getElementById('panel-properties');
@@ -1044,6 +1075,7 @@
 
     const propNodeLabel = document.getElementById('prop-node-label');
     const propNodeId = document.getElementById('prop-node-id');
+    const propNodeIdError = document.getElementById('prop-node-id-error');
     const propNodeType = document.getElementById('prop-node-type');
     const propNodeX = document.getElementById('prop-node-x');
     const propNodeY = document.getElementById('prop-node-y');
@@ -1056,19 +1088,60 @@
     let selectedNodeId = null;
     let selectedEdgeId = null;
 
-    function switchTab(mode) {
+    function clearNodeIdError() {
+      propNodeId.removeAttribute('aria-invalid');
+      propNodeIdError.textContent = '';
+      propNodeIdError.classList.remove('visible');
+    }
+
+    function setNodeIdError(message) {
+      propNodeId.setAttribute('aria-invalid', 'true');
+      propNodeIdError.textContent = message;
+      propNodeIdError.classList.add('visible');
+    }
+
+    function switchTab(mode, { focus = false } = {}) {
       const isProps = mode === 'properties';
       tabProperties.classList.toggle('active', isProps);
       tabProperties.setAttribute('aria-selected', String(isProps));
+      tabProperties.setAttribute('tabindex', isProps ? '0' : '-1');
       tabJson.classList.toggle('active', !isProps);
       tabJson.setAttribute('aria-selected', String(!isProps));
+      tabJson.setAttribute('tabindex', !isProps ? '0' : '-1');
       panelProperties.classList.toggle('active', isProps);
       panelJson.classList.toggle('active', !isProps);
       jsonFooter.style.display = isProps ? 'none' : 'flex';
+      if (focus) {
+        (isProps ? tabProperties : tabJson).focus();
+      }
     }
 
     tabProperties.addEventListener('click', () => switchTab('properties'));
     tabJson.addEventListener('click', () => switchTab('json'));
+    inspectorTabs.addEventListener('keydown', (e) => {
+      const tabs = [
+        { el: tabProperties, mode: 'properties' },
+        { el: tabJson, mode: 'json' },
+      ];
+      const currentIdx = tabs.findIndex((t) => t.el === document.activeElement);
+      if (currentIdx === -1) return;
+
+      let nextIdx = -1;
+      if (e.key === 'ArrowRight') {
+        nextIdx = (currentIdx + 1) % tabs.length;
+      } else if (e.key === 'ArrowLeft') {
+        nextIdx = (currentIdx - 1 + tabs.length) % tabs.length;
+      } else if (e.key === 'Home') {
+        nextIdx = 0;
+      } else if (e.key === 'End') {
+        nextIdx = tabs.length - 1;
+      }
+
+      if (nextIdx !== -1) {
+        e.preventDefault();
+        switchTab(tabs[nextIdx].mode, { focus: true });
+      }
+    });
 
     // Default minimap off on narrow mobile screens to prevent overlapping canvas nodes
     if (window.innerWidth <= 640) {
@@ -1134,13 +1207,80 @@
       showToast('Graph restored.');
     });
 
-    helpBtn.addEventListener('click', () => helpModal.classList.add('open'));
-    closeHelpBtn.addEventListener('click', () => helpModal.classList.remove('open'));
+    let helpModalTrigger = null;
+
+    function getModalFocusableElements() {
+      return Array.from(
+        helpModal.querySelectorAll(
+          'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])',
+        ),
+      );
+    }
+
+    function openHelpModal() {
+      if (helpModal.classList.contains('open')) {
+        closeHelpBtn.focus();
+        return;
+      }
+      helpModalTrigger =
+        document.activeElement instanceof HTMLElement
+          ? document.activeElement
+          : helpBtn;
+      helpModal.classList.add('open');
+      designerContainer.inert = true;
+      if (statusBar) statusBar.inert = true;
+      closeHelpBtn.focus();
+    }
+
+    function closeHelpModal() {
+      if (!helpModal.classList.contains('open')) return;
+      helpModal.classList.remove('open');
+      designerContainer.inert = false;
+      if (statusBar) statusBar.inert = false;
+      const restoreTarget =
+        helpModalTrigger && helpModalTrigger.isConnected
+          ? helpModalTrigger
+          : helpBtn;
+      helpModalTrigger = null;
+      restoreTarget.focus();
+    }
+
+    helpBtn.addEventListener('click', openHelpModal);
+    closeHelpBtn.addEventListener('click', closeHelpModal);
     helpModal.addEventListener('click', (e) => {
-      if (e.target === helpModal) helpModal.classList.remove('open');
+      if (e.target === helpModal) closeHelpModal();
     });
     window.addEventListener('keydown', (e) => {
-      if (e.key === 'Escape') helpModal.classList.remove('open');
+      if (!helpModal.classList.contains('open')) return;
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        closeHelpModal();
+        return;
+      }
+      if (e.key === 'Tab') {
+        const focusables = getModalFocusableElements();
+        if (focusables.length === 0) {
+          e.preventDefault();
+          return;
+        }
+        const first = focusables[0];
+        const last = focusables[focusables.length - 1];
+        if (e.shiftKey) {
+          if (
+            document.activeElement === first ||
+            !helpModal.contains(document.activeElement)
+          ) {
+            e.preventDefault();
+            last.focus();
+          }
+        } else if (
+          document.activeElement === last ||
+          !helpModal.contains(document.activeElement)
+        ) {
+          e.preventDefault();
+          first.focus();
+        }
+      }
     });
 
     // Sidebar node types
@@ -1185,6 +1325,9 @@
 
       if (selNodes.length === 1) {
         const node = selNodes[0];
+        if (selectedNodeId !== node.id) {
+          clearNodeIdError();
+        }
         selectedNodeId = node.id;
         selectedEdgeId = null;
         selectedSummary.textContent = `node ${node.id}`;
@@ -1198,6 +1341,7 @@
         if (document.activeElement !== propNodeX) propNodeX.value = String(Math.round(node.position.x));
         if (document.activeElement !== propNodeY) propNodeY.value = String(Math.round(node.position.y));
       } else if (selEdges.length === 1 && selNodes.length === 0) {
+        clearNodeIdError();
         const edge = selEdges[0];
         selectedNodeId = null;
         selectedEdgeId = edge.id;
@@ -1211,6 +1355,7 @@
         propEdgeMarker.checked = Boolean(edge.markerEnd);
         propEdgeAnimated.checked = Boolean(edge.animated);
       } else {
+        clearNodeIdError();
         selectedNodeId = null;
         selectedEdgeId = null;
         selectedSummary.textContent = hasAny
@@ -1236,10 +1381,22 @@
     propNodeId.addEventListener('change', () => {
       if (!selectedNodeId) return;
       const nextId = propNodeId.value.trim();
-      if (!nextId || nextId === selectedNodeId || flow.nodes.some((n) => n.id === nextId)) {
+      if (!nextId) {
+        setNodeIdError('Node ID cannot be empty. Restored previous ID.');
         propNodeId.value = selectedNodeId;
         return;
       }
+      if (nextId === selectedNodeId) {
+        clearNodeIdError();
+        propNodeId.value = selectedNodeId;
+        return;
+      }
+      if (flow.nodes.some((n) => n.id === nextId)) {
+        setNodeIdError(`Node ID "${nextId}" already exists. Restored previous ID.`);
+        propNodeId.value = selectedNodeId;
+        return;
+      }
+      clearNodeIdError();
       const prevId = selectedNodeId;
       selectedNodeId = nextId;
       flow.nodes = flow.nodes.map((n) => (n.id === prevId ? { ...n, id: nextId } : n));
