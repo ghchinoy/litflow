@@ -46,6 +46,7 @@ const darkModeTokens = css`
     0px 4px 10px 3px rgba(0, 0, 0, 0.55), 0px 1px 3px 0px rgba(0, 0, 0, 0.7);
 
   --lit-flow-edge-stroke: var(--md-sys-color-outline);
+  --lit-flow-edge-hover-stroke: var(--md-sys-color-primary);
   --lit-flow-minimap-node-fill: #6f727b;
   --lit-flow-minimap-mask: rgba(255, 255, 255, 0.35);
   --lit-flow-connection-valid: #4ade80;
@@ -140,6 +141,7 @@ export const m3Tokens = css`
 
     --lit-flow-edge-stroke: var(--md-sys-color-outline);
     --lit-flow-edge-selected-stroke: var(--md-sys-color-primary);
+    --lit-flow-edge-hover-stroke: var(--md-sys-color-primary);
     --lit-flow-edge-label-bg: var(--md-sys-color-surface);
     --lit-flow-edge-label-text: var(--md-sys-color-on-surface);
     --lit-flow-edge-label-border: var(--md-sys-color-outline);
@@ -220,6 +222,7 @@ export const m3Tokens = css`
       --lit-flow-node-text: CanvasText;
       --lit-flow-edge-stroke: CanvasText;
       --lit-flow-edge-selected-stroke: Highlight;
+      --lit-flow-edge-hover-stroke: Highlight;
       --lit-flow-highlight-border: Highlight;
       --lit-flow-highlight-edge-stroke: Highlight;
       --lit-flow-edge-label-bg: Canvas;

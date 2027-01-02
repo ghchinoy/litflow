@@ -1,6 +1,15 @@
 import {LitElement, html, css} from 'lit';
 import {customElement, property} from 'lit/decorators.js';
 
+/**
+ * Compact pill badge used to display typed metadata, inputs, or generative outputs inside nodes.
+ *
+ * @cssprop [--lit-flow-chiclet-border] - Border color for default chiclets.
+ * @cssprop [--lit-flow-chiclet-input-border] - Border color for `input` chiclets.
+ * @cssprop [--lit-flow-chiclet-generative-bg] - Background color for `generative` chiclets.
+ * @cssprop [--lit-flow-chiclet-generative-text] - Text color for `generative` chiclets.
+ * @cssprop [--lit-flow-chiclet-generative-border] - Border color for `generative` chiclets.
+ */
 @customElement('lit-chiclet')
 export class LitChiclet extends LitElement {
   static styles = css`
@@ -57,15 +66,19 @@ export class LitChiclet extends LitElement {
     }
   `;
 
+  /** Optional prefix label displayed before the value. */
   @property({type: String})
   label = '';
 
+  /** Primary value text displayed inside the chiclet pill. */
   @property({type: String})
   value = '';
 
+  /** Visual variant controlling chiclet theme colors (`default`, `generative`, `input`, or `output`). */
   @property({type: String, reflect: true})
   type: 'default' | 'generative' | 'input' | 'output' = 'default';
 
+  /** Leading emoji or icon glyph rendered before the label. */
   @property({type: String})
   icon = '📄';
 
@@ -79,5 +92,11 @@ export class LitChiclet extends LitElement {
       ${this.label ? html`<span class="label">${this.label}:</span>` : ''}
       <span class="value">${this.value || '...'}</span>
     `;
+  }
+}
+
+declare global {
+  interface HTMLElementTagNameMap {
+    'lit-chiclet': LitChiclet;
   }
 }

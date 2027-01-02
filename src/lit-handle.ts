@@ -2,21 +2,35 @@ import {LitElement, html} from 'lit';
 import {customElement, property} from 'lit/decorators.js';
 import {Position} from '@xyflow/system';
 
+/**
+ * Connection port element rendered inside Light DOM nodes to initiate or receive edges.
+ *
+ * @fires {CustomEvent<{handleId: string | undefined, nodeId: string | null, type: 'source' | 'target', handleDomNode: LitHandle}>} handle-activate - Dispatched when the handle is clicked or activated via keyboard for click-to-connect workflows.
+ * @fires {CustomEvent<{event: MouseEvent | TouchEvent, handleId: string | undefined, nodeId: string | null, type: 'source' | 'target', handleDomNode: LitHandle}>} handle-pointer-down - Dispatched when a pointer press begins a drag-to-connect interaction.
+ * @cssprop [--lit-flow-handle-outline=#ffffff] - Outline border color around the handle dot.
+ * @cssprop [--lit-flow-handle-dot-bg=currentColor] - Fill color of the inner handle dot.
+ * @cssprop [--lit-flow-handle-source] - Background color for source (output) handles.
+ * @cssprop [--lit-flow-handle-target] - Background color for target (input) handles.
+ */
 @customElement('lit-handle')
 export class LitHandle extends LitElement {
   createRenderRoot() {
     return this;
   }
 
+  /** Whether this handle acts as an outgoing `'source'` or incoming `'target'` port. */
   @property({type: String, reflect: true})
   type: 'source' | 'target' = 'source';
 
+  /** Side of the parent node where this handle is positioned (`top`, `right`, `bottom`, or `left`). */
   @property({type: String, reflect: true, attribute: 'data-handlepos'})
   position: Position = Position.Top;
 
+  /** Optional unique identifier distinguishing multiple handles of the same type on a node. */
   @property({type: String, reflect: true, attribute: 'data-handleid'})
   handleId?: string;
 
+  /** Identifier of the parent node that owns this handle. */
   @property({type: String, reflect: true, attribute: 'data-nodeid'})
   nodeId?: string;
 
@@ -139,5 +153,11 @@ export class LitHandle extends LitElement {
         "
       ></div>
     `;
+  }
+}
+
+declare global {
+  interface HTMLElementTagNameMap {
+    'lit-handle': LitHandle;
   }
 }

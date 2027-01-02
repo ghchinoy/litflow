@@ -63,6 +63,12 @@ export const panelPositionStyles = css`
   }
 `;
 
+/**
+ * Floating overlay container anchored to a corner or edge of the `<lit-flow>` canvas.
+ *
+ * @slot - Content rendered inside the floating panel overlay.
+ * @cssprop [--lit-flow-panel-offset=16px] - Inset offset from the canvas edges.
+ */
 @customElement('lit-panel')
 export class LitPanel extends LitElement {
   static styles = [
@@ -79,6 +85,7 @@ export class LitPanel extends LitElement {
     panelPositionStyles,
   ];
 
+  /** Anchor position of the panel within the flow canvas viewport. */
   @property({type: String, reflect: true})
   position: PanelPosition = 'top-left';
 

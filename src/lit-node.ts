@@ -3,45 +3,65 @@ import {customElement, property, state} from 'lit/decorators.js';
 import {SignalLitElement} from './signal-lit-element';
 import './lit-node-resizer';
 
+/**
+ * Base reactive Light DOM node component supporting inline label editing, optional resizing, and directional connection handles.
+ *
+ * @fires {CustomEvent<{nodeId: string}>} node-edit-start - Dispatched when inline label editing begins via double-click, F2, or `startEditing()`.
+ * @fires {CustomEvent<{nodeId: string, label: string, previousLabel: string}>} node-label-commit - Dispatched when an edited node label is committed on Enter or blur.
+ * @fires {CustomEvent<{nodeId: string}>} node-label-cancel - Dispatched when inline label editing is canceled via Escape.
+ * @cssprop [--lit-flow-node-text] - Text color of the node headline label.
+ */
 @customElement('lit-node')
 export class LitNode extends SignalLitElement {
   createRenderRoot() {
     return this;
   }
 
+  /** Primary display label rendered in the node header. */
   @property({type: String})
   label = '';
 
+  /** Optional secondary description rendered below the primary label. */
   @property({type: String, attribute: 'supporting-text'})
   supportingText = '';
 
+  /** Node role controlling which default handles are rendered (`default`, `input`, or `output`). */
   @property({type: String, reflect: true})
   type = 'default';
 
+  /** Arbitrary custom data payload associated with the node. */
   @property({type: Object})
   data: any = {};
 
+  /** Whether the node is currently selected on the canvas. */
   @property({type: Boolean, reflect: true})
   selected = false;
 
+  /** Whether the node displays interactive resize controls when selected. */
   @property({type: Boolean, reflect: true})
   resizable = false;
 
+  /** Whether the node label is currently in inline edit mode. */
   @property({type: Boolean, reflect: true})
   editing = false;
 
+  /** Whether inline label editing via double-click or F2 is enabled. */
   @property({type: Boolean})
   editable = true;
 
+  /** Handle layout orientation (`vertical` for top/bottom or `horizontal` for left/right). */
   @property({type: String, reflect: true})
   orientation: 'vertical' | 'horizontal' = 'vertical';
 
+  /** Unique identifier of the node reflected to `data-id`. */
   @property({type: String, attribute: 'data-id', reflect: true})
   nodeId = '';
 
+  /** Current horizontal position of the node in flow coordinates. */
   @property({type: Number, attribute: 'position-x'})
   positionX = 0;
 
+  /** Current vertical position of the node in flow coordinates. */
   @property({type: Number, attribute: 'position-y'})
   positionY = 0;
 
@@ -271,5 +291,11 @@ export class LitNode extends SignalLitElement {
           : ''
       }
     `;
+  }
+}
+
+declare global {
+  interface HTMLElementTagNameMap {
+    'lit-node': LitNode;
   }
 }

@@ -1,33 +1,30 @@
-import {LitElement, html} from 'lit';
+import {html} from 'lit';
 import {customElement, property} from 'lit/decorators.js';
-import {Position} from '@xyflow/system';
-import '../../src/lit-handle';
+import {LitFlowCustomNodeBase, Position} from '../../src/index.ts';
 
 let nextColorPickerId = 0;
 
+export interface ColorPickerNodeData extends Record<string, unknown> {
+  label?: string;
+  color?: string;
+}
+
 @customElement('color-picker-node')
-export class ColorPickerNode extends LitElement {
+export class ColorPickerNode extends LitFlowCustomNodeBase<ColorPickerNodeData> {
   private readonly _inputId = `color-picker-input-${++nextColorPickerId}`;
 
-  createRenderRoot() {
-    return this;
-  }
-
-  @property({type: String, attribute: 'data-id', reflect: true})
-  nodeId = '';
-
   @property({type: Object})
-  set data(val: any) {
-    this._data = val;
-    if (val.color) this.color = val.color;
-    if (val.label) this.label = val.label;
+  get data(): ColorPickerNodeData {
+    return super.data;
   }
 
-  get data() {
-    return this._data;
+  set data(val: ColorPickerNodeData) {
+    super.data = val;
+    if (val && typeof val === 'object') {
+      if (typeof val.color === 'string') this.color = val.color;
+      if (typeof val.label === 'string') this.label = val.label;
+    }
   }
-
-  private _data: any = {};
 
   @property({type: String})
   color = '#0041d0';
@@ -38,18 +35,7 @@ export class ColorPickerNode extends LitElement {
   private _onColorChange(e: Event) {
     const target = e.target as HTMLInputElement;
     this.color = target.value;
-
-    // Dispatch a custom event to notify the flow of the data change
-    this.dispatchEvent(
-      new CustomEvent('node-data-change', {
-        bubbles: true,
-        composed: true,
-        detail: {
-          id: this.nodeId,
-          data: {color: this.color},
-        },
-      }),
-    );
+    this.emitDataChange({color: this.color});
   }
 
   render() {

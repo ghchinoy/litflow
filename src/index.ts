@@ -1,6 +1,7 @@
 export * from './lit-flow';
 export * from './layout';
 export * from './lit-node';
+export * from './lit-custom-node';
 export * from './lit-group-node';
 export * from './lit-node-resizer';
 export * from './base-edge';
@@ -17,8 +18,15 @@ export * from './flow-contract';
 export * from './validate';
 export * from './utils';
 export * from './theme';
+export * from './controllers/flow-history-controller';
+export * from './controllers/flow-clipboard-controller';
 export {
+  Position,
+  ConnectionMode,
   getBezierPath,
   getSmoothStepPath,
   getStraightPath,
+  type Align,
+  type Dimensions,
+  type InternalNodeBase,
 } from '@xyflow/system';

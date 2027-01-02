@@ -817,6 +817,13 @@
               >Pan</button>
             </div>
             <span class="toolbar-divider" aria-hidden="true"></span>
+            <button type="button" id="action-undo" title="Undo (Cmd/Ctrl+Z)" disabled>Undo</button>
+            <button type="button" id="action-redo" title="Redo (Cmd/Ctrl+Shift+Z)" disabled>Redo</button>
+            <span class="toolbar-divider" aria-hidden="true"></span>
+            <button type="button" id="action-copy" title="Copy (Cmd/Ctrl+C)" disabled>Copy</button>
+            <button type="button" id="action-paste" title="Paste (Cmd/Ctrl+V)" disabled>Paste</button>
+            <button type="button" id="action-duplicate" title="Duplicate (Cmd/Ctrl+D)" disabled>Duplicate</button>
+            <span class="toolbar-divider" aria-hidden="true"></span>
             <button type="button" id="action-delete" class="danger" disabled>Delete Selected</button>
             <button type="button" id="action-help">Help / Shortcuts</button>
             <span class="toolbar-divider" aria-hidden="true"></span>
@@ -941,12 +948,19 @@
       <ul class="shortcut-list">
         <li><span>Select node or edge</span> <kbd>Click</kbd></li>
         <li><span>Multi-select</span> <kbd>Shift / Cmd + Click</kbd></li>
+        <li><span>Select all</span> <kbd>Cmd/Ctrl + A</kbd></li>
         <li><span>Marquee box select (Select mode)</span> <kbd>Drag Canvas</kbd></li>
         <li><span>Pan viewport (Pan mode)</span> <kbd>Select / Pan Toggle</kbd></li>
         <li><span>Temporary pan (any mode)</span> <kbd>Space + Drag</kbd></li>
         <li><span>Middle-button pan</span> <kbd>Middle-Drag</kbd></li>
         <li><span>Nudge selected nodes</span> <kbd>Arrow Keys</kbd></li>
         <li><span>Fast nudge (10px)</span> <kbd>Shift + Arrows</kbd></li>
+        <li><span>Undo</span> <kbd>Cmd/Ctrl + Z</kbd></li>
+        <li><span>Redo</span> <kbd>Cmd/Ctrl + Shift + Z / Ctrl + Y</kbd></li>
+        <li><span>Copy selection</span> <kbd>Cmd/Ctrl + C</kbd></li>
+        <li><span>Cut selection</span> <kbd>Cmd/Ctrl + X</kbd></li>
+        <li><span>Paste</span> <kbd>Cmd/Ctrl + V</kbd></li>
+        <li><span>Duplicate selection</span> <kbd>Cmd/Ctrl + D</kbd></li>
         <li><span>Delete selection</span> <kbd>Delete / Backspace</kbd></li>
         <li><span>Connect nodes</span> <kbd>Drag Handle → Handle</kbd></li>
       </ul>
@@ -957,12 +971,17 @@
   </div>
 
   <script type="module">
-    import '../../src/index.ts';
+    import {
+      FlowHistoryController,
+      FlowClipboardController,
+    } from '../../src/index.ts';
     import '../../src/lit-sidebar.ts';
 
     const designerContainer = document.getElementById('designer-container');
     const statusBar = document.querySelector('.status-bar');
     const flow = document.getElementById('flow');
+    const history = new FlowHistoryController(flow);
+    const clipboard = new FlowClipboardController(flow, { history });
     const sidebar = document.getElementById('sidebar');
     const editor = document.getElementById('json-editor');
     const nodeCount = document.getElementById('node-count');
@@ -989,11 +1008,28 @@
     // Canvas Actions Toolbar
     const modeSelectBtn = document.getElementById('mode-select');
     const modePanBtn = document.getElementById('mode-pan');
+    const undoBtn = document.getElementById('action-undo');
+    const redoBtn = document.getElementById('action-redo');
+    const copyBtnToolbar = document.getElementById('action-copy');
+    const pasteBtnToolbar = document.getElementById('action-paste');
+    const duplicateBtnToolbar = document.getElementById('action-duplicate');
     const deleteBtn = document.getElementById('action-delete');
     const clearBtn = document.getElementById('action-clear');
     const helpBtn = document.getElementById('action-help');
     const helpModal = document.getElementById('help-modal');
     const closeHelpBtn = document.getElementById('close-help');
+
+    function syncHistoryUI() {
+      undoBtn.disabled = !history.canUndo;
+      redoBtn.disabled = !history.canRedo;
+    }
+
+    function syncClipboardUI() {
+      const hasSelectedNodes = flow.nodes.some((n) => n.selected && !n.hidden);
+      copyBtnToolbar.disabled = !hasSelectedNodes;
+      duplicateBtnToolbar.disabled = !hasSelectedNodes;
+      pasteBtnToolbar.disabled = clipboard.isEmpty();
+    }
 
     // Hide standalone Back link when embedded in an iframe
     const isEmbedded = (() => {
@@ -1211,25 +1247,81 @@
     });
     syncSelectionModeUI(flow.selectionMode || 'select');
 
+    undoBtn.addEventListener('click', () => {
+      if (history.undo()) {
+        syncHistoryUI();
+        syncSelectionUI();
+      }
+    });
+
+    redoBtn.addEventListener('click', () => {
+      if (history.redo()) {
+        syncHistoryUI();
+        syncSelectionUI();
+      }
+    });
+
+    copyBtnToolbar.addEventListener('click', () => {
+      const copied = clipboard.copy();
+      syncClipboardUI();
+      if (copied) {
+        showToast(
+          `Copied ${copied.nodes.length} node${copied.nodes.length === 1 ? '' : 's'}.`,
+        );
+      }
+    });
+
+    pasteBtnToolbar.addEventListener('click', () => {
+      const pasted = clipboard.paste();
+      syncClipboardUI();
+      syncSelectionUI();
+      if (pasted.nodes.length > 0) {
+        showToast(
+          `Pasted ${pasted.nodes.length} node${pasted.nodes.length === 1 ? '' : 's'}.`,
+        );
+      }
+    });
+
+    duplicateBtnToolbar.addEventListener('click', () => {
+      const duplicated = clipboard.duplicate();
+      syncClipboardUI();
+      syncSelectionUI();
+      if (duplicated.nodes.length > 0) {
+        showToast(
+          `Duplicated ${duplicated.nodes.length} node${duplicated.nodes.length === 1 ? '' : 's'}.`,
+        );
+      }
+    });
+
+    flow.addEventListener('history-change', () => {
+      syncHistoryUI();
+    });
+
+    flow.addEventListener('clipboard-change', () => {
+      syncClipboardUI();
+    });
+
     deleteBtn.addEventListener('click', () => {
       const selectedNodes = flow.nodes.filter((n) => n.selected);
       const selectedEdges = flow.edges.filter((e) => e.selected);
-      if (typeof flow.deleteElements === 'function') {
-        void flow.deleteElements(
-          { nodes: selectedNodes, edges: selectedEdges },
-          { restoreFocus: true },
-        );
-      } else {
-        const removeNodeIds = new Set(selectedNodes.map((n) => n.id));
-        const removeEdgeIds = new Set(selectedEdges.map((e) => e.id));
-        flow.edges.forEach((edge) => {
-          if (removeNodeIds.has(edge.source) || removeNodeIds.has(edge.target)) {
-            removeEdgeIds.add(edge.id);
-          }
-        });
-        flow.nodes = flow.nodes.filter((n) => !removeNodeIds.has(n.id));
-        flow.edges = flow.edges.filter((e) => !removeEdgeIds.has(e.id));
-      }
+      history.batch(() => {
+        if (typeof flow.deleteElements === 'function') {
+          void flow.deleteElements(
+            { nodes: selectedNodes, edges: selectedEdges },
+            { restoreFocus: true },
+          );
+        } else {
+          const removeNodeIds = new Set(selectedNodes.map((n) => n.id));
+          const removeEdgeIds = new Set(selectedEdges.map((e) => e.id));
+          flow.edges.forEach((edge) => {
+            if (removeNodeIds.has(edge.source) || removeNodeIds.has(edge.target)) {
+              removeEdgeIds.add(edge.id);
+            }
+          });
+          flow.nodes = flow.nodes.filter((n) => !removeNodeIds.has(n.id));
+          flow.edges = flow.edges.filter((e) => !removeEdgeIds.has(e.id));
+        }
+      }, 'Delete selection');
       syncSelectionUI();
     });
 
@@ -1238,14 +1330,15 @@
         showToast('Graph is already empty.');
         return;
       }
-      clearUndoSnapshot = JSON.parse(
-        JSON.stringify({ nodes: flow.nodes, edges: flow.edges }),
-      );
-      const clearedNodes = clearUndoSnapshot.nodes.length;
-      const clearedEdges = clearUndoSnapshot.edges.length;
-      flow.nodes = [];
-      flow.edges = [];
+      const clearedNodes = flow.nodes.length;
+      const clearedEdges = flow.edges.length;
+      clearUndoSnapshot = true;
+      history.batch(() => {
+        flow.nodes = [];
+        flow.edges = [];
+      }, 'Clear graph');
       syncSelectionUI();
+      syncHistoryUI();
       showToast(`Cleared ${clearedNodes} nodes and ${clearedEdges} edges.`, {
         duration: 8000,
         showUndo: true,
@@ -1254,12 +1347,12 @@
 
     toastUndoBtn.addEventListener('click', () => {
       if (!clearUndoSnapshot) return;
-      const snapshot = clearUndoSnapshot;
       clearUndoSnapshot = null;
-      flow.nodes = snapshot.nodes;
-      flow.edges = snapshot.edges;
-      syncSelectionUI();
-      showToast('Graph restored.');
+      if (history.undo()) {
+        syncHistoryUI();
+        syncSelectionUI();
+        showToast('Graph restored.');
+      }
     });
 
     let helpModalTrigger = null;
@@ -1370,6 +1463,9 @@
 
     flow.nodes = initialNodes;
     flow.edges = initialEdges;
+    history.clear();
+    syncHistoryUI();
+    syncClipboardUI();
     setTimeout(() => flow.fitView(), 150);
 
     function syncSelectionUI() {
@@ -1377,6 +1473,7 @@
       const selEdges = flow.edges.filter((e) => e.selected);
       const hasAny = selNodes.length > 0 || selEdges.length > 0;
       deleteBtn.disabled = !hasAny;
+      syncClipboardUI();
 
       if (selNodes.length === 1) {
         const node = selNodes[0];
@@ -1432,6 +1529,9 @@
         n.id === selectedNodeId ? { ...n, data: { ...n.data, label: propNodeLabel.value } } : n,
       );
     });
+    propNodeLabel.addEventListener('change', () => {
+      history.checkpoint('Edit node label');
+    });
 
     propNodeId.addEventListener('change', () => {
       if (!selectedNodeId) return;
@@ -1454,12 +1554,14 @@
       clearNodeIdError();
       const prevId = selectedNodeId;
       selectedNodeId = nextId;
-      flow.nodes = flow.nodes.map((n) => (n.id === prevId ? { ...n, id: nextId } : n));
-      flow.edges = flow.edges.map((e) => ({
-        ...e,
-        source: e.source === prevId ? nextId : e.source,
-        target: e.target === prevId ? nextId : e.target,
-      }));
+      history.batch(() => {
+        flow.nodes = flow.nodes.map((n) => (n.id === prevId ? { ...n, id: nextId } : n));
+        flow.edges = flow.edges.map((e) => ({
+          ...e,
+          source: e.source === prevId ? nextId : e.source,
+          target: e.target === prevId ? nextId : e.target,
+        }));
+      }, 'Rename node ID');
       syncSelectionUI();
     });
 
@@ -1468,6 +1570,7 @@
       flow.nodes = flow.nodes.map((n) =>
         n.id === selectedNodeId ? { ...n, type: propNodeType.value } : n,
       );
+      history.checkpoint('Change node type');
     });
 
     function updateNodeCoords() {
@@ -1481,6 +1584,8 @@
     }
     propNodeX.addEventListener('input', updateNodeCoords);
     propNodeY.addEventListener('input', updateNodeCoords);
+    propNodeX.addEventListener('change', () => history.checkpoint('Move node'));
+    propNodeY.addEventListener('change', () => history.checkpoint('Move node'));
 
     // Two-way bindings for Edge Properties (litflow-efd)
     propEdgeLabel.addEventListener('input', () => {
@@ -1489,12 +1594,16 @@
         e.id === selectedEdgeId ? { ...e, label: propEdgeLabel.value } : e,
       );
     });
+    propEdgeLabel.addEventListener('change', () => {
+      history.checkpoint('Edit edge label');
+    });
 
     propEdgeType.addEventListener('change', () => {
       if (!selectedEdgeId) return;
       flow.edges = flow.edges.map((e) =>
         e.id === selectedEdgeId ? { ...e, type: propEdgeType.value } : e,
       );
+      history.checkpoint('Change edge type');
     });
 
     propEdgeMarker.addEventListener('change', () => {
@@ -1504,6 +1613,7 @@
           ? { ...e, markerEnd: propEdgeMarker.checked ? 'arrowclosed' : undefined }
           : e,
       );
+      history.checkpoint('Toggle edge marker');
     });
 
     propEdgeAnimated.addEventListener('change', () => {
@@ -1511,6 +1621,7 @@
       flow.edges = flow.edges.map((e) =>
         e.id === selectedEdgeId ? { ...e, animated: propEdgeAnimated.checked } : e,
       );
+      history.checkpoint('Toggle edge animation');
     });
 
     function updateInspector(nodes, edges) {
@@ -1609,15 +1720,17 @@
         }
         hasJsonError = false;
         updateSyncIndicator();
-        if (graph.nodes !== undefined) flow.nodes = graph.nodes;
-        if (graph.edges !== undefined) {
-          flow.edges = graph.edges;
-        } else if (graph.nodes !== undefined) {
-          const nodeIds = new Set(graph.nodes.map((n) => n.id));
-          flow.edges = flow.edges.filter(
-            (e) => nodeIds.has(e.source) && nodeIds.has(e.target),
-          );
-        }
+        history.batch(() => {
+          if (graph.nodes !== undefined) flow.nodes = graph.nodes;
+          if (graph.edges !== undefined) {
+            flow.edges = graph.edges;
+          } else if (graph.nodes !== undefined) {
+            const nodeIds = new Set(graph.nodes.map((n) => n.id));
+            flow.edges = flow.edges.filter(
+              (e) => nodeIds.has(e.source) && nodeIds.has(e.target),
+            );
+          }
+        }, 'Apply JSON changes');
       } catch (err) {
         hasJsonError = true;
         updateSyncIndicator();

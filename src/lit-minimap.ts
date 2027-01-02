@@ -15,6 +15,17 @@ import {
 import {panelPositionStyles, type PanelPosition} from './lit-panel';
 import {SignalLitElement} from './signal-lit-element';
 
+/**
+ * Interactive SVG overview minimap displaying graph nodes and the active viewport rectangle with click-to-pan and keyboard navigation.
+ *
+ * @fires {CustomEvent<{x: number, y: number}>} minimap-pan - Dispatched when clicking the minimap centers the viewport on a flow coordinate.
+ * @cssprop [--lit-flow-minimap-bg] - Background color of the minimap container.
+ * @cssprop [--lit-flow-minimap-border] - Border color of the minimap container.
+ * @cssprop [--lit-flow-minimap-node-fill] - Fill color of node rectangles rendered inside the minimap.
+ * @cssprop [--lit-flow-minimap-node-stroke] - Stroke color of node rectangles rendered inside the minimap.
+ * @cssprop [--lit-flow-minimap-mask] - Fill color of the dimmed mask outside the visible viewport region.
+ * @cssprop [--lit-flow-minimap-viewport-stroke] - Outline stroke color of the visible viewport indicator rectangle.
+ */
 @customElement('lit-minimap')
 export class LitMinimap extends SignalLitElement {
   static styles = [
@@ -74,6 +85,7 @@ export class LitMinimap extends SignalLitElement {
     panelPositionStyles,
   ];
 
+  /** Anchor position of the minimap overlay within the canvas viewport. */
   @property({type: String, reflect: true})
   position: PanelPosition = 'bottom-right';
 
@@ -82,30 +94,38 @@ export class LitMinimap extends SignalLitElement {
     this.classList.add('nopan', 'nowheel');
   }
 
+  /** `@xyflow/system` `PanZoomInstance` used to pan and zoom the main viewport. */
   @property({type: Object})
   panZoom?: PanZoomInstance;
 
+  /** Map of internal nodes rendered as rectangles in the minimap. */
   @property({type: Object})
   nodeLookup = new Map<string, InternalNodeBase>();
 
+  /** Monotonic version counter bumped when node structure or measured bounds change. */
   @property({type: Number})
   nodesVersion = 0;
 
+  /** Viewport transform tuple `[x, y, zoom]` used when no reactive signal is bound. */
   @property({type: Array})
   transform: Transform = [0, 0, 1];
 
+  /** Reactive signal supplying the live viewport transform `[x, y, zoom]`. */
   @property({attribute: false})
   transformSignal?: ReturnType<typeof signal<Transform>>;
 
+  /** Allowed coordinate bounds `[[minX, minY], [maxX, maxY]]` constraining viewport panning. */
   @property({type: Array})
   translateExtent: [[number, number], [number, number]] = [
     [-Infinity, -Infinity],
     [Infinity, Infinity],
   ];
 
+  /** Current width of the host flow canvas in pixels. */
   @property({type: Number})
   width = 0;
 
+  /** Current height of the host flow canvas in pixels. */
   @property({type: Number})
   height = 0;
 
@@ -502,5 +522,11 @@ export class LitMinimap extends SignalLitElement {
         />
       </svg>
     `;
+  }
+}
+
+declare global {
+  interface HTMLElementTagNameMap {
+    'lit-minimap': LitMinimap;
   }
 }

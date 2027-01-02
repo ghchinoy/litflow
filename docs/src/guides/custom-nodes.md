@@ -9,46 +9,37 @@ Custom nodes allow you to build complex, interactive, and data-driven elements w
 
 ## 1. Basic Structure
 
-A custom node is a standard Lit component that follows a few conventions:
+Extend `LitFlowCustomNodeBase` from `@ghchinoy/litflow` to get Light DOM rendering, reflected `data-id` and state attributes, all nine properties injected by `<lit-flow>`, and the `emitDataChange()` helper out of the box:
 
 ```typescript
-import { LitElement, html } from 'lit';
-import { customElement, property } from 'lit/decorators.js';
-import { Position } from '@xyflow/system';
-import '@ghchinoy/litflow'; // Registers <lit-handle> and core components
+import { html } from 'lit';
+import { customElement } from 'lit/decorators.js';
+import {
+  LitFlowCustomNodeBase,
+  Position,
+} from '@ghchinoy/litflow';
+
+interface MyNodeData extends Record<string, unknown> {
+  label?: string;
+}
 
 @customElement('my-custom-node')
-export class MyCustomNode extends LitElement {
-  // 1. Use Light DOM for xyflow compatibility
-  createRenderRoot() {
-    return this;
-  }
-
-  // 2. Required properties passed by <lit-flow>
-  @property({ type: String, attribute: 'data-id', reflect: true })
-  nodeId = '';
-
-  @property({ type: Object })
-  data: any = {};
-
-  @property({ type: Boolean, reflect: true })
-  selected = false;
-
+export class MyCustomNode extends LitFlowCustomNodeBase<MyNodeData> {
   render() {
     return html`
       <div class="node-container">
-        <div>${this.data.label}</div>
-        
-        <!-- 3. Add handles with data-handlepos, data-nodeid (and optional data-handleid for multiple ports) -->
-        <lit-handle 
-          type="target" 
-          data-handlepos="${Position.Top}" 
+        <div>${this.data.label ?? this.label}</div>
+
+        <!-- Add handles with data-handlepos, data-nodeid (and optional data-handleid for multiple ports) -->
+        <lit-handle
+          type="target"
+          data-handlepos="${Position.Top}"
           data-nodeid="${this.nodeId}"
         ></lit-handle>
-        
-        <lit-handle 
-          type="source" 
-          data-handlepos="${Position.Bottom}" 
+
+        <lit-handle
+          type="source"
+          data-handlepos="${Position.Bottom}"
           data-nodeid="${this.nodeId}"
         ></lit-handle>
       </div>
@@ -57,13 +48,31 @@ export class MyCustomNode extends LitElement {
 }
 ```
 
+### Properties injected by `<lit-flow>`
+
+`<lit-flow>` binds the following nine runtime properties onto every custom node element. They are declared on `LitFlowCustomNodeBase<TData>` and typed by the `LitFlowCustomNodeProps<TData>` interface (which you can implement directly if you extend `LitElement` yourself):
+
+| Property | Type | Reflected Attribute | Description |
+| :--- | :--- | :--- | :--- |
+| `nodeId` | `string` | `data-id` | Unique node identifier from `node.id`. |
+| `data` | `TData` | — | Custom node payload from `node.data`. |
+| `label` | `string` | — | Convenience label synced from `node.data.label`. |
+| `type` | `string` | `type` | Registered node type (defaults to `'default'`). |
+| `selected` | `boolean` | `selected` | Whether the node is currently selected. |
+| `resizable` | `boolean` | `resizable` | Whether resizing is enabled for the node. |
+| `collapsed` | `boolean` | `collapsed` | Whether the node/group is collapsed. |
+| `editing` | `boolean` | `editing` | Whether inline label editing is active. |
+| `orientation` | `'vertical' \| 'horizontal'` | `orientation` | Layout orientation (`'vertical'` or `'horizontal'`). |
+
+If you prefer not to extend `LitFlowCustomNodeBase`, you can implement `LitFlowCustomNodeProps<TData>` on a plain `LitElement` (remembering to override `createRenderRoot() { return this; }` and reflect `data-id`).
+
 ## 2. Defining Schemas (Data Contracts)
 
-While TypeScript provides type safety, you can define a "schema" for your node's data to ensure consistency.
+Pass your data interface as the generic type parameter to `LitFlowCustomNodeBase<TData>` (or `LitFlowCustomNodeProps<TData>`) for full TypeScript type safety.
 
 ### Example: Prompt Node Schema
 ```typescript
-interface PromptNodeData {
+interface PromptNodeData extends Record<string, unknown> {
   label: string;
   prompt: string;
   temperature: number;
@@ -71,35 +80,32 @@ interface PromptNodeData {
 }
 ```
 
-In your component, you can use a setter to validate or transform this data:
+If you need to validate or sync derived fields whenever `data` changes, override the `data` getter/setter and delegate to `super.data`:
 
 ```typescript
 @property({ type: Object })
+get data(): PromptNodeData {
+  return super.data;
+}
+
 set data(val: PromptNodeData) {
-  this._data = val;
+  super.data = val;
   // Perform internal updates based on new data
-  this.requestUpdate();
 }
 ```
 
 ## 3. Communicating with the Flow
 
-Custom nodes should be "dumb" regarding the overall graph state. To update data, dispatch a custom event that the parent application can listen to.
+Custom nodes should not mutate the parent graph directly. Call `this.emitDataChange(patch)` to dispatch a bubbling, composed `node-data-change` event with `{ id: this.nodeId, data: patch }`:
 
 ```typescript
 private _onInputChange(e: Event) {
   const newValue = (e.target as HTMLInputElement).value;
-  
-  this.dispatchEvent(new CustomEvent('node-data-change', {
-    bubbles: true,
-    composed: true,
-    detail: {
-      id: this.nodeId,
-      data: { prompt: newValue }
-    }
-  }));
+  this.emitDataChange({ prompt: newValue });
 }
 ```
+
+`<lit-flow>` automatically handles `node-data-change` events by calling `updateNodeData(id, data)` (merging the patch immutably into `flow.nodes` and emitting `nodes-change`). The event continues to bubble out of `<lit-flow>`, so host applications can still attach a `node-data-change` listener to observe or persist updates.
 
 ## 4. Registering the Node
 

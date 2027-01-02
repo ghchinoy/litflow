@@ -34,6 +34,7 @@
   "main": "./dist/litflow.js",
   "module": "./dist/litflow.js",
   "types": "./dist/index.d.ts",
+  "customElements": "./custom-elements.json",
   "type": "module",
   "sideEffects": [
     "./dist/litflow.js",
@@ -75,6 +76,7 @@
     "schemas",
     "src",
     "!src/**/*.test.ts",
+    "custom-elements.json",
     "skills",
     ".claude-plugin/plugin.json",
     ".cursor-plugin/plugin.json",
@@ -99,6 +101,7 @@
       "import": "./dist/validate.js"
     },
     "./schemas/*": "./schemas/*",
+    "./custom-elements.json": "./custom-elements.json",
     "./all": {
       "types": "./dist/all.d.ts",
       "import": "./dist/all.js"
@@ -144,7 +147,9 @@
     "test:e2e": "playwright test",
     "benchmark": "node benchmarks/ft8-benchmark.mjs",
     "release:prep": "node scripts/release-prep.mjs",
-    "build": "rm -rf dist && vite build && chmod +x dist/cli/litflow-validate.js && pnpm build:types && node scripts/generate-schemas.mjs",
+    "build": "rm -rf dist && vite build && chmod +x dist/cli/litflow-validate.js && pnpm build:types && node scripts/generate-schemas.mjs && pnpm build:cem",
+    "build:cem": "cem analyze --config custom-elements-manifest.config.mjs",
+    "check:cem": "node scripts/check-cem.mjs",
     "build:types": "tsc --project tsconfig.types.json",
     "schemas:check": "node scripts/generate-schemas.mjs --check",
     "prepublishOnly": "pnpm run build",
@@ -169,11 +174,14 @@
   },
   "devDependencies": {
     "@axe-core/playwright": "^4.14.1",
+    "@custom-elements-manifest/analyzer": "^0.11.0",
     "@playwright/test": "^1.66.1",
     "@types/d3-force": "^3.0.10",
     "@types/d3-hierarchy": "^3.1.7",
     "@types/dagre": "^0.7.54",
     "@types/node": "^22.19.11",
+    "ajv": "^8.21.0",
+    "custom-elements-manifest": "^2.1.0",
     "eslint": "^9.39.5",
     "gts": "^7.0.0",
     "jsdom": "^31.3.0",

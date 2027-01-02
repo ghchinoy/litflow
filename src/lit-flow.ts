@@ -106,6 +106,7 @@ export type {
   ParentPadding,
 } from './flow-contract';
 import './lit-node';
+import type {NodeDataChangeEventDetail} from './lit-custom-node';
 import './lit-group-node';
 import {
   renderBaseEdge,
@@ -287,6 +288,105 @@ export interface FocusSubgraphOptions {
   mode?: FocusMode;
   fitView?: boolean;
 }
+/**
+ * Root interactive node-graph canvas component integrating `@xyflow/system` pan/zoom, dragging, edge routing, auto-layout engines, marquee selection, undo/redo history, and accessibility.
+ *
+ * @fires {CustomEvent<{nodes: LitFlowNode[], edges: EdgeBase[]}>} change - Dispatched whenever graph nodes or edges mutate.
+ * @fires {CustomEvent<{nodes: LitFlowNode[], edges: EdgeBase[]}>} selection-change - Dispatched when the selected set of nodes or edges changes.
+ * @fires {CustomEvent<{changes: NodeChange[]}>} nodes-change - Dispatched with incremental node change records (`position`, `select`, `remove`, `dimensions`, etc.).
+ * @fires {CustomEvent<{changes: EdgeChange[]}>} edges-change - Dispatched with incremental edge change records (`add`, `select`, `remove`, etc.).
+ * @fires {CustomEvent<{nodes: LitFlowNode[]}>} nodes-delete - Dispatched after one or more nodes are deleted from the graph.
+ * @fires {CustomEvent<{edges: EdgeBase[]}>} edges-delete - Dispatched after one or more edges are deleted from the graph.
+ * @fires {CustomEvent<GroupCollapseEventDetail>} group-collapse - Cancelable event dispatched before toggling a group node's collapsed state.
+ * @fires {CustomEvent<{strategy: string, direction: 'LR' | 'TB'}>} layout-complete - Dispatched when an automatic layout pass finishes.
+ * @fires {CustomEvent<{event: MouseEvent | TouchEvent, nodeId: string | null, handleId: string | null, handleType: 'source' | 'target' | null}>} connect-start - Dispatched when starting to drag a new connection from a handle.
+ * @fires {CustomEvent<{event: MouseEvent | TouchEvent, connectionState: FinalConnectionState}>} connect-end - Dispatched when a connection drag ends.
+ * @fires {CustomEvent<{event: MouseEvent | TouchEvent, edge: EdgeBase, handleType: 'source' | 'target'}>} reconnect-start - Dispatched when starting to drag an existing edge endpoint to reconnect it.
+ * @fires {CustomEvent<{event: MouseEvent | TouchEvent, edge: EdgeBase, handleType: 'source' | 'target', connectionState: FinalConnectionState}>} reconnect-end - Dispatched when an edge reconnection drag ends.
+ * @fires {CustomEvent<Connection>} connect-invalid - Dispatched when a proposed connection is rejected by `isValidConnection`.
+ * @fires {CustomEvent<Connection>} connect - Dispatched when a valid new connection between two handles is completed.
+ * @fires {CustomEvent<{edge: EdgeBase, oldEdge: EdgeBase, connection: Connection, newEdge: EdgeBase, handleType: 'source' | 'target'}>} reconnect - Dispatched when an existing edge is reconnected to a new handle.
+ * @fires {CustomEvent<{nodeId: string, width: number, height: number}>} node-resize-end - Dispatched when pointer or keyboard resizing of a node finishes.
+ * @fires {CustomEvent<{event: MouseEvent | TouchEvent, node: NodeBase, nodes: NodeBase[]}>} node-drag-start - Dispatched when dragging one or more nodes begins.
+ * @fires {CustomEvent<{event: MouseEvent | TouchEvent, node: NodeBase, nodes: NodeBase[]}>} node-drag-stop - Dispatched when dragging one or more nodes ends.
+ * @fires {CustomEvent<{node: NodeBase, event?: DragEvent}>} node-drop - Dispatched when a new node is dropped onto the canvas from a palette or added programmatically.
+ * @fires {CustomEvent<NodePointerEventDetail>} node-click - Dispatched when a node is clicked.
+ * @fires {CustomEvent<NodePointerEventDetail>} node-dblclick - Dispatched when a node is double-clicked.
+ * @fires {CustomEvent<NodePointerEventDetail>} node-mouseenter - Dispatched when the pointer enters a node.
+ * @fires {CustomEvent<NodePointerEventDetail>} node-mouseleave - Dispatched when the pointer leaves a node.
+ * @fires {CustomEvent<NodePointerEventDetail>} node-contextmenu - Cancelable event dispatched when a node context menu is requested.
+ * @fires {CustomEvent<EdgePointerEventDetail>} edge-click - Dispatched when an edge is clicked.
+ * @fires {CustomEvent<EdgePointerEventDetail>} edge-dblclick - Dispatched when an edge is double-clicked.
+ * @fires {CustomEvent<EdgePointerEventDetail>} edge-mouseenter - Dispatched when the pointer enters an edge.
+ * @fires {CustomEvent<EdgePointerEventDetail>} edge-mouseleave - Dispatched when the pointer leaves an edge.
+ * @fires {CustomEvent<EdgePointerEventDetail>} edge-contextmenu - Cancelable event dispatched when an edge context menu is requested.
+ * @fires {CustomEvent<PanePointerEventDetail>} pane-click - Dispatched when the empty canvas pane is clicked.
+ * @fires {CustomEvent<PanePointerEventDetail>} pane-dblclick - Dispatched when the empty canvas pane is double-clicked.
+ * @fires {CustomEvent<PanePointerEventDetail>} pane-contextmenu - Cancelable event dispatched when the canvas pane context menu is requested.
+ * @slot - Declarative `<lit-node>` children discovered automatically on mount when `nodes` is empty.
+ * @slot background - Custom `<lit-background>` element replacing the default grid background layer.
+ * @slot panel - Floating `<lit-panel>` overlay elements anchored above the canvas.
+ * @csspart edge - Rendered SVG `<path>` element for each graph edge.
+ * @csspart edge-label - Positioned HTML container element for each edge label.
+ * @cssprop [--lit-flow-bg] - Background color of the flow canvas.
+ * @cssprop [--lit-flow-grid-dot-color] - Default color of the background grid pattern.
+ * @cssprop [--lit-flow-node-bg] - Surface background color of nodes.
+ * @cssprop [--lit-flow-node-border] - Default border color of nodes.
+ * @cssprop [--lit-flow-node-selected-border] - Border color of selected nodes.
+ * @cssprop [--lit-flow-node-text] - Primary text color inside nodes.
+ * @cssprop [--lit-flow-node-input-accent] - Accent border color for `input` nodes.
+ * @cssprop [--lit-flow-node-output-accent] - Accent border color for `output` nodes.
+ * @cssprop [--lit-flow-node-padding=12px] - Inner padding of default nodes.
+ * @cssprop [--lit-flow-node-radius] - Border radius of nodes.
+ * @cssprop [--lit-flow-node-shadow] - Elevation box shadow of default nodes.
+ * @cssprop [--lit-flow-node-selected-shadow] - Elevation box shadow of selected nodes.
+ * @cssprop [--lit-flow-handle-source] - Color of source (output) connection handles.
+ * @cssprop [--lit-flow-handle-target] - Color of target (input) connection handles.
+ * @cssprop [--lit-flow-handle-outline] - Outline ring color around connection handles.
+ * @cssprop [--lit-flow-edge-stroke] - Default stroke color of graph edges.
+ * @cssprop [--lit-flow-edge-hover-stroke] - Stroke color of graph edges on pointer hover.
+ * @cssprop [--lit-flow-edge-selected-stroke] - Stroke color of selected graph edges.
+ * @cssprop [--lit-flow-edge-label-bg] - Background color of edge label pills.
+ * @cssprop [--lit-flow-edge-label-text] - Text color of edge label pills.
+ * @cssprop [--lit-flow-edge-label-border] - Border color of edge label pills.
+ * @cssprop [--lit-flow-connection-valid] - Accent color for valid connection feedback.
+ * @cssprop [--lit-flow-status-success-text] - Text color for success status indicators.
+ * @cssprop [--lit-flow-dim-opacity=0.25] - Opacity applied to dimmed nodes and edges during focus/highlighting.
+ * @cssprop [--lit-flow-highlight-border] - Border color for highlighted nodes.
+ * @cssprop [--lit-flow-highlight-edge-stroke] - Stroke color for highlighted edges.
+ * @cssprop [--lit-flow-highlight-edge-width=3] - Stroke width for highlighted edges.
+ * @cssprop [--lit-flow-controls-bg] - Background color of `<lit-controls>`.
+ * @cssprop [--lit-flow-controls-border] - Border color of `<lit-controls>`.
+ * @cssprop [--lit-flow-controls-button-text] - Icon/text color of `<lit-controls>` buttons.
+ * @cssprop [--lit-flow-controls-button-hover-bg] - Hover background color of `<lit-controls>` buttons.
+ * @cssprop [--lit-flow-controls-button-hover-text] - Hover icon/text color of `<lit-controls>` buttons.
+ * @cssprop [--lit-flow-minimap-bg] - Background color of `<lit-minimap>`.
+ * @cssprop [--lit-flow-minimap-border] - Border color of `<lit-minimap>`.
+ * @cssprop [--lit-flow-minimap-node-fill] - Fill color of node rectangles in `<lit-minimap>`.
+ * @cssprop [--lit-flow-minimap-node-stroke] - Stroke color of node rectangles in `<lit-minimap>`.
+ * @cssprop [--lit-flow-minimap-mask] - Mask fill color outside the viewport in `<lit-minimap>`.
+ * @cssprop [--lit-flow-minimap-viewport-stroke] - Viewport outline stroke color in `<lit-minimap>`.
+ * @cssprop [--lit-flow-toolbar-bg] - Background color of `<lit-node-toolbar>`.
+ * @cssprop [--lit-flow-toolbar-border] - Border color of `<lit-node-toolbar>`.
+ * @cssprop [--lit-flow-toolbar-text] - Text color of `<lit-node-toolbar>` buttons.
+ * @cssprop [--lit-flow-toolbar-button-hover-bg] - Hover background color of `<lit-node-toolbar>` buttons.
+ * @cssprop [--lit-flow-toolbar-shadow] - Box shadow of `<lit-node-toolbar>`.
+ * @cssprop [--lit-flow-sidebar-bg] - Background color of `<lit-sidebar>`.
+ * @cssprop [--lit-flow-sidebar-border] - Border color of `<lit-sidebar>`.
+ * @cssprop [--lit-flow-sidebar-title-text] - Heading text color of `<lit-sidebar>`.
+ * @cssprop [--lit-flow-sidebar-item-bg] - Background color of `<lit-sidebar>` palette items.
+ * @cssprop [--lit-flow-sidebar-item-text] - Text color of `<lit-sidebar>` palette items.
+ * @cssprop [--lit-flow-sidebar-item-hover-bg] - Hover background color of `<lit-sidebar>` palette items.
+ * @cssprop [--lit-flow-chiclet-border] - Border color of default `<lit-chiclet>` badges.
+ * @cssprop [--lit-flow-chiclet-input-border] - Border color of input `<lit-chiclet>` badges.
+ * @cssprop [--lit-flow-chiclet-generative-bg] - Background color of generative `<lit-chiclet>` badges.
+ * @cssprop [--lit-flow-chiclet-generative-text] - Text color of generative `<lit-chiclet>` badges.
+ * @cssprop [--lit-flow-chiclet-generative-border] - Border color of generative `<lit-chiclet>` badges.
+ * @cssprop [--lit-flow-transition-fast=0.1s] - Fast motion transition duration token.
+ * @cssprop [--lit-flow-transition-medium=0.2s] - Medium motion transition duration token.
+ * @cssprop [--lit-flow-transition-slow=0.4s] - Slow motion transition duration token.
+ * @cssprop [--lit-flow-edge-animation-play-state=running] - CSS `animation-play-state` controlling animated edge dashes.
+ */
 @customElement('lit-flow')
 export class LitFlow extends SignalLitElement {
   static styles = [
@@ -576,6 +676,14 @@ export class LitFlow extends SignalLitElement {
         stroke-width: var(--lit-flow-highlight-edge-width, 3);
       }
 
+      .xyflow__edge:hover .xyflow__edge-path {
+        stroke: var(
+          --lit-flow-edge-hover-stroke,
+          var(--md-sys-color-primary, #005ac1)
+        );
+        stroke-width: 3;
+      }
+
       .xyflow__edge:focus-visible {
         opacity: 1;
         outline: none;
@@ -646,18 +754,16 @@ export class LitFlow extends SignalLitElement {
         border: none;
         padding: 0;
         box-sizing: border-box;
+        transition: scale var(--lit-flow-transition-fast, 0.1s) ease-in-out;
       }
 
       .lit-flow__handle:hover {
         z-index: 12;
+        scale: 1.2;
       }
 
       .lit-flow__handle-dot {
         transition: transform var(--lit-flow-transition-fast, 0.1s) ease-in-out;
-      }
-
-      .lit-flow__handle:hover .lit-flow__handle-dot {
-        transform: scale(1.2);
       }
 
       .lit-flow__handle:focus-visible {
@@ -669,6 +775,53 @@ export class LitFlow extends SignalLitElement {
         outline: 2px solid var(--md-sys-color-primary, #005ac1);
         outline-offset: 2px;
         box-shadow: 0 0 0 4px var(--lit-flow-bg, var(--md-sys-color-background));
+      }
+
+      .lit-flow__handle.connect-candidate {
+        z-index: 11;
+      }
+
+      .lit-flow__handle.connect-candidate .lit-flow__handle-dot {
+        outline: 2px solid var(--lit-flow-connection-valid, #146c2e);
+        outline-offset: 2px;
+        box-shadow: 0 0 0 4px var(--lit-flow-bg, var(--md-sys-color-background));
+        animation: lit-flow-candidate-pulse 1.2s ease-in-out infinite;
+      }
+
+      .lit-flow__handle.connect-error .lit-flow__handle-dot {
+        outline: 2px solid var(--md-sys-color-error, #ba1a1a);
+        outline-offset: 2px;
+        box-shadow: 0 0 0 4px var(--lit-flow-bg, var(--md-sys-color-background));
+        animation: lit-flow-handle-shake 0.35s ease-in-out;
+      }
+
+      @keyframes lit-flow-candidate-pulse {
+        0%,
+        100% {
+          transform: scale(1);
+        }
+        50% {
+          transform: scale(1.2);
+        }
+      }
+
+      @keyframes lit-flow-handle-shake {
+        0%,
+        100% {
+          transform: translateX(0);
+        }
+        20% {
+          transform: translateX(-3px);
+        }
+        40% {
+          transform: translateX(3px);
+        }
+        60% {
+          transform: translateX(-2px);
+        }
+        80% {
+          transform: translateX(2px);
+        }
       }
 
       .lit-flow__handle.source {
@@ -820,6 +973,15 @@ export class LitFlow extends SignalLitElement {
       .xyflow__connection-path {
         fill: none;
         pointer-events: none;
+        stroke: var(--md-sys-color-outline, #74777f);
+      }
+
+      .xyflow__connection-path.valid {
+        stroke: var(--lit-flow-connection-valid, #146c2e);
+      }
+
+      .xyflow__connection-path.invalid {
+        stroke: var(--md-sys-color-error, #ba1a1a);
       }
 
       .xyflow__connection-badge {
@@ -917,6 +1079,56 @@ export class LitFlow extends SignalLitElement {
         pointer-events: none;
         z-index: 1000;
       }
+
+      .lit-flow__connection-error-toast {
+        position: absolute;
+        top: 16px;
+        left: 50%;
+        transform: translateX(-50%);
+        z-index: 20;
+        padding: 6px 14px;
+        border-radius: var(--md-sys-shape-corner-small, 8px);
+        background: var(--md-sys-color-error, #ba1a1a);
+        color: var(--md-sys-color-on-error);
+        font-family: var(--md-sys-typescale-label-medium-font, inherit);
+        font-size: var(--md-sys-typescale-label-medium-size, 12px);
+        font-weight: 500;
+        box-shadow: var(--md-sys-elevation-2);
+        pointer-events: none;
+        animation: lit-flow-toast-in var(--lit-flow-transition-fast, 0.1s)
+          ease-out;
+      }
+
+      @keyframes lit-flow-toast-in {
+        from {
+          opacity: 0;
+          transform: translate(-50%, -6px);
+        }
+        to {
+          opacity: 1;
+          transform: translate(-50%, 0);
+        }
+      }
+
+      @media (forced-colors: active) {
+        .lit-flow__connection-error-toast {
+          background: Canvas;
+          color: CanvasText;
+          border: 1px solid Highlight;
+        }
+      }
+
+      @media (prefers-reduced-motion: reduce) {
+        .lit-flow__handle {
+          transition: none;
+        }
+
+        .lit-flow__handle.connect-candidate .lit-flow__handle-dot,
+        .lit-flow__handle.connect-error .lit-flow__handle-dot,
+        .lit-flow__connection-error-toast {
+          animation: none;
+        }
+      }
     `,
   ];
 
@@ -959,12 +1171,15 @@ export class LitFlow extends SignalLitElement {
   @state()
   private _state: FlowState = createInitialState();
 
+  /** Registry mapping `node.type` keys to custom element tag names. */
   @property({type: Object})
   nodeTypes: Record<string, string> = {...DEFAULT_NODE_TYPES};
 
+  /** Registry mapping `edge.type` keys to custom SVG edge renderer functions. */
   @property({type: Object})
   edgeTypes: EdgeTypes = {};
 
+  /** Whether to render the built-in `<lit-controls>` overlay bar. */
   @property({
     type: Boolean,
     attribute: 'show-controls',
@@ -973,6 +1188,7 @@ export class LitFlow extends SignalLitElement {
   })
   showControls = false;
 
+  /** Whether to render the built-in `<lit-minimap>` overview overlay. */
   @property({
     type: Boolean,
     attribute: 'show-minimap',
@@ -981,6 +1197,7 @@ export class LitFlow extends SignalLitElement {
   })
   showMinimap = false;
 
+  /** Whether to render the default dot-grid `<lit-background>` when no custom background is slotted. */
   @property({
     type: Boolean,
     attribute: 'show-grid',
@@ -989,12 +1206,15 @@ export class LitFlow extends SignalLitElement {
   })
   showGrid = true;
 
+  /** Anchor position for the built-in `<lit-controls>` overlay. */
   @property({type: String, attribute: 'controls-position'})
   controlsPosition: PanelPosition = 'bottom-left';
 
+  /** Anchor position for the built-in `<lit-minimap>` overlay. */
   @property({type: String, attribute: 'minimap-position'})
   minimapPosition: PanelPosition = 'bottom-right';
 
+  /** Whether nodes can be dragged on the canvas. */
   @property({
     type: Boolean,
     attribute: 'nodes-draggable',
@@ -1003,6 +1223,7 @@ export class LitFlow extends SignalLitElement {
   })
   nodesDraggable = true;
 
+  /** Whether new edges can be created by dragging or clicking between node handles. */
   @property({
     type: Boolean,
     attribute: 'nodes-connectable',
@@ -1011,6 +1232,7 @@ export class LitFlow extends SignalLitElement {
   })
   nodesConnectable = true;
 
+  /** Whether existing edge endpoints can be dragged to reconnect to another handle. */
   @property({
     type: Boolean,
     attribute: 'edges-reconnectable',
@@ -1019,9 +1241,11 @@ export class LitFlow extends SignalLitElement {
   })
   edgesReconnectable = true;
 
+  /** Hit-target radius in pixels around edge endpoints for initiating edge reconnection. */
   @property({type: Number, attribute: 'reconnect-radius'})
   reconnectRadius = 10;
 
+  /** Whether dragging on the empty canvas pane pans the viewport. */
   @property({
     type: Boolean,
     attribute: 'pan-on-drag',
@@ -1030,6 +1254,7 @@ export class LitFlow extends SignalLitElement {
   })
   panOnDrag = true;
 
+  /** Whether mouse-wheel / trackpad scroll gestures pan the viewport instead of zooming. */
   @property({
     type: Boolean,
     attribute: 'pan-on-scroll',
@@ -1038,12 +1263,15 @@ export class LitFlow extends SignalLitElement {
   })
   panOnScroll = false;
 
+  /** Axis constraint applied when `panOnScroll` is enabled (`free`, `vertical`, or `horizontal`). */
   @property({type: String, attribute: 'pan-on-scroll-mode', reflect: true})
   panOnScrollMode: PanOnScrollMode = PanOnScrollMode.Free;
 
+  /** Multiplier controlling pan velocity during scroll gestures. */
   @property({type: Number, attribute: 'pan-on-scroll-speed'})
   panOnScrollSpeed = 0.5;
 
+  /** Whether wheel events inside the canvas prevent page scrolling. */
   @property({
     type: Boolean,
     attribute: 'prevent-scrolling',
@@ -1054,6 +1282,7 @@ export class LitFlow extends SignalLitElement {
 
   private _translateExtent: CoordinateExtent = infiniteExtent;
 
+  /** Coordinate bounds `[[minX, minY], [maxX, maxY]]` constraining viewport panning. */
   @property({attribute: false})
   set translateExtent(val: CoordinateExtent) {
     const prev = this._translateExtent;
@@ -1071,6 +1300,7 @@ export class LitFlow extends SignalLitElement {
 
   private _nodeExtent: CoordinateExtent = infiniteExtent;
 
+  /** Coordinate bounds `[[minX, minY], [maxX, maxY]]` constraining node positions. */
   @property({attribute: false})
   set nodeExtent(val: CoordinateExtent) {
     const prev = this._nodeExtent;
@@ -1101,6 +1331,7 @@ export class LitFlow extends SignalLitElement {
     this._graphVersion++;
   }
 
+  /** Whether mouse-wheel / trackpad scroll gestures zoom the viewport. */
   @property({
     type: Boolean,
     attribute: 'zoom-on-scroll',
@@ -1109,6 +1340,7 @@ export class LitFlow extends SignalLitElement {
   })
   zoomOnScroll = true;
 
+  /** Whether pinch gestures zoom the viewport on touchscreens and trackpads. */
   @property({
     type: Boolean,
     attribute: 'zoom-on-pinch',
@@ -1117,6 +1349,7 @@ export class LitFlow extends SignalLitElement {
   })
   zoomOnPinch = true;
 
+  /** Whether double-clicking the canvas pane zooms in. */
   @property({
     type: Boolean,
     attribute: 'zoom-on-double-click',
@@ -1125,6 +1358,7 @@ export class LitFlow extends SignalLitElement {
   })
   zoomOnDoubleClick = true;
 
+  /** Whether dropping a node from a palette immediately enters inline label editing. */
   @property({
     type: Boolean,
     attribute: 'prompt-on-drop',
@@ -1133,6 +1367,7 @@ export class LitFlow extends SignalLitElement {
   })
   promptOnDrop = false;
 
+  /** Whether dragged nodes snap to the grid defined by `snapGrid`. */
   @property({
     type: Boolean,
     attribute: 'snap-to-grid',
@@ -1141,15 +1376,19 @@ export class LitFlow extends SignalLitElement {
   })
   snapToGrid = false;
 
+  /** Grid cell spacing `[x, y]` in pixels used when `snapToGrid` is enabled. */
   @property({type: Array})
   snapGrid: [number, number] = [15, 15];
 
+  /** Optional predicate callback invoked to validate candidate connections before completion. */
   @property({attribute: false})
   isValidConnection?: IsValidConnection;
 
+  /** Primary canvas pointer drag behavior (`pan` or `select` for marquee box selection). */
   @property({type: String, attribute: 'selection-mode'})
   selectionMode: 'pan' | 'select' = 'pan';
 
+  /** Whether clicking nodes toggles membership in the current multi-selection without holding Shift. */
   @property({
     type: Boolean,
     attribute: 'multi-select-mode',
@@ -1161,12 +1400,15 @@ export class LitFlow extends SignalLitElement {
   @state()
   private _pendingMoveNodeId: string | null = null;
 
+  /** Whether marquee box selection matches nodes that only intersect (`partial`) or are fully enclosed (`full`). */
   @property({type: String, attribute: 'marquee-mode'})
   marqueeMode: 'partial' | 'full' = 'partial';
 
+  /** Maximum number of undo/redo history snapshots retained in memory. */
   @property({type: Number, attribute: 'history-limit'})
   historyLimit = 50;
 
+  /** Disables built-in undo/redo history snapshot recording when `true`. */
   @property({
     type: Boolean,
     attribute: 'disable-history',
@@ -1175,9 +1417,11 @@ export class LitFlow extends SignalLitElement {
   })
   disableHistory = false;
 
+  /** Color theme mode (`light`, `dark`, or `system`). */
   @property({type: String, attribute: 'color-mode', reflect: true})
   colorMode: 'light' | 'dark' | 'system' = 'light';
 
+  /** Pauses CSS dash animations on all animated edges when `true`. */
   @property({
     type: Boolean,
     attribute: 'animations-paused',
@@ -1186,6 +1430,7 @@ export class LitFlow extends SignalLitElement {
   })
   animationsPaused = false;
 
+  /** Enables automatic layout calculation after node measurement when `true`. */
   @property({
     type: Boolean,
     attribute: 'layout-enabled',
@@ -1194,18 +1439,23 @@ export class LitFlow extends SignalLitElement {
   })
   layoutEnabled = false;
 
+  /** Spacing in pixels between laid-out nodes during automatic layout. */
   @property({type: Number, attribute: 'layout-padding'})
   layoutPadding = 40;
 
+  /** Active layout algorithm name (`hierarchical`, `organic`, `tree`, or a custom key in `layoutAdapters`). */
   @property({type: String, attribute: 'layout-strategy'})
   layoutStrategy = 'hierarchical';
 
+  /** Custom layout adapter functions keyed by strategy name. */
   @property({attribute: false})
   layoutAdapters: LayoutAdapterMap = {};
 
+  /** Flow direction used by hierarchical and tree layouts (`LR` or `TB`). */
   @property({type: String, attribute: 'layout-direction'})
   layoutDirection: 'LR' | 'TB' = 'LR';
 
+  /** Automatically calls `fitView()` after initial layout and resize when `true`. */
   @property({
     type: Boolean,
     attribute: 'auto-fit',
@@ -1214,45 +1464,58 @@ export class LitFlow extends SignalLitElement {
   })
   autoFit = false;
 
+  /** Minimum allowed viewport zoom scale. */
   @property({type: Number, attribute: 'min-zoom'})
   minZoom = 0.2;
 
+  /** Maximum allowed viewport zoom scale. */
   @property({type: Number, attribute: 'max-zoom'})
   maxZoom = 2;
 
+  /** Padding in pixels around graph bounds when calling `fitView()`. */
   @property({type: Number, attribute: 'fit-view-padding'})
   fitViewPadding = 50;
 
+  /** Animation duration in milliseconds for `fitView()` transitions. */
   @property({type: Number, attribute: 'fit-view-duration'})
   fitViewDuration = 400;
 
+  /** Optional lower zoom clamp used exclusively by `fitView()`. */
   @property({type: Number, attribute: 'fit-view-min-zoom'})
   fitViewMinZoom?: number;
 
+  /** Upper zoom clamp used exclusively by `fitView()`. */
   @property({type: Number, attribute: 'fit-view-max-zoom'})
   fitViewMaxZoom = 1;
 
+  /** Node ID whose connected subgraph is isolated or highlighted. */
   @property({type: String, attribute: 'focus-node'})
   focusNode: string | null = null;
 
+  /** Traversal direction for `focusNode` subgraph isolation (`downstream`, `upstream`, or `both`). */
   @property({type: String, attribute: 'focus-direction'})
   focusDirection: 'downstream' | 'upstream' | 'both' = 'downstream';
 
+  /** Optional pixel insets (`top`, `right`, `bottom`, `left`) reserved for floating overlays during `fitView()`. */
   @property({type: Object})
   viewportInsets?: ViewportInsets;
 
+  /** Visual treatment for nodes outside the focused subgraph (`hide` or `dim`). */
   @property({type: String, attribute: 'focus-mode'})
   focusMode: FocusMode = 'hide';
 
+  /** Collection of node IDs to emphasize with highlighted styling while dimming non-highlighted elements. */
   @property({attribute: false})
   highlightedNodeIds: readonly string[] | ReadonlySet<string> = [];
 
+  /** Collection of edge IDs to emphasize with highlighted styling while dimming non-highlighted elements. */
   @property({attribute: false})
   highlightedEdgeIds: readonly string[] | ReadonlySet<string> = [];
 
   private _isolationHiddenNodeIds = new Set<string>();
   private _isolationHiddenEdgeIds = new Set<string>();
 
+  /** Edge attachment strategy (`handles` for fixed handle ports or `floating` for dynamic perimeter anchors). */
   @property({type: String, attribute: 'edge-routing', reflect: true})
   edgeRouting: EdgeRoutingMode = 'handles';
 
@@ -1268,6 +1531,14 @@ export class LitFlow extends SignalLitElement {
 
   @state()
   private _liveAnnouncement = '';
+
+  @state()
+  private _connectionErrorMessage = '';
+
+  private _connectionErrorTimer: ReturnType<typeof setTimeout> | null = null;
+  private _connectionErrorShakeTimer: ReturnType<typeof setTimeout> | null =
+    null;
+  private _connectionErrorHandle: HTMLElement | null = null;
 
   @state()
   private _reconnectingEdgeId: string | null = null;
@@ -1337,6 +1608,7 @@ export class LitFlow extends SignalLitElement {
   @state()
   private _height = 0;
 
+  /** Array of node objects rendered in the flow graph. */
   @property({type: Array})
   set nodes(nodes: LitFlowNode[]) {
     if (!Array.isArray(nodes)) return;
@@ -1940,6 +2212,7 @@ export class LitFlow extends SignalLitElement {
     });
   }
 
+  /** Array of edge objects connecting nodes in the flow graph. */
   @property({type: Array})
   set edges(edges: any[]) {
     const validEdges = Array.isArray(edges)
@@ -2058,6 +2331,8 @@ export class LitFlow extends SignalLitElement {
     this._activeResizeCleanup?.();
     this._teardownConnectionWatcher();
     this._cancelPendingLayout();
+    this._clearPendingConnect();
+    this._clearConnectionErrorFeedback();
     if (this._selectionStart || this._selectionRect) {
       if (this._selectionPointerId !== null && this._renderer) {
         try {
@@ -2254,6 +2529,38 @@ export class LitFlow extends SignalLitElement {
         composed: true,
       }),
     );
+  }
+
+  /**
+   * Selects all visible (non-hidden) nodes and edges, emitting `nodes-change`,
+   * `edges-change`, and `selection-change` events and announcing the selection.
+   */
+  selectAll() {
+    const nodeChanges: NodeChange[] = [];
+    for (const node of this.nodes) {
+      if (!node.hidden && !node.selected) {
+        nodeChanges.push({id: node.id, type: 'select', selected: true});
+      }
+    }
+
+    const edgeChanges: EdgeChange[] = [];
+    for (const edge of this.edges) {
+      if (!edge.hidden && !edge.selected) {
+        edgeChanges.push({id: edge.id, type: 'select', selected: true});
+      }
+    }
+
+    if (nodeChanges.length > 0) {
+      this.nodes = applyNodeChanges(nodeChanges, this.nodes);
+      this._emitChanges('nodes-change', nodeChanges);
+    }
+
+    if (edgeChanges.length > 0) {
+      this.edges = applyEdgeChanges(edgeChanges, this.edges);
+      this._emitChanges('edges-change', edgeChanges);
+    }
+
+    this._notifySelectionChange();
   }
 
   private _emitChanges(eventName: 'nodes-change', changes: NodeChange[]): void;
@@ -3658,6 +3965,22 @@ export class LitFlow extends SignalLitElement {
     return modifiedParentIds;
   }
 
+  private _onNodeDataChange(e: Event) {
+    const detail = (e as CustomEvent<NodeDataChangeEventDetail>).detail;
+    if (
+      !detail ||
+      typeof detail !== 'object' ||
+      typeof detail.id !== 'string' ||
+      detail.id.length === 0 ||
+      !detail.data ||
+      typeof detail.data !== 'object' ||
+      Array.isArray(detail.data)
+    ) {
+      return;
+    }
+    this.updateNodeData(detail.id, detail.data);
+  }
+
   private _onGroupCollapseEvent(e: Event) {
     const customEvent = e as CustomEvent<GroupCollapseEventDetail>;
     const detail = customEvent.detail;
@@ -4329,6 +4652,24 @@ export class LitFlow extends SignalLitElement {
             },
             unselectNodesAndEdges: () => {},
           }),
+          onDragStart: (event, _dragItems, node, nodes) => {
+            this.dispatchEvent(
+              new CustomEvent('node-drag-start', {
+                detail: {event, node, nodes},
+                bubbles: true,
+                composed: true,
+              }),
+            );
+          },
+          onDragStop: (event, _dragItems, node, nodes) => {
+            this.dispatchEvent(
+              new CustomEvent('node-drag-stop', {
+                detail: {event, node, nodes},
+                bubbles: true,
+                composed: true,
+              }),
+            );
+          },
         });
         this._drags.set(id, dragInstance);
         dragInstance.update({
@@ -5957,19 +6298,143 @@ export class LitFlow extends SignalLitElement {
     });
   }
 
+  private _clearConnectCandidates() {
+    this.shadowRoot
+      ?.querySelectorAll('.lit-flow__handle.connect-candidate')
+      .forEach((el) => el.classList.remove('connect-candidate'));
+  }
+
+  private _markConnectCandidates(origin: {
+    nodeId: string;
+    handleId?: string | null;
+    type: 'source' | 'target';
+  }) {
+    this._clearConnectCandidates();
+    const oppositeType = origin.type === 'source' ? 'target' : 'source';
+    const handles = this.shadowRoot?.querySelectorAll<HTMLElement>(
+      `.lit-flow__handle.${oppositeType}`,
+    );
+    if (!handles) return;
+
+    handles.forEach((el) => {
+      const candidateNodeId =
+        el.getAttribute('data-nodeid') || (el as any).nodeId || null;
+      if (!candidateNodeId) return;
+      const candidateHandleId =
+        el.getAttribute('data-handleid') || (el as any).handleId || null;
+      const candidateConnection =
+        origin.type === 'source'
+          ? {
+              source: origin.nodeId,
+              sourceHandle: origin.handleId || null,
+              target: candidateNodeId,
+              targetHandle: candidateHandleId,
+            }
+          : {
+              source: candidateNodeId,
+              sourceHandle: candidateHandleId,
+              target: origin.nodeId,
+              targetHandle: origin.handleId || null,
+            };
+      if (
+        this.isValidConnection &&
+        !this.isValidConnection(candidateConnection as any)
+      ) {
+        return;
+      }
+      el.classList.add('connect-candidate');
+    });
+  }
+
+  private _findHandleElement(
+    nodeId: string,
+    handleId: string | null | undefined,
+    type: 'source' | 'target',
+  ): HTMLElement | null {
+    const handles = this.shadowRoot?.querySelectorAll<HTMLElement>(
+      `.lit-flow__handle.${type}`,
+    );
+    if (!handles) return null;
+    const normalizedHandleId = handleId || null;
+    for (const el of handles) {
+      const elNodeId = el.getAttribute('data-nodeid') || (el as any).nodeId;
+      const elHandleId =
+        el.getAttribute('data-handleid') || (el as any).handleId || null;
+      if (elNodeId === nodeId && elHandleId === normalizedHandleId) {
+        return el;
+      }
+    }
+    return null;
+  }
+
+  private _clearConnectionErrorFeedback() {
+    if (this._connectionErrorTimer !== null) {
+      clearTimeout(this._connectionErrorTimer);
+      this._connectionErrorTimer = null;
+    }
+    if (this._connectionErrorShakeTimer !== null) {
+      clearTimeout(this._connectionErrorShakeTimer);
+      this._connectionErrorShakeTimer = null;
+    }
+    if (this._connectionErrorHandle) {
+      this._connectionErrorHandle.classList.remove('connect-error');
+      this._connectionErrorHandle = null;
+    }
+    this._connectionErrorMessage = '';
+  }
+
+  private _showConnectionError(
+    message: string,
+    rejectedHandleEl?: HTMLElement | null,
+  ) {
+    if (this._connectionErrorTimer !== null) {
+      clearTimeout(this._connectionErrorTimer);
+      this._connectionErrorTimer = null;
+    }
+    this._connectionErrorMessage = message;
+    this._connectionErrorTimer = setTimeout(() => {
+      this._connectionErrorTimer = null;
+      this._connectionErrorMessage = '';
+    }, 2500);
+
+    if (this._connectionErrorShakeTimer !== null) {
+      clearTimeout(this._connectionErrorShakeTimer);
+      this._connectionErrorShakeTimer = null;
+    }
+    if (this._connectionErrorHandle) {
+      this._connectionErrorHandle.classList.remove('connect-error');
+      this._connectionErrorHandle = null;
+    }
+    if (rejectedHandleEl) {
+      rejectedHandleEl.classList.add('connect-error');
+      this._connectionErrorHandle = rejectedHandleEl;
+      this._connectionErrorShakeTimer = setTimeout(() => {
+        this._connectionErrorShakeTimer = null;
+        if (this._connectionErrorHandle) {
+          this._connectionErrorHandle.classList.remove('connect-error');
+          this._connectionErrorHandle = null;
+        }
+      }, 400);
+    }
+  }
+
   private _clearPendingConnect() {
     if (this._pendingConnectHandle) {
       this._pendingConnectHandle.el.classList.remove('pending-connect');
       this._pendingConnectHandle = null;
     }
+    this._clearConnectCandidates();
   }
 
-  private _emitConnectInvalid(connection: {
-    source: string;
-    sourceHandle?: string | null;
-    target: string;
-    targetHandle?: string | null;
-  }) {
+  private _emitConnectInvalid(
+    connection: {
+      source: string;
+      sourceHandle?: string | null;
+      target: string;
+      targetHandle?: string | null;
+    },
+    rejectedHandleEl?: HTMLElement | null,
+  ) {
     this.dispatchEvent(
       new CustomEvent('connect-invalid', {
         detail: connection,
@@ -5978,16 +6443,27 @@ export class LitFlow extends SignalLitElement {
       }),
     );
     this._announce('Invalid connection');
+    const handleEl =
+      rejectedHandleEl ??
+      this._findHandleElement(
+        connection.target,
+        connection.targetHandle,
+        'target',
+      );
+    this._showConnectionError('Invalid connection', handleEl);
   }
 
-  private _completeConnection(connection: {
-    source: string;
-    sourceHandle?: string | null;
-    target: string;
-    targetHandle?: string | null;
-  }) {
+  private _completeConnection(
+    connection: {
+      source: string;
+      sourceHandle?: string | null;
+      target: string;
+      targetHandle?: string | null;
+    },
+    rejectedHandleEl?: HTMLElement | null,
+  ) {
     if (this.isValidConnection && !this.isValidConnection(connection as any)) {
-      this._emitConnectInvalid(connection);
+      this._emitConnectInvalid(connection, rejectedHandleEl);
       return;
     }
     const baseId = `e-${connection.source}${connection.sourceHandle || ''}-${connection.target}${connection.targetHandle || ''}`;
@@ -6088,6 +6564,7 @@ export class LitFlow extends SignalLitElement {
     if (!current) {
       handleDomNode.classList.add('pending-connect');
       this._pendingConnectHandle = {nodeId, handleId, type, el: handleDomNode};
+      this._markConnectCandidates(this._pendingConnectHandle);
       this._announce(
         `Selected ${type} handle on node ${nodeId}. Activate an opposite handle to connect, or press Escape to cancel.`,
       );
@@ -6104,6 +6581,7 @@ export class LitFlow extends SignalLitElement {
       current.el.classList.remove('pending-connect');
       handleDomNode.classList.add('pending-connect');
       this._pendingConnectHandle = {nodeId, handleId, type, el: handleDomNode};
+      this._markConnectCandidates(this._pendingConnectHandle);
       return;
     }
 
@@ -6115,12 +6593,15 @@ export class LitFlow extends SignalLitElement {
       current.type === 'target' ? current.handleId : handleId;
 
     this._clearPendingConnect();
-    this._completeConnection({
-      source,
-      sourceHandle: sourceHandle || null,
-      target,
-      targetHandle: targetHandle || null,
-    });
+    this._completeConnection(
+      {
+        source,
+        sourceHandle: sourceHandle || null,
+        target,
+        targetHandle: targetHandle || null,
+      },
+      handleDomNode,
+    );
   }
 
   private _applyNodeResizeDimensions(
@@ -6971,7 +7452,7 @@ export class LitFlow extends SignalLitElement {
         layer.classList.remove('xyflow__connection');
         layer.removeAttribute('data-connection-state');
         layer.style.display = 'none';
-        pathEl.classList.remove('xyflow__connection-path');
+        pathEl.classList.remove('xyflow__connection-path', 'valid', 'invalid');
         pathEl.removeAttribute('d');
         if (this._connectionBadgeEl) {
           this._connectionBadgeEl.classList.remove('xyflow__connection-badge');
@@ -7045,6 +7526,8 @@ export class LitFlow extends SignalLitElement {
     }
 
     layer.setAttribute('data-connection-state', connectionState);
+    pathEl.classList.toggle('valid', isValid);
+    pathEl.classList.toggle('invalid', isInvalid);
     pathEl.setAttribute('d', path);
     pathEl.setAttribute('stroke', strokeColor);
     pathEl.setAttribute('stroke-width', strokeWidth);
@@ -7543,6 +8026,11 @@ export class LitFlow extends SignalLitElement {
     const hasMod = e.metaKey || e.ctrlKey;
     const lowerKey = e.key.toLowerCase();
     if (hasMod && !e.altKey) {
+      if (lowerKey === 'a' && !e.shiftKey) {
+        e.preventDefault();
+        this.selectAll();
+        return;
+      }
       if (lowerKey === 'z' && !e.shiftKey) {
         if (!this.disableHistory) {
           e.preventDefault();
@@ -7821,6 +8309,7 @@ export class LitFlow extends SignalLitElement {
               @node-edit-start="${this._onNodeEditStart}"
               @node-label-commit="${this._onNodeLabelCommit}"
               @node-label-cancel="${this._onNodeLabelCancel}"
+              @node-data-change="${this._onNodeDataChange}"
               @group-collapse="${this._onGroupCollapseEvent}"
             >
               ${repeat(
@@ -8324,6 +8813,17 @@ export class LitFlow extends SignalLitElement {
                   .height="${this._height}"
                 ></lit-minimap>
               `
+            : ''
+        }
+        ${
+          this._connectionErrorMessage
+            ? html`<div
+                class="lit-flow__connection-error-toast"
+                role="status"
+                aria-live="assertive"
+              >
+                ${this._connectionErrorMessage}
+              </div>`
             : ''
         }
         <span id="lit-flow-state-selected" class="sr-only">Selected</span>
