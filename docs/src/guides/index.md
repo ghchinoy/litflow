@@ -28,4 +28,4 @@ Practical solutions to specific problems and recipes for common tasks.
 - [Layouts & Lenses](layouts/)
 - [Custom Nodes](custom-nodes/)
 - [Drag & Drop](drag-and-drop/)
-- [Breadboard Engine](breadboard/)
+- [Breadboard Deprecation & Migration](breadboard/)

@@ -1,14 +1,12 @@
-import type {
-  HarnessRunner,
-  RunConfig,
-  NodeIdentifier,
-} from '@breadboard-ai/types';
-
-export class MockRunner extends EventTarget implements HarnessRunner {
-  config: RunConfig;
+/**
+ * Lightweight zero-dependency mock runner for the Schema Node example.
+ * Emits EventTarget events: start, nodestart, nodeend, output, end.
+ */
+export class MockRunner extends EventTarget {
+  config: Record<string, unknown>;
   private _running = false;
 
-  constructor(config: RunConfig) {
+  constructor(config: Record<string, unknown> = {}) {
     super();
     this.config = config;
   }
@@ -17,26 +15,16 @@ export class MockRunner extends EventTarget implements HarnessRunner {
     return this._running;
   }
 
-  secretKeys() {
-    return [];
-  }
-  inputSchema() {
-    return null;
-  }
-  addObserver() {}
-
-  async run(_inputs?: Record<string, any>): Promise<boolean> {
+  async run(_inputs?: Record<string, unknown>): Promise<boolean> {
     this._running = true;
     this.dispatchEvent(
       new CustomEvent('start', {detail: {timestamp: Date.now()}}),
     );
 
-    // Simulate graph execution
     await this._simulateNode('prompt', 'working', 500);
     await this._simulateNode('prompt', 'succeeded', 0, {prompt: 'Hello'});
 
     await this._simulateNode('gemini', 'working', 1500);
-    // Simulate output
     this.dispatchEvent(
       new CustomEvent('output', {
         detail: {
@@ -49,10 +37,7 @@ export class MockRunner extends EventTarget implements HarnessRunner {
     );
     await this._simulateNode('gemini', 'succeeded', 0);
 
-    // Simulate final output node receiving data
     await this._simulateNode('output', 'working', 500);
-    // In a real runner, the input event would carry the data.
-    // Here we just simulate the node showing it.
     this.dispatchEvent(
       new CustomEvent('output', {
         detail: {
@@ -77,10 +62,10 @@ export class MockRunner extends EventTarget implements HarnessRunner {
   }
 
   private async _simulateNode(
-    id: NodeIdentifier,
+    id: string,
     state: string,
     delay: number,
-    outputs?: any,
+    outputs?: unknown,
   ) {
     if (state === 'working') {
       this.dispatchEvent(

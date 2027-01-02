@@ -18,7 +18,7 @@
   <div id="app">
     <div class="toolbar">
       <a href="../index.html" class="back-link">← Back to Examples</a>
-      <div class="info">Breadboard-compatible JSON Schema nodes with live execution simulation.</div>
+      <div class="info">JSON Schema nodes with live execution simulation.</div>
       <span style="flex-grow: 1"></span>
       <button id="run-btn" style="padding: 8px 16px; background: #005ac1; color: white; border: none; border-radius: 4px; cursor: pointer;">
         Run Flow
@@ -31,7 +31,7 @@
 
   <script type="module">
     import '../../src/index.ts';
-    import { MockRunner } from '../../src/breadboard/runner.ts';
+    import { MockRunner } from './mock-runner.ts';
 
     const flow = document.getElementById('flow');
     const runBtn = document.getElementById('run-btn');

@@ -55,19 +55,11 @@
       "types": "./dist/theme.d.ts",
       "import": "./dist/theme.js"
     },
-    "./breadboard/runner": {
-      "types": "./dist/breadboard/runner.d.ts",
-      "import": "./dist/breadboard/runner.js"
-    },
-    "./breadboard/lit-flow-runner": {
-      "types": "./dist/breadboard/lit-flow-runner.d.ts",
-      "import": "./dist/breadboard/lit-flow-runner.js"
-    },
     "./package.json": "./package.json"
   },
   "scripts": {
     "dev": "vite",
-    "docs:prepare": "mkdir -p docs/src/public/breadboard && cp dist/*.js docs/src/public/ && cp dist/breadboard/runner.js docs/src/public/breadboard/",
+    "docs:prepare": "mkdir -p docs/src/public && cp dist/*.js docs/src/public/",
     "docs:sync": "./scripts/sync-docs-examples.sh",
     "docs:dev": "pnpm docs:prepare && (pnpm --dir docs dev & sleep 2 && pnpm docs:sync)",
     "docs:build": "pnpm docs:prepare && pnpm --dir docs build && pnpm docs:sync",
@@ -88,8 +80,6 @@
     "posttest": "pnpm run lint"
   },
   "dependencies": {
-    "@breadboard-ai/types": "^0.8.0",
-    "@breadboard-ai/utils": "^0.0.2",
     "@lit-labs/signals": "^0.3.0",
     "@xyflow/system": "^1.0.2",
     "d3-force": "^3.0.1",

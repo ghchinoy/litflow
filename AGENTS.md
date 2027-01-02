@@ -57,8 +57,8 @@ bd close <id> --reason "..."            # Complete work
 - **Subflows & Z-Index**: Call `updateAbsolutePositions` immediately after `adoptUserNodes` for nested coordinates; use non-negative `zIndex` values (`0` for groups, `1` for children) so nodes stay above the canvas background.
 - **Keyboard & Accessibility (WCAG 2.2)**: Keep `tabindex="0"`, ARIA roles/labels, `:focus-visible` outlines, and an `aria-live="polite"` announcer across `.xyflow__renderer`, `.xyflow__node`, SVG edges, handles, controls, and sidebar `<button>` items; use `e.composedPath()[0]` in `_onKeyDown` to ignore Shadow DOM inputs; keep `type="button"`, `aria-label`, and `@media (forced-colors: active)` support.
 - **Global Observability & State Persistence**: Dispatch bubbling, composed `change` events via `_notifyChange()` on all graph mutations. Custom nodes should dispatch `node-data-change` and persist state through `flow.nodes = ...` rather than mutating leaf DOM properties.
-- **Decorators & Vendored Breadboard Code**: Root [tsconfig.json](./tsconfig.json) uses `experimentalDecorators: true` and `useDefineForClassFields: false` for Lit v3. Do not switch `tsconfig.json` to standard decorators; instead patch vendored files in `src/breadboard/` via [scripts/sync-breadboard.sh](./scripts/sync-breadboard.sh) (replacing TC39 `@signal accessor` in `plan-runner.ts` and patching `file-system/index.ts` read-only `move` / non-destructive copy behavior). Vendored `src/breadboard/data/` and `src/breadboard/engine/` are excluded in [eslint.ignores.cjs](./eslint.ignores.cjs).
-- **TypeScript Declarations & Exports**: [tsconfig.types.json](./tsconfig.types.json) sets `"rootDir": "src"`, `"composite": false`, `"incremental": false`, `"noEmitOnError": true`, and excludes `src/**/*.test.ts` so declarations emit cleanly to `dist/index.d.ts`, `dist/theme.d.ts`, and `dist/breadboard/*.d.ts` matching `package.json` `exports` and [vite.config.ts](./vite.config.ts).
+- **Decorators**: Root [tsconfig.json](./tsconfig.json) uses `experimentalDecorators: true` and `useDefineForClassFields: false` for Lit v3. Do not switch `tsconfig.json` to standard decorators.
+- **TypeScript Declarations & Exports**: [tsconfig.types.json](./tsconfig.types.json) sets `"rootDir": "src"`, `"composite": false`, `"incremental": false`, `"noEmitOnError": true`, and excludes `src/**/*.test.ts` so declarations emit cleanly to `dist/index.d.ts` and `dist/theme.d.ts` matching `package.json` `exports` and [vite.config.ts](./vite.config.ts).
 
 ---
 
@@ -66,7 +66,7 @@ bd close <id> --reason "..."            # Complete work
 
 - Documentation lives in `docs/` (Eleventy 3 + Diataxis structure) and deploys automatically via [.github/workflows/deploy-docs.yml](.github/workflows/deploy-docs.yml).
 - **Syncing Examples**: `pnpm run docs:build` runs `docs:prepare` → Eleventy → [scripts/sync-docs-examples.sh](./scripts/sync-docs-examples.sh).
-  - The sync script copies example subdirectories (preserving Eleventy's themed `/examples/index.html`), transpiles example `.ts` modules to `.js` via TypeScript (`experimentalDecorators: true`, `useDefineForClassFields: false`), rewrites `src/index.ts` / `src/lit-handle` / `src/breadboard/runner.ts` imports to `public/`, and injects version-pinned `esm.sh` importmaps.
+  - The sync script copies example subdirectories (preserving Eleventy's themed `/examples/index.html`), transpiles example `.ts` modules to `.js` via TypeScript (`experimentalDecorators: true`, `useDefineForClassFields: false`), rewrites `src/index.ts` / `src/lit-handle` imports to `public/`, and injects version-pinned `esm.sh` importmaps.
   - Keep the pinned versions in [docs/src/_includes/base.njk](./docs/src/_includes/base.njk) and [scripts/sync-docs-examples.sh](./scripts/sync-docs-examples.sh) aligned with `package.json` (`lit`, `@lit-labs/signals`, `@xyflow/system`, `d3-*`).
 - **Browser Compatibility**: Avoid TypeScript decorators inside inline `<script type="module">` tags in `examples/**/*.html`; keep custom element classes in separate `.ts` files (transpiled for GitHub Pages by `sync-docs-examples.sh`) or standard JS.
 
@@ -76,7 +76,7 @@ bd close <id> --reason "..."            # Complete work
 
 CI ([.github/workflows/ci.yml](./.github/workflows/ci.yml)) runs `build`, `unit-lint`, `e2e`, and `docs` as separate stages (`unit-lint`, `e2e`, and `docs` run in parallel after `build` uploads `dist/`, aggregated by `verify`). Before completing any feature, bug fix, or dependency update, run the local command for each stage:
 
-1. **Typecheck & Build (`build`)**: Run `pnpm run compile && pnpm run build` and confirm `dist/index.d.ts`, `dist/theme.d.ts`, `dist/litflow.js`, `dist/theme.js`, and `dist/breadboard/*.{js,d.ts}` emit cleanly.
+1. **Typecheck & Build (`build`)**: Run `pnpm run compile && pnpm run build` and confirm `dist/index.d.ts`, `dist/theme.d.ts`, `dist/litflow.js`, and `dist/theme.js` emit cleanly.
 2. **Unit Tests & Lint (`unit-lint`)**: Run `pnpm test` (runs `compile` → `vitest run` → `gts lint`). Write new component tests using Vitest + jsdom with Lit's native `render` fixture helper (avoid `@open-wc/testing`).
 3. **E2E & Live Browser Verification (`e2e`)** (Playwright E2E + `benchmarks/ft8-benchmark.mjs`):
    - Run `pnpm run test:e2e` (or `CI=1 ./node_modules/.bin/playwright test --reporter=list`, which uses `./node_modules/.bin/vite` in `playwright.config.ts` to avoid `pnpm exec` teardown hangs) and `pnpm run benchmark -- --compare benchmarks/results/2026-12-31-v0.10.0-after.json`.

@@ -10,14 +10,6 @@ export default defineConfig({
       entry: {
         litflow: resolve(import.meta.dirname, 'src/index.ts'),
         theme: resolve(import.meta.dirname, 'src/theme.ts'),
-        'breadboard/runner': resolve(
-          import.meta.dirname,
-          'src/breadboard/runner.ts',
-        ),
-        'breadboard/lit-flow-runner': resolve(
-          import.meta.dirname,
-          'src/breadboard/lit-flow-runner.ts',
-        ),
       },
       formats: ['es'],
     },
@@ -28,7 +20,6 @@ export default defineConfig({
         /^lit/,
         /^@lit-labs\/signals/,
         /^@xyflow\/system/,
-        /^@breadboard-ai\//,
         /^d3-/,
         /^signal-polyfill/,
         /^signal-utils/,
