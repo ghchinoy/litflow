@@ -73,6 +73,7 @@ import {
   type EdgeTypeEntry,
   type EdgeTypes,
 } from './lit-edge';
+import {getFloatingEdgeParams, type EdgeRoutingMode} from './floating-edges';
 import type {LitControls} from './lit-controls';
 import type {
   LayoutAdapterMap,
@@ -958,6 +959,9 @@ export class LitFlow extends (
 
   @property({type: String, attribute: 'focus-direction'})
   focusDirection: 'downstream' | 'upstream' | 'both' = 'downstream';
+
+  @property({type: String, attribute: 'edge-routing', reflect: true})
+  edgeRouting: EdgeRoutingMode = 'handles';
 
   @state()
   private _isMeasuring = false;
@@ -3465,6 +3469,16 @@ export class LitFlow extends (
     return [path, labelX, labelY];
   }
 
+  private _shouldUseFloatingRouting(edge: any): boolean {
+    if (edge?.sourceHandle && edge?.targetHandle) {
+      return false;
+    }
+    if (typeof edge?.floating === 'boolean') {
+      return edge.floating;
+    }
+    return this.edgeRouting === 'floating';
+  }
+
   private _computeEdgeGeometry(
     edge: any,
     bundle?: {index: number; count: number},
@@ -3491,46 +3505,61 @@ export class LitFlow extends (
       return null;
     }
 
-    const sourceHandle = (sourceNode.internals.handleBounds?.source || []).find(
-      (h: any) => h.id === (edge.sourceHandle || null),
-    ) ||
-      sourceNode.internals.handleBounds?.source?.[0] || {
-        id: null,
-        type: 'source',
-        nodeId: edge.source,
-        position: Position.Bottom,
-        x: (sourceNode.measured.width || 0) / 2,
-        y: sourceNode.measured.height || 0,
-        width: 1,
-        height: 1,
-      };
+    let sPos: XYPosition;
+    let tPos: XYPosition;
+    let sourcePosition: Position;
+    let targetPosition: Position;
 
-    const targetHandle = (targetNode.internals.handleBounds?.target || []).find(
-      (h: any) => h.id === (edge.targetHandle || null),
-    ) ||
-      targetNode.internals.handleBounds?.target?.[0] || {
-        id: null,
-        type: 'target',
-        nodeId: edge.target,
-        position: Position.Top,
-        x: (targetNode.measured.width || 0) / 2,
-        y: 0,
-        width: 1,
-        height: 1,
-      };
+    if (this._shouldUseFloatingRouting(edge)) {
+      const floatingParams = getFloatingEdgeParams(sourceNode, targetNode);
+      sPos = {x: floatingParams.sx, y: floatingParams.sy};
+      tPos = {x: floatingParams.tx, y: floatingParams.ty};
+      sourcePosition = floatingParams.sourcePos;
+      targetPosition = floatingParams.targetPos;
+    } else {
+      const sourceHandle = (
+        sourceNode.internals.handleBounds?.source || []
+      ).find((h: any) => h.id === (edge.sourceHandle || null)) ||
+        sourceNode.internals.handleBounds?.source?.[0] || {
+          id: null,
+          type: 'source',
+          nodeId: edge.source,
+          position: Position.Bottom,
+          x: (sourceNode.measured.width || 0) / 2,
+          y: sourceNode.measured.height || 0,
+          width: 1,
+          height: 1,
+        };
 
-    const sPos = getHandlePosition(
-      sourceNode,
-      sourceHandle,
-      sourceHandle.position,
-      true,
-    );
-    const tPos = getHandlePosition(
-      targetNode,
-      targetHandle,
-      targetHandle.position,
-      true,
-    );
+      const targetHandle = (
+        targetNode.internals.handleBounds?.target || []
+      ).find((h: any) => h.id === (edge.targetHandle || null)) ||
+        targetNode.internals.handleBounds?.target?.[0] || {
+          id: null,
+          type: 'target',
+          nodeId: edge.target,
+          position: Position.Top,
+          x: (targetNode.measured.width || 0) / 2,
+          y: 0,
+          width: 1,
+          height: 1,
+        };
+
+      sPos = getHandlePosition(
+        sourceNode,
+        sourceHandle,
+        sourceHandle.position,
+        true,
+      );
+      tPos = getHandlePosition(
+        targetNode,
+        targetHandle,
+        targetHandle.position,
+        true,
+      );
+      sourcePosition = sourceHandle.position;
+      targetPosition = targetHandle.position;
+    }
 
     let path = '';
     let labelX = 0;
@@ -3541,8 +3570,8 @@ export class LitFlow extends (
         sourceNode,
         sPos,
         tPos,
-        sourceHandle.position,
-        targetHandle.position,
+        sourcePosition,
+        targetPosition,
         bundle?.index ?? 0,
       );
     } else if (bundle && bundle.count >= 2) {
@@ -3556,10 +3585,10 @@ export class LitFlow extends (
       const pathParams = {
         sourceX: sPos.x,
         sourceY: sPos.y,
-        sourcePosition: sourceHandle.position,
+        sourcePosition,
         targetX: tPos.x,
         targetY: tPos.y,
-        targetPosition: targetHandle.position,
+        targetPosition,
       };
 
       switch (edge.type) {
@@ -3587,8 +3616,8 @@ export class LitFlow extends (
       sourceY: sPos.y,
       targetX: tPos.x,
       targetY: tPos.y,
-      sourcePosition: sourceHandle.position,
-      targetPosition: targetHandle.position,
+      sourcePosition,
+      targetPosition,
       path,
       labelX,
       labelY,

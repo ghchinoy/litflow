@@ -3,6 +3,7 @@ export * from './layout';
 export * from './lit-node';
 export * from './lit-node-toolbar';
 export * from './lit-edge';
+export * from './floating-edges';
 export * from './lit-handle';
 export * from './lit-controls';
 export * from './lit-minimap';

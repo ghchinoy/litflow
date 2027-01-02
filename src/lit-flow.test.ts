@@ -5294,4 +5294,271 @@ describe('WCAG 2.2 target size and single-pointer controls', () => {
     ) as HTMLElement;
     expect(liveRegion.textContent).toContain('Added Input Node to canvas');
   });
+
+  describe('floating edge routing', () => {
+    function getEdgePathD(flow: LitFlow, edgeId: string): string {
+      const path = flow.shadowRoot?.querySelector(
+        `g[data-edge-id="${edgeId}"] .xyflow__edge-path`,
+      );
+      return path?.getAttribute('d') ?? '';
+    }
+
+    function setMeasured(
+      flow: LitFlow,
+      dims: Record<string, {width: number; height: number}>,
+    ) {
+      const lookup = (flow as any)._state.nodeLookup as Map<string, any>;
+      for (const [id, measured] of Object.entries(dims)) {
+        const node = lookup.get(id);
+        if (node) {
+          node.measured = {...measured};
+        }
+      }
+      flow.requestUpdate();
+    }
+
+    test('defaults to handles mode and reflects edge-routing="floating"', async () => {
+      const defaultFlow = await fixture<LitFlow>(html`<lit-flow></lit-flow>`);
+      expect(defaultFlow.edgeRouting).toBe('handles');
+
+      const floatingFlow = await fixture<LitFlow>(
+        html`<lit-flow edge-routing="floating"></lit-flow>`,
+      );
+      expect(floatingFlow.edgeRouting).toBe('floating');
+      expect(floatingFlow.getAttribute('edge-routing')).toBe('floating');
+    });
+
+    test('moves SVG path endpoints dynamically when a node moves in edge-routing="floating" mode', async () => {
+      const flow = await fixture<LitFlow>(
+        html`<lit-flow edge-routing="floating"></lit-flow>`,
+      );
+      flow.nodes = [
+        {id: 'a', position: {x: 0, y: 0}, data: {label: 'A'}},
+        {id: 'b', position: {x: 300, y: 0}, data: {label: 'B'}},
+      ];
+      flow.edges = [{id: 'e1', source: 'a', target: 'b', type: 'straight'}];
+      await flow.updateComplete;
+      setMeasured(flow, {
+        a: {width: 100, height: 60},
+        b: {width: 100, height: 60},
+      });
+      await flow.updateComplete;
+
+      // Node B is directly to the right of Node A: right edge (100,30) -> left edge (300,30)
+      expect(getEdgePathD(flow, 'e1')).toBe('M 100,30L 300,30');
+
+      // Move Node B directly below Node A: bottom edge (50,60) -> top edge (50,240)
+      flow.nodes = [
+        {id: 'a', position: {x: 0, y: 0}, data: {label: 'A'}},
+        {id: 'b', position: {x: 0, y: 240}, data: {label: 'B'}},
+      ];
+      await flow.updateComplete;
+      setMeasured(flow, {
+        a: {width: 100, height: 60},
+        b: {width: 100, height: 60},
+      });
+      await flow.updateComplete;
+
+      expect(getEdgePathD(flow, 'e1')).toBe('M 50,60L 50,240');
+    });
+
+    test('supports per-edge floating override while honoring explicit sourceHandle + targetHandle', async () => {
+      const flow = await fixture<LitFlow>(html`<lit-flow></lit-flow>`);
+      flow.nodes = [
+        {id: 'a', position: {x: 0, y: 0}, data: {label: 'A'}},
+        {id: 'b', position: {x: 300, y: 0}, data: {label: 'B'}},
+      ];
+      flow.edges = [
+        {
+          id: 'e-float',
+          source: 'a',
+          target: 'b',
+          type: 'straight',
+          floating: true,
+        } as any,
+      ];
+      await flow.updateComplete;
+      setMeasured(flow, {
+        a: {width: 100, height: 60},
+        b: {width: 100, height: 60},
+      });
+      await flow.updateComplete;
+
+      // Per-edge floating: true overrides default edgeRouting="handles"
+      expect(getEdgePathD(flow, 'e-float')).toBe('M 100,30L 300,30');
+
+      // Now enable component-level floating, but specify both sourceHandle & targetHandle
+      flow.edgeRouting = 'floating';
+      flow.edges = [
+        {
+          id: 'e-handles',
+          source: 'a',
+          target: 'b',
+          type: 'straight',
+          sourceHandle: 'out-a',
+          targetHandle: 'in-b',
+        },
+        {
+          id: 'e-optout',
+          source: 'a',
+          target: 'b',
+          type: 'straight',
+          floating: false,
+        } as any,
+      ];
+      await flow.updateComplete;
+      const lookup = (flow as any)._state.nodeLookup as Map<string, any>;
+      lookup.get('a').measured = {width: 100, height: 60};
+      lookup.get('b').measured = {width: 100, height: 60};
+      lookup.get('a').internals.handleBounds = {
+        source: [
+          {
+            id: 'out-a',
+            nodeId: 'a',
+            type: 'source',
+            position: 'bottom',
+            x: 50,
+            y: 60,
+            width: 0,
+            height: 0,
+          },
+        ],
+        target: [],
+      };
+      lookup.get('b').internals.handleBounds = {
+        source: [],
+        target: [
+          {
+            id: 'in-b',
+            nodeId: 'b',
+            type: 'target',
+            position: 'top',
+            x: 50,
+            y: 0,
+            width: 0,
+            height: 0,
+          },
+        ],
+      };
+      // Test single edge with explicit handles so parallel bundling does not alter straight path
+      flow.edges = [
+        {
+          id: 'e-handles',
+          source: 'a',
+          target: 'b',
+          type: 'straight',
+          sourceHandle: 'out-a',
+          targetHandle: 'in-b',
+        },
+      ];
+      await flow.updateComplete;
+      expect(getEdgePathD(flow, 'e-handles')).toBe('M 50,60L 350,0');
+
+      // Test single edge with floating: false opt-out in floating mode
+      flow.edges = [
+        {
+          id: 'e-optout',
+          source: 'a',
+          target: 'b',
+          type: 'straight',
+          floating: false,
+        } as any,
+      ];
+      await flow.updateComplete;
+      expect(getEdgePathD(flow, 'e-optout')).toBe('M 50,60L 350,0');
+    });
+
+    test('renders all built-in edge types, markers, labels, animation, and self-loops in floating mode', async () => {
+      const flow = await fixture<LitFlow>(
+        html`<lit-flow edge-routing="floating"></lit-flow>`,
+      );
+      flow.nodes = [
+        {
+          id: 'n1',
+          position: {x: 0, y: 0},
+          data: {label: 'N1', shape: 'circle'},
+        },
+        {id: 'n2', position: {x: 260, y: 40}, data: {label: 'N2'}},
+        {id: 'n3', position: {x: 40, y: 240}, data: {label: 'N3'}},
+        {id: 'n4', position: {x: 260, y: 240}, data: {label: 'N4'}},
+        {id: 'n5', position: {x: 520, y: 120}, data: {label: 'N5'}},
+      ];
+      flow.edges = [
+        {
+          id: 'e-bezier',
+          source: 'n1',
+          target: 'n2',
+          type: 'bezier',
+          label: 'Bezier',
+          markerEnd: 'arrowclosed',
+          markerStart: 'arrow',
+          animated: true,
+        } as any,
+        {
+          id: 'e-straight',
+          source: 'n1',
+          target: 'n3',
+          type: 'straight',
+          markerEnd: 'arrowclosed',
+        } as any,
+        {
+          id: 'e-smoothstep',
+          source: 'n2',
+          target: 'n4',
+          type: 'smoothstep',
+          markerEnd: 'arrowclosed',
+        } as any,
+        {
+          id: 'e-step',
+          source: 'n4',
+          target: 'n5',
+          type: 'step',
+          markerEnd: 'arrowclosed',
+        } as any,
+        {
+          id: 'e-self',
+          source: 'n1',
+          target: 'n1',
+          markerEnd: 'arrowclosed',
+        } as any,
+      ];
+      await flow.updateComplete;
+      setMeasured(flow, {
+        n1: {width: 80, height: 80},
+        n2: {width: 120, height: 50},
+        n3: {width: 120, height: 50},
+        n4: {width: 120, height: 50},
+        n5: {width: 120, height: 50},
+      });
+      await flow.updateComplete;
+
+      for (const id of [
+        'e-bezier',
+        'e-straight',
+        'e-smoothstep',
+        'e-step',
+        'e-self',
+      ]) {
+        const d = getEdgePathD(flow, id);
+        expect(d.length, `path for ${id}`).toBeGreaterThan(5);
+        expect(d, `no NaN in ${id}`).not.toContain('NaN');
+
+        const pathEl = flow.shadowRoot?.querySelector(
+          `g[data-edge-id="${id}"] .xyflow__edge-path`,
+        );
+        expect(pathEl?.getAttribute('marker-end')).toContain('url(#');
+      }
+
+      const bezierPath = flow.shadowRoot?.querySelector(
+        'g[data-edge-id="e-bezier"] .xyflow__edge-path',
+      );
+      expect(bezierPath?.classList.contains('animated')).toBe(true);
+      expect(bezierPath?.getAttribute('marker-start')).toContain('url(#');
+
+      const labelEl = flow.shadowRoot?.querySelector(
+        '.xyflow__edgelabel-renderer .xyflow__edge-label',
+      );
+      expect(labelEl?.textContent).toBe('Bezier');
+    });
+  });
 });

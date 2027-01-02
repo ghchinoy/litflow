@@ -1,0 +1,475 @@
+<!DOCTYPE html>
+<!--
+  Floating Edges — Radial & D3-Force Organic Authority Graph
+  Attribution:
+  - Perimeter intersection & side-detection geometry inspired by React Flow `FloatingEdges`:
+    https://github.com/xyflow/xyflow/blob/main/examples/react/src/examples/FloatingEdges/utils.ts
+  - Authority graph visual model (circular principals + rectangular capabilities at arbitrary angles)
+    inspired by Ink & Switch Keyhive `keyline-granovetter.svg`:
+    https://github.com/inkandswitch/keyhive/blob/main/design/assets/keyline-granovetter.svg
+-->
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Floating Edges — Radial &amp; Organic Authority Graph - LitFlow</title>
+  <style>
+    body, html {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+      color: #0f172a;
+      background: #f8fafc;
+    }
+    #app {
+      width: 100vw;
+      height: 100vh;
+      display: flex;
+      flex-direction: column;
+    }
+    .toolbar {
+      padding: 10px 16px;
+      background: #ffffff;
+      border-bottom: 1px solid #e2e8f0;
+      display: flex;
+      align-items: center;
+      gap: 14px;
+      z-index: 20;
+      flex-wrap: wrap;
+    }
+    .back-link {
+      text-decoration: none;
+      color: #1d4ed8;
+      font-size: 14px;
+      font-weight: 600;
+      white-space: nowrap;
+    }
+    .title-block {
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+    }
+    .title-block h1 {
+      margin: 0;
+      font-size: 15px;
+      font-weight: 700;
+      color: #0f172a;
+    }
+    .attribution {
+      font-size: 12px;
+      color: #475569;
+    }
+    .attribution a {
+      color: #1d4ed8;
+      text-decoration: none;
+      font-weight: 500;
+    }
+    .attribution a:hover {
+      text-decoration: underline;
+    }
+    .controls {
+      margin-left: auto;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+    .control-group {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      background: #f1f5f9;
+      padding: 3px;
+      border-radius: 8px;
+    }
+    .btn {
+      padding: 6px 11px;
+      border-radius: 6px;
+      border: 1px solid transparent;
+      background: transparent;
+      color: #334155;
+      font-size: 12px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .btn:hover {
+      background: #e2e8f0;
+      color: #0f172a;
+    }
+    .btn.active {
+      background: #ffffff;
+      color: #1d4ed8;
+      border-color: #cbd5e1;
+      box-shadow: 0 1px 2px rgba(15, 23, 42, 0.08);
+    }
+    .select-label {
+      font-size: 12px;
+      font-weight: 600;
+      color: #475569;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+    }
+    select {
+      padding: 5px 8px;
+      border-radius: 6px;
+      border: 1px solid #cbd5e1;
+      background: #ffffff;
+      color: #0f172a;
+      font-size: 12px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .flow-container {
+      flex-grow: 1;
+      position: relative;
+    }
+    .legend {
+      position: absolute;
+      right: 16px;
+      bottom: 16px;
+      background: rgba(255, 255, 255, 0.96);
+      border: 1px solid #e2e8f0;
+      border-radius: 10px;
+      padding: 12px 14px;
+      box-shadow: 0 4px 14px rgba(15, 23, 42, 0.08);
+      font-size: 12px;
+      line-height: 1.5;
+      max-width: 290px;
+      z-index: 10;
+    }
+    .legend h2 {
+      margin: 0 0 8px;
+      font-size: 11px;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      color: #475569;
+    }
+    .legend-row {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      margin-bottom: 5px;
+    }
+    .shape-icon {
+      width: 16px;
+      height: 16px;
+      flex-shrink: 0;
+      box-sizing: border-box;
+    }
+    .shape-icon.circle {
+      border-radius: 50%;
+      background: #eff6ff;
+      border: 2px solid #2563eb;
+    }
+    .shape-icon.rect {
+      border-radius: 4px;
+      background: #f0fdf4;
+      border: 2px solid #16a34a;
+    }
+    .legend-credit {
+      margin-top: 8px;
+      padding-top: 8px;
+      border-top: 1px solid #e2e8f0;
+      color: #64748b;
+      font-size: 11px;
+    }
+    .legend-credit a {
+      color: #1d4ed8;
+      text-decoration: none;
+    }
+    .legend-credit a:hover {
+      text-decoration: underline;
+    }
+  </style>
+</head>
+<body>
+  <div id="app">
+    <div class="toolbar">
+      <a href="../index.html" class="back-link">← Back to Examples</a>
+      <div class="title-block">
+        <h1>Floating Edges — Radial &amp; D3-Force Authority Graph</h1>
+        <div class="attribution">
+          Inspired by
+          <a href="https://github.com/xyflow/xyflow/blob/main/examples/react/src/examples/FloatingEdges/utils.ts" target="_blank" rel="noopener noreferrer">React Flow <code>FloatingEdges</code></a>
+          and
+          <a href="https://github.com/inkandswitch/keyhive/blob/main/design/assets/keyline-granovetter.svg" target="_blank" rel="noopener noreferrer">Ink &amp; Switch Keyhive <code>keyline-granovetter.svg</code></a>.
+        </div>
+      </div>
+      <div class="controls">
+        <div class="control-group" role="group" aria-label="Edge routing mode">
+          <button id="mode-floating" class="btn active" type="button" aria-pressed="true">Floating</button>
+          <button id="mode-handles" class="btn" type="button" aria-pressed="false">Handles</button>
+        </div>
+        <div class="control-group" role="group" aria-label="Graph layout">
+          <button id="layout-radial" class="btn active" type="button" aria-pressed="true">Radial</button>
+          <button id="layout-organic" class="btn" type="button" aria-pressed="false">Organic (D3-Force)</button>
+        </div>
+        <label class="select-label">
+          Edge:
+          <select id="edge-type" aria-label="Edge path type">
+            <option value="bezier" selected>Bezier</option>
+            <option value="straight">Straight</option>
+            <option value="smoothstep">SmoothStep</option>
+            <option value="step">Step</option>
+          </select>
+        </label>
+      </div>
+    </div>
+
+    <div class="flow-container">
+      <lit-flow
+        id="floating-flow"
+        edge-routing="floating"
+        layout-strategy="organic"
+        show-controls
+        auto-fit
+      ></lit-flow>
+
+      <div class="legend" aria-label="Floating edges authority graph legend">
+        <h2>Authority Principals &amp; Resources</h2>
+        <div class="legend-row">
+          <span class="shape-icon circle"></span>
+          <span>Circular principal (curved perimeter attachment)</span>
+        </div>
+        <div class="legend-row">
+          <span class="shape-icon rect"></span>
+          <span>Rectangular resource / role (box perimeter)</span>
+        </div>
+        <div class="legend-credit">
+          Drag any node to watch edges glide around circular and rectangular borders.
+          Credits:
+          <a href="https://github.com/xyflow/xyflow/blob/main/examples/react/src/examples/FloatingEdges/utils.ts" target="_blank" rel="noopener noreferrer">React Flow FloatingEdges</a>
+          &amp;
+          <a href="https://github.com/inkandswitch/keyhive/blob/main/design/assets/keyline-granovetter.svg" target="_blank" rel="noopener noreferrer">Ink &amp; Switch Keyhive keyline-granovetter.svg</a>.
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script type="module">
+    /**
+     * Floating Edges demo inspired by:
+     * 1. React Flow FloatingEdges (xyflow/xyflow FloatingEdges/utils.ts)
+     * 2. Ink & Switch Keyhive Granovetter authority diagram (keyline-granovetter.svg)
+     */
+    import '../../src/index.ts';
+
+    const flow = document.getElementById('floating-flow');
+    const btnFloating = document.getElementById('mode-floating');
+    const btnHandles = document.getElementById('mode-handles');
+    const btnRadial = document.getElementById('layout-radial');
+    const btnOrganic = document.getElementById('layout-organic');
+    const edgeTypeSelect = document.getElementById('edge-type');
+
+    const CIRCLE_NODE_STYLE = {
+      width: 96,
+      minWidth: 96,
+      height: 96,
+      borderRadius: '50%',
+      padding: '28px 8px',
+      background: '#eff6ff',
+      border: '2px solid #2563eb',
+      color: '#1e3a8a',
+      fontWeight: 600,
+    };
+
+    const HUB_CIRCLE_STYLE = {
+      width: 112,
+      minWidth: 112,
+      height: 112,
+      borderRadius: '50%',
+      padding: '34px 10px',
+      background: '#fef3c7',
+      border: '2.5px solid #d97706',
+      color: '#78350f',
+      fontWeight: 700,
+    };
+
+    const RESOURCE_RECT_STYLE = {
+      width: 144,
+      minWidth: 144,
+      height: 58,
+      borderRadius: '10px',
+      padding: '10px 12px',
+      background: '#f0fdf4',
+      border: '2px solid #16a34a',
+      color: '#14532d',
+      fontWeight: 600,
+    };
+
+    function createRadialNodes() {
+      const cx = 420;
+      const cy = 300;
+      const radius = 250;
+
+      const outerSpecs = [
+        {id: 'alice', label: 'Alice\n(Admin)', shape: 'circle', style: CIRCLE_NODE_STYLE},
+        {id: 'bob', label: 'Bob\n(Editor)', shape: 'circle', style: CIRCLE_NODE_STYLE},
+        {id: 'vault', label: 'Doc Vault\n(Resource)', shape: 'rectangle', style: RESOURCE_RECT_STYLE},
+        {id: 'carol', label: 'Carol\n(Reviewer)', shape: 'circle', style: CIRCLE_NODE_STYLE},
+        {id: 'policy', label: 'Keyline Policy\n(Role)', shape: 'rectangle', style: RESOURCE_RECT_STYLE},
+        {id: 'dave', label: 'Dave\n(Relay)', shape: 'circle', style: CIRCLE_NODE_STYLE},
+        {id: 'audit', label: 'Audit Log\n(Append)', shape: 'rectangle', style: RESOURCE_RECT_STYLE},
+      ];
+
+      const nodes = [
+        {
+          id: 'granovetter',
+          position: {x: cx - 56, y: cy - 56},
+          data: {label: 'Root Key\n(Authority)', shape: 'circle'},
+          style: HUB_CIRCLE_STYLE,
+        },
+      ];
+
+      outerSpecs.forEach((spec, idx) => {
+        const angle = (idx / outerSpecs.length) * Math.PI * 2 - Math.PI / 2;
+        const w = spec.style.width;
+        const h = spec.style.height;
+        nodes.push({
+          id: spec.id,
+          position: {
+            x: Math.round(cx + Math.cos(angle) * radius - w / 2),
+            y: Math.round(cy + Math.sin(angle) * radius - h / 2),
+          },
+          data: {label: spec.label, shape: spec.shape},
+          style: spec.style,
+        });
+      });
+
+      return nodes;
+    }
+
+    function createEdges(edgeType) {
+      return [
+        {
+          id: 'root-alice',
+          source: 'granovetter',
+          target: 'alice',
+          type: edgeType,
+          label: 'Delegate',
+          markerEnd: 'arrowclosed',
+          animated: true,
+          style: {stroke: '#2563eb', strokeWidth: 2.2},
+        },
+        {
+          id: 'root-bob',
+          source: 'granovetter',
+          target: 'bob',
+          type: edgeType,
+          label: 'Delegate',
+          markerEnd: 'arrowclosed',
+          style: {stroke: '#2563eb', strokeWidth: 2},
+        },
+        {
+          id: 'root-carol',
+          source: 'granovetter',
+          target: 'carol',
+          type: edgeType,
+          label: 'Attenuate',
+          markerEnd: 'arrowclosed',
+          style: {stroke: '#d97706', strokeWidth: 2, strokeDasharray: '5 3'},
+        },
+        {
+          id: 'root-dave',
+          source: 'granovetter',
+          target: 'dave',
+          type: edgeType,
+          label: 'Sync',
+          markerEnd: 'arrowclosed',
+          style: {stroke: '#475569', strokeWidth: 2},
+        },
+        {
+          id: 'alice-vault',
+          source: 'alice',
+          target: 'vault',
+          type: edgeType,
+          label: 'Write',
+          markerEnd: 'arrowclosed',
+          style: {stroke: '#16a34a', strokeWidth: 2.2},
+        },
+        {
+          id: 'bob-vault',
+          source: 'bob',
+          target: 'vault',
+          type: edgeType,
+          label: 'Edit',
+          markerEnd: 'arrowclosed',
+          style: {stroke: '#16a34a', strokeWidth: 2},
+        },
+        {
+          id: 'carol-policy',
+          source: 'carol',
+          target: 'policy',
+          type: edgeType,
+          label: 'Verify',
+          markerEnd: 'arrowclosed',
+          style: {stroke: '#7c3aed', strokeWidth: 2},
+        },
+        {
+          id: 'dave-audit',
+          source: 'dave',
+          target: 'audit',
+          type: edgeType,
+          label: 'Append',
+          markerEnd: 'arrowclosed',
+          style: {stroke: '#0284c7', strokeWidth: 2},
+        },
+        {
+          id: 'policy-vault',
+          source: 'policy',
+          target: 'vault',
+          type: edgeType,
+          label: 'Guard',
+          markerEnd: 'arrowclosed',
+          style: {stroke: '#0f766e', strokeWidth: 2},
+        },
+      ];
+    }
+
+    let currentEdgeType = 'bezier';
+
+    flow.nodes = createRadialNodes();
+    flow.edges = createEdges(currentEdgeType);
+
+    function setRoutingMode(mode) {
+      flow.edgeRouting = mode;
+      const isFloating = mode === 'floating';
+      btnFloating.classList.toggle('active', isFloating);
+      btnFloating.setAttribute('aria-pressed', String(isFloating));
+      btnHandles.classList.toggle('active', !isFloating);
+      btnHandles.setAttribute('aria-pressed', String(!isFloating));
+    }
+
+    btnFloating.addEventListener('click', () => setRoutingMode('floating'));
+    btnHandles.addEventListener('click', () => setRoutingMode('handles'));
+
+    btnRadial.addEventListener('click', () => {
+      btnRadial.classList.add('active');
+      btnRadial.setAttribute('aria-pressed', 'true');
+      btnOrganic.classList.remove('active');
+      btnOrganic.setAttribute('aria-pressed', 'false');
+      flow.layoutEnabled = false;
+      flow.nodes = createRadialNodes();
+      requestAnimationFrame(() => flow.fitView({padding: 50, duration: 250}));
+    });
+
+    btnOrganic.addEventListener('click', () => {
+      btnOrganic.classList.add('active');
+      btnOrganic.setAttribute('aria-pressed', 'true');
+      btnRadial.classList.remove('active');
+      btnRadial.setAttribute('aria-pressed', 'false');
+      flow.layoutStrategy = 'organic';
+      flow.layoutEnabled = true;
+    });
+
+    edgeTypeSelect.addEventListener('change', (e) => {
+      currentEdgeType = e.target.value;
+      flow.edges = createEdges(currentEdgeType);
+    });
+  </script>
+</body>
+</html>
