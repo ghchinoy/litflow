@@ -783,10 +783,35 @@ test.describe('Deep behavioral & regression tests', () => {
     page,
   }) => {
     const assertClean = attachInvariants(page);
+    await page.emulateMedia({colorScheme: 'light'});
     await page.goto('/examples/theming/index.html');
     await page.waitForTimeout(400);
 
-    const getBgColors = () =>
+    const parseRgb = (color: string): [number, number, number] => {
+      const match = color.match(/rgba?\((\d+),\s*(\d+),\s*(\d+)/);
+      if (!match) {
+        throw new Error(`Unexpected RGB color: ${color}`);
+      }
+      return [Number(match[1]), Number(match[2]), Number(match[3])];
+    };
+
+    const relativeLuminance = ([r, g, b]: [number, number, number]): number => {
+      const toLinear = (c: number) => {
+        const s = c / 255;
+        return s <= 0.03928 ? s / 12.92 : Math.pow((s + 0.055) / 1.055, 2.4);
+      };
+      return 0.2126 * toLinear(r) + 0.7152 * toLinear(g) + 0.0722 * toLinear(b);
+    };
+
+    const contrastRatio = (fg: string, bg: string): number => {
+      const l1 = relativeLuminance(parseRgb(fg));
+      const l2 = relativeLuminance(parseRgb(bg));
+      const lighter = Math.max(l1, l2);
+      const darker = Math.min(l1, l2);
+      return (lighter + 0.05) / (darker + 0.05);
+    };
+
+    const getThemeState = () =>
       page.evaluate(() => {
         const flow = document.getElementById('flow')!;
         const node = flow.shadowRoot!.querySelector(
@@ -795,30 +820,121 @@ test.describe('Deep behavioral & regression tests', () => {
         const schemaBox = flow.shadowRoot!.querySelector(
           'lit-schema-node .node-container',
         ) as HTMLElement;
+        const toolbar = document.querySelector('.toolbar') as HTMLElement;
+        const backLink = document.querySelector('.back-link') as HTMLElement;
+        const activeBtn = document.querySelector(
+          '.toolbar button.active',
+        ) as HTMLElement;
+        const inactiveBtn = document.querySelector(
+          '.toolbar button:not(.active)',
+        ) as HTMLElement;
+
         return {
           colorMode: flow.getAttribute('color-mode'),
+          dataTheme: document.documentElement.getAttribute('data-theme'),
+          colorScheme: getComputedStyle(document.documentElement).colorScheme,
+          pageBg: getComputedStyle(document.body).backgroundColor,
           hostBg: getComputedStyle(flow).backgroundColor,
           nodeBg: getComputedStyle(node).backgroundColor,
           schemaBg: getComputedStyle(schemaBox).backgroundColor,
+          toolbarBg: getComputedStyle(toolbar).backgroundColor,
+          linkColor: getComputedStyle(backLink).color,
+          activeBtnBg: getComputedStyle(activeBtn).backgroundColor,
+          activeBtnColor: getComputedStyle(activeBtn).color,
+          inactiveBtnBg: getComputedStyle(inactiveBtn).backgroundColor,
+          inactiveBtnColor: getComputedStyle(inactiveBtn).color,
         };
       });
 
-    const light = await getBgColors();
+    const expectAccessibleChrome = (
+      state: Awaited<ReturnType<typeof getThemeState>>,
+      label: string,
+    ) => {
+      expect(
+        contrastRatio(state.linkColor, state.toolbarBg),
+        `${label}: back-link contrast`,
+      ).toBeGreaterThanOrEqual(4.5);
+      expect(
+        contrastRatio(state.inactiveBtnColor, state.inactiveBtnBg),
+        `${label}: inactive button contrast`,
+      ).toBeGreaterThanOrEqual(4.5);
+      expect(
+        contrastRatio(state.activeBtnColor, state.activeBtnBg),
+        `${label}: active button contrast`,
+      ).toBeGreaterThanOrEqual(4.5);
+    };
+
+    const light = await getThemeState();
     expect(light.colorMode).toBe('light');
+    expect(light.dataTheme).toBe('light');
+    expect(light.colorScheme).toBe('light');
+    expectAccessibleChrome(light, 'light');
 
     await page.click('#preset-dark');
     await page.waitForTimeout(150);
-    const dark = await getBgColors();
+    const dark = await getThemeState();
     expect(dark.colorMode).toBe('dark');
+    expect(dark.dataTheme).toBe('dark');
+    expect(dark.colorScheme).toBe('dark');
     expect(dark.hostBg).not.toBe(light.hostBg);
     expect(dark.nodeBg).not.toBe(light.nodeBg);
     expect(dark.schemaBg).not.toBe(light.schemaBg);
+    expect(dark.toolbarBg).not.toBe(light.toolbarBg);
+    expect(dark.linkColor).not.toBe(light.linkColor);
+    expect(dark.inactiveBtnBg).not.toBe(light.inactiveBtnBg);
+    expect(dark.activeBtnBg).not.toBe(light.activeBtnBg);
+    expectAccessibleChrome(dark, 'dark');
 
     await page.click('#preset-blueprint');
     await page.waitForTimeout(150);
-    const blueprint = await getBgColors();
+    const blueprint = await getThemeState();
+    expect(blueprint.colorMode).toBe('dark');
+    expect(blueprint.dataTheme).toBe('blueprint');
+    expect(blueprint.colorScheme).toBe('dark');
     expect(blueprint.hostBg).toBe('rgb(7, 25, 47)');
     expect(blueprint.nodeBg).toBe('rgb(12, 39, 72)');
+    expect(blueprint.toolbarBg).toBe('rgb(12, 39, 72)');
+    expectAccessibleChrome(blueprint, 'blueprint');
+
+    await page.click('#preset-editorial');
+    await page.waitForTimeout(150);
+    const editorial = await getThemeState();
+    expect(editorial.colorMode).toBe('light');
+    expect(editorial.dataTheme).toBe('editorial');
+    expect(editorial.colorScheme).toBe('light');
+    expect(editorial.hostBg).toBe('rgb(250, 246, 240)');
+    expect(editorial.toolbarBg).toBe('rgb(255, 253, 249)');
+    expectAccessibleChrome(editorial, 'editorial');
+
+    await page.click('#preset-system');
+    await page.waitForTimeout(150);
+    const systemLight = await getThemeState();
+    expect(systemLight.colorMode).toBe('system');
+    expect(systemLight.dataTheme).toBe('system');
+    expect(systemLight.colorScheme).toBe('light');
+    expect(systemLight.toolbarBg).toBe(light.toolbarBg);
+    expect(systemLight.hostBg).toBe(light.hostBg);
+    expectAccessibleChrome(systemLight, 'system (light)');
+
+    // Live OS prefers-color-scheme change updates toolbar chrome & lit-flow without reload
+    await page.emulateMedia({colorScheme: 'dark'});
+    await page.waitForTimeout(150);
+    const systemDark = await getThemeState();
+    expect(systemDark.colorMode).toBe('system');
+    expect(systemDark.dataTheme).toBe('system');
+    expect(systemDark.colorScheme).toBe('dark');
+    expect(systemDark.toolbarBg).toBe(dark.toolbarBg);
+    expect(systemDark.linkColor).toBe(dark.linkColor);
+    expect(systemDark.hostBg).toBe(dark.hostBg);
+    expectAccessibleChrome(systemDark, 'system (dark)');
+
+    await page.emulateMedia({colorScheme: 'light'});
+    await page.waitForTimeout(150);
+    const systemLightAgain = await getThemeState();
+    expect(systemLightAgain.colorScheme).toBe('light');
+    expect(systemLightAgain.toolbarBg).toBe(light.toolbarBg);
+    expect(systemLightAgain.hostBg).toBe(light.hostBg);
+
     assertClean();
   });
 
