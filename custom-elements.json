@@ -461,6 +461,14 @@
             },
             {
               "kind": "field",
+              "name": "zoomPercentSignal",
+              "type": {
+                "text": "ReturnType<typeof signal<number>> | undefined"
+              },
+              "description": "Reactive signal supplying the rounded integer zoom percentage (e.g. `100` for `100%`) so pan-only and sub-percent zoom updates do not re-render the controls toolbar."
+            },
+            {
+              "kind": "field",
               "name": "selectionMode",
               "type": {
                 "text": "'pan' | 'select'"
@@ -573,6 +581,26 @@
                   }
                 }
               ]
+            },
+            {
+              "kind": "method",
+              "name": "_panUp",
+              "privacy": "private"
+            },
+            {
+              "kind": "method",
+              "name": "_panLeft",
+              "privacy": "private"
+            },
+            {
+              "kind": "method",
+              "name": "_panDown",
+              "privacy": "private"
+            },
+            {
+              "kind": "method",
+              "name": "_panRight",
+              "privacy": "private"
             },
             {
               "kind": "method",

@@ -181,6 +181,10 @@ export class LitControls extends SignalLitElement {
   @property({attribute: false})
   transformSignal?: ReturnType<typeof signal<Transform>>;
 
+  /** Reactive signal supplying the rounded integer zoom percentage (e.g. `100` for `100%`) so pan-only and sub-percent zoom updates do not re-render the controls toolbar. */
+  @property({attribute: false})
+  zoomPercentSignal?: ReturnType<typeof signal<number>>;
+
   /** Active pointer drag mode (`pan` or `select`). */
   @property({type: String, attribute: 'selection-mode'})
   selectionMode: 'pan' | 'select' = 'pan';
@@ -279,6 +283,22 @@ export class LitControls extends SignalLitElement {
     );
   }
 
+  private _panUp() {
+    this._pan(0, this.panStep, 'up');
+  }
+
+  private _panLeft() {
+    this._pan(this.panStep, 0, 'left');
+  }
+
+  private _panDown() {
+    this._pan(0, -this.panStep, 'down');
+  }
+
+  private _panRight() {
+    this._pan(-this.panStep, 0, 'right');
+  }
+
   private _toggleLock() {
     const nextLocked = !this.locked;
     this.locked = nextLocked;
@@ -304,8 +324,9 @@ export class LitControls extends SignalLitElement {
   }
 
   render() {
-    const zoom = this.transformSignal ? this.transformSignal.get()[2] : 1;
-    const zoomPercent = Math.round(zoom * 100);
+    const zoomPercent = this.zoomPercentSignal
+      ? this.zoomPercentSignal.get()
+      : Math.round((this.transformSignal?.get()[2] ?? 1) * 100);
     const isSelectMode = this.selectionMode === 'select';
 
     return html`
@@ -356,7 +377,7 @@ export class LitControls extends SignalLitElement {
           <button
             type="button"
             class="pan-up"
-            @click="${() => this._pan(0, this.panStep, 'up')}"
+            @click="${this._panUp}"
             title="Pan Up"
             aria-label="Pan Up"
           >
@@ -367,7 +388,7 @@ export class LitControls extends SignalLitElement {
           <button
             type="button"
             class="pan-left"
-            @click="${() => this._pan(this.panStep, 0, 'left')}"
+            @click="${this._panLeft}"
             title="Pan Left"
             aria-label="Pan Left"
           >
@@ -378,7 +399,7 @@ export class LitControls extends SignalLitElement {
           <button
             type="button"
             class="pan-down"
-            @click="${() => this._pan(0, -this.panStep, 'down')}"
+            @click="${this._panDown}"
             title="Pan Down"
             aria-label="Pan Down"
           >
@@ -389,7 +410,7 @@ export class LitControls extends SignalLitElement {
           <button
             type="button"
             class="pan-right"
-            @click="${() => this._pan(-this.panStep, 0, 'right')}"
+            @click="${this._panRight}"
             title="Pan Right"
             aria-label="Pan Right"
           >

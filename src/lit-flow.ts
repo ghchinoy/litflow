@@ -2337,6 +2337,7 @@ export class LitFlow extends SignalLitElement {
     const prevZoom = this._viewportState.zoom;
     this._viewportState = val;
     this._state.transform.set([val.x, val.y, val.zoom]);
+    this._state.zoomPercent.set(Math.round(val.zoom * 100));
     if (this._viewport) {
       this._viewport.style.transform = `translate(${val.x}px, ${val.y}px) scale(${val.zoom})`;
       this._viewport.style.setProperty(
@@ -9224,7 +9225,7 @@ export class LitFlow extends SignalLitElement {
                 class="nopan nowheel"
                 .position="${this.controlsPosition}"
                 .panZoom="${this._panZoom}"
-                .transformSignal="${this._state.transform}"
+                .zoomPercentSignal="${this._state.zoomPercent}"
                 .selectionMode="${this.selectionMode}"
                 .multiSelectMode="${this.multiSelectMode}"
                 .locked="${!this.nodesDraggable && !this.nodesConnectable}"
