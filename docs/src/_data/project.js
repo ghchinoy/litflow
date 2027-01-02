@@ -17,5 +17,6 @@ export default function () {
       .replace('git+', '')
       .replace('.git', ''),
     npmUrl: `https://www.npmjs.com/package/${packageJson.name}`,
+    telemetryEndpoint: (process.env.LITFLOW_TELEMETRY_ENDPOINT || '').trim(),
   };
 }

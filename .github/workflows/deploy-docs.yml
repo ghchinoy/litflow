@@ -45,6 +45,8 @@ jobs:
         run: pnpm --dir docs install --frozen-lockfile
 
       - name: Build Docs & Sync Examples
+        env:
+          LITFLOW_TELEMETRY_ENDPOINT: ${{ vars.LITFLOW_TELEMETRY_ENDPOINT }}
         run: pnpm run docs:build
 
       - name: Setup Pages

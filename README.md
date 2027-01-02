@@ -149,6 +149,15 @@ Explore our comprehensive documentation following the [Diataxis](https://diataxi
 
 - [AGENTS.md](./AGENTS.md): 🤖 Project conventions, architecture notes, and developer/agent workflows.
 
+## 🔒 Privacy & Telemetry (Docs Site)
+
+The hosted documentation and live examples site (`litflow.dev`) includes a lightweight, first-party, zero-cookie telemetry module (`docs/src/public/telemetry.js`). When a collector endpoint is configured at build time (`LITFLOW_TELEMETRY_ENDPOINT`), it collects only:
+
+- Normalized page path, example slug, viewport breakpoint bucket (`sm`/`md`/`lg`/`xl`), and referrer hostname (no query parameters, URL fragments, node labels, graph data, or IP addresses).
+- Aggregated counts of coarse canvas interactions (`connect`, `reconnect`, `layout-complete`, `node-resize-end`, `node-drop`, `selection-change`, `fit-view`, `reset-zoom`, `toggle-lock`), batched in memory and sent once on page hide via `navigator.sendBeacon`.
+
+It sets **zero cookies** and never reads or writes `localStorage`, `sessionStorage`, or `IndexedDB`. Collection is automatically disabled on `localhost` and whenever `LITFLOW_TELEMETRY_ENDPOINT` is unset. Visitors can opt out at any time by enabling **Global Privacy Control (GPC)** or **Do Not Track (DNT)** in their browser settings.
+
 ## ☕ Support
 
 If you find LitFlow useful, you can support its development on [Buy Me a Coffee](https://buymeacoffee.com/ghchinoy).
