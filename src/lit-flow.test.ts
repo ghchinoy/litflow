@@ -555,6 +555,225 @@ describe('applyNodeChanges, applyEdgeChanges, snapToGrid, and selection', () => 
     expect(updated[0].selected).toBe(true);
   });
 
+  test('applyNodeChanges and applyEdgeChanges return original array reference when changes are empty', () => {
+    const nodes: NodeBase[] = [
+      {id: '1', position: {x: 0, y: 0}, data: {label: 'One'}},
+    ];
+    const edges: EdgeBase[] = [{id: 'e1', source: '1', target: '2'}];
+
+    expect(applyNodeChanges([], nodes)).toBe(nodes);
+    expect(applyEdgeChanges([], edges)).toBe(edges);
+  });
+
+  test('applyNodeChanges and applyEdgeChanges preserve references of unchanged items', () => {
+    const node1: NodeBase = {
+      id: '1',
+      position: {x: 0, y: 0},
+      data: {label: 'One'},
+    };
+    const node2: NodeBase = {
+      id: '2',
+      position: {x: 100, y: 0},
+      data: {label: 'Two'},
+    };
+    const updatedNodes = applyNodeChanges(
+      [{id: '1', type: 'select', selected: true}],
+      [node1, node2],
+    );
+    expect(updatedNodes[0]).not.toBe(node1);
+    expect(updatedNodes[0].selected).toBe(true);
+    expect(node1.selected).toBeUndefined();
+    expect(updatedNodes[1]).toBe(node2);
+
+    const edge1: EdgeBase = {id: 'e1', source: '1', target: '2'};
+    const edge2: EdgeBase = {id: 'e2', source: '2', target: '3'};
+    const updatedEdges = applyEdgeChanges(
+      [{id: 'e1', type: 'select', selected: true}],
+      [edge1, edge2],
+    );
+    expect(updatedEdges[0]).not.toBe(edge1);
+    expect(updatedEdges[0].selected).toBe(true);
+    expect(edge1.selected).toBeUndefined();
+    expect(updatedEdges[1]).toBe(edge2);
+  });
+
+  test('applyNodeChanges and applyEdgeChanges apply follow-up edits after replace and short-circuit after remove', () => {
+    const nodes: NodeBase[] = [
+      {id: '1', position: {x: 0, y: 0}, data: {label: 'One'}},
+      {id: '2', position: {x: 100, y: 0}, data: {label: 'Two'}},
+    ];
+    const replacedNode: NodeBase = {
+      id: '1',
+      position: {x: 10, y: 20},
+      data: {label: 'Replaced'},
+    };
+    const updatedNodes = applyNodeChanges(
+      [
+        {id: '1', type: 'replace', item: replacedNode},
+        {id: '1', type: 'select', selected: true},
+        {id: '1', type: 'position', position: {x: 50, y: 60}},
+        {id: '2', type: 'remove'},
+        {
+          id: '2',
+          type: 'replace',
+          item: {id: '2', position: {x: 0, y: 0}, data: {label: 'Resurrected'}},
+        },
+        {id: '2', type: 'select', selected: true},
+      ],
+      nodes,
+    );
+    expect(updatedNodes).toHaveLength(1);
+    expect(updatedNodes[0]).toEqual({
+      id: '1',
+      position: {x: 50, y: 60},
+      data: {label: 'Replaced'},
+      selected: true,
+    });
+
+    const edges: EdgeBase[] = [
+      {id: 'e1', source: '1', target: '2'},
+      {id: 'e2', source: '2', target: '3'},
+    ];
+    const replacedEdge: EdgeBase = {id: 'e1', source: '1', target: '4'};
+    const updatedEdges = applyEdgeChanges(
+      [
+        {id: 'e1', type: 'replace', item: replacedEdge},
+        {id: 'e1', type: 'select', selected: true},
+        {id: 'e2', type: 'remove'},
+        {
+          id: 'e2',
+          type: 'replace',
+          item: {id: 'e2', source: '3', target: '4'},
+        },
+        {id: 'e2', type: 'select', selected: true},
+      ],
+      edges,
+    );
+    expect(updatedEdges).toHaveLength(1);
+    expect(updatedEdges[0]).toEqual({
+      id: 'e1',
+      source: '1',
+      target: '4',
+      selected: true,
+    });
+  });
+
+  test('applyNodeChanges and applyEdgeChanges splice indexed add changes and append invalid or omitted indices', () => {
+    const nodes: NodeBase[] = [
+      {id: 'n1', position: {x: 0, y: 0}, data: {}},
+      {id: 'n2', position: {x: 10, y: 0}, data: {}},
+    ];
+    const updatedNodes = applyNodeChanges(
+      [
+        {
+          type: 'add',
+          index: 0,
+          item: {id: 'n0', position: {x: 0, y: 0}, data: {}},
+        },
+        {
+          type: 'add',
+          index: 2,
+          item: {id: 'nMid', position: {x: 5, y: 0}, data: {}},
+        },
+        {
+          type: 'add',
+          index: -1,
+          item: {id: 'nNeg', position: {x: 20, y: 0}, data: {}},
+        },
+        {
+          type: 'add',
+          index: 99,
+          item: {id: 'nOob', position: {x: 30, y: 0}, data: {}},
+        },
+        {
+          type: 'add',
+          item: {id: 'nEnd', position: {x: 40, y: 0}, data: {}},
+        },
+      ],
+      nodes,
+    );
+    expect(updatedNodes.map((n) => n.id)).toEqual([
+      'n0',
+      'n1',
+      'nMid',
+      'n2',
+      'nNeg',
+      'nOob',
+      'nEnd',
+    ]);
+
+    const edges: EdgeBase[] = [
+      {id: 'e1', source: '1', target: '2'},
+      {id: 'e2', source: '2', target: '3'},
+    ];
+    const updatedEdges = applyEdgeChanges(
+      [
+        {type: 'add', index: 0, item: {id: 'e0', source: '0', target: '1'}},
+        {type: 'add', index: 2, item: {id: 'eMid', source: '1', target: '3'}},
+        {type: 'add', index: -1, item: {id: 'eNeg', source: '3', target: '4'}},
+        {type: 'add', index: 99, item: {id: 'eOob', source: '4', target: '5'}},
+        {type: 'add', item: {id: 'eEnd', source: '5', target: '6'}},
+      ],
+      edges,
+    );
+    expect(updatedEdges.map((e) => e.id)).toEqual([
+      'e0',
+      'e1',
+      'eMid',
+      'e2',
+      'eNeg',
+      'eOob',
+      'eEnd',
+    ]);
+  });
+
+  test('applyNodeChanges handles optional position and dimensions flags independently', () => {
+    const nodes: NodeBase[] = [
+      {
+        id: '1',
+        position: {x: 10, y: 20},
+        measured: {width: 100, height: 50},
+        width: 100,
+        height: 50,
+        data: {},
+      },
+      {
+        id: '2',
+        position: {x: 30, y: 40},
+        data: {},
+      },
+    ];
+
+    const updated = applyNodeChanges(
+      [
+        {id: '1', type: 'position', dragging: true},
+        {id: '1', type: 'dimensions', resizing: true},
+        {id: '2', type: 'position', position: {x: 35, y: 45}},
+        {
+          id: '2',
+          type: 'dimensions',
+          dimensions: {width: 220, height: 90},
+          resizing: false,
+        },
+      ],
+      nodes,
+    );
+
+    expect(updated[0].position).toEqual({x: 10, y: 20});
+    expect(updated[0].dragging).toBe(true);
+    expect(updated[0].measured).toEqual({width: 100, height: 50});
+    expect(updated[0].width).toBe(100);
+    expect(updated[0].height).toBe(50);
+    expect(updated[0].resizing).toBe(true);
+
+    expect(updated[1].position).toEqual({x: 35, y: 45});
+    expect(updated[1].dragging).toBeUndefined();
+    expect(updated[1].measured).toEqual({width: 220, height: 90});
+    expect(updated[1].width).toBe(220);
+    expect(updated[1].height).toBe(90);
+    expect(updated[1].resizing).toBe(false);
+  });
+
   test('snapToGrid snaps keyboard arrow nudges to snapGrid increments', async () => {
     const flow = await fixture<LitFlow>(
       html`<lit-flow snap-to-grid></lit-flow>`,
