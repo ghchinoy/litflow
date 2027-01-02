@@ -84,7 +84,7 @@ export class LitGeminiPromptNode extends LitElement {
         display: flex;
         flex-direction: column;
         gap: 8px;
-        border: 1px solid var(--md-sys-color-outline-variant);
+        border: 1px solid var(--lit-flow-node-border, var(--md-sys-color-outline, #74777f));
         text-align: left;
       "
       >

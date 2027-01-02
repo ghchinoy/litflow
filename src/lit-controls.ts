@@ -24,7 +24,7 @@ export class LitControls extends (
       border-radius: var(--md-sys-shape-corner-small);
       box-shadow: var(--md-sys-elevation-1);
       border: 1px solid
-        var(--lit-flow-controls-border, var(--md-sys-color-outline-variant));
+        var(--lit-flow-controls-border, var(--md-sys-color-outline));
     }
 
     .controls-toolbar {
@@ -130,10 +130,7 @@ export class LitControls extends (
     .divider {
       width: 24px;
       height: 1px;
-      background: var(
-        --lit-flow-controls-border,
-        var(--md-sys-color-outline-variant)
-      );
+      background: var(--lit-flow-controls-border, var(--md-sys-color-outline));
       margin: 2px 0;
     }
   `;

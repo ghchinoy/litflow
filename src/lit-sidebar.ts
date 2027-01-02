@@ -13,7 +13,8 @@ export class LitSidebar extends LitElement {
         background: var(--md-sys-color-surface);
         border-right: var(
           --lit-sidebar-border-right,
-          1px solid var(--md-sys-color-outline-variant)
+          1px solid
+            var(--lit-flow-sidebar-border, var(--md-sys-color-outline, #74777f))
         );
         padding: 16px;
         box-sizing: border-box;
@@ -40,7 +41,8 @@ export class LitSidebar extends LitElement {
         text-align: left;
         padding: 12px;
         background: var(--md-sys-color-surface-container-low);
-        border: 1px solid var(--md-sys-color-outline-variant);
+        border: 1px solid
+          var(--lit-flow-sidebar-border, var(--md-sys-color-outline, #74777f));
         border-radius: var(--md-sys-shape-corner-small);
         cursor: grab;
         font-family: var(--md-sys-typescale-body-medium-font);

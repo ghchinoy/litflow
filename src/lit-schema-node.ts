@@ -138,10 +138,7 @@ export class LitSchemaNode extends LitElement {
           padding: 12px 16px;
           font-weight: 500;
           border-bottom: 1px solid
-            var(
-              --lit-flow-node-border,
-              var(--md-sys-color-outline-variant, #c4c6d0)
-            );
+            var(--lit-flow-node-border, var(--md-sys-color-outline, #74777f));
           display: flex;
           align-items: center;
           gap: 8px;

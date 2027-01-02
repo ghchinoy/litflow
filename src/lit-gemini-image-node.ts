@@ -103,7 +103,7 @@ export class LitGeminiImageNode extends LitElement {
         border: 1px solid ${
           isError
             ? 'var(--md-sys-color-error, #ba1a1a)'
-            : 'var(--md-sys-color-outline-variant)'
+            : 'var(--lit-flow-node-border, var(--md-sys-color-outline, #74777f))'
         };
         text-align: left;
       "

@@ -107,8 +107,14 @@ export const m3Tokens = css`
     --lit-flow-minimap-border: var(--md-sys-color-outline);
     --lit-flow-minimap-node-fill: #8e9099;
     --lit-flow-minimap-node-stroke: var(--md-sys-color-outline);
-    --lit-flow-minimap-mask: rgba(0, 0, 0, 0.08);
+    --lit-flow-minimap-mask: rgba(0, 0, 0, 0.45);
+    --lit-flow-minimap-viewport-stroke: var(--md-sys-color-primary);
 
+    --lit-flow-toolbar-border: var(--md-sys-color-outline);
+    --lit-flow-sidebar-border: var(--md-sys-color-outline);
+
+    --lit-flow-chiclet-border: var(--md-sys-color-secondary);
+    --lit-flow-chiclet-input-border: var(--md-sys-color-primary);
     --lit-flow-chiclet-generative-bg: var(--md-sys-color-tertiary-container);
     --lit-flow-chiclet-generative-text: var(
       --md-sys-color-on-tertiary-container
@@ -163,7 +169,7 @@ export const m3Tokens = css`
 
     --lit-flow-edge-stroke: var(--md-sys-color-outline);
     --lit-flow-minimap-node-fill: #6f727b;
-    --lit-flow-minimap-mask: rgba(255, 255, 255, 0.08);
+    --lit-flow-minimap-mask: rgba(255, 255, 255, 0.35);
     --lit-flow-connection-valid: #4ade80;
   }
 
@@ -215,7 +221,7 @@ export const m3Tokens = css`
 
       --lit-flow-edge-stroke: var(--md-sys-color-outline);
       --lit-flow-minimap-node-fill: #6f727b;
-      --lit-flow-minimap-mask: rgba(255, 255, 255, 0.08);
+      --lit-flow-minimap-mask: rgba(255, 255, 255, 0.35);
       --lit-flow-connection-valid: #4ade80;
     }
   }
@@ -239,6 +245,11 @@ export const m3Tokens = css`
       --lit-flow-minimap-border: CanvasText;
       --lit-flow-minimap-node-fill: Canvas;
       --lit-flow-minimap-node-stroke: CanvasText;
+      --lit-flow-minimap-viewport-stroke: Highlight;
+      --lit-flow-toolbar-border: ButtonBorder;
+      --lit-flow-sidebar-border: CanvasText;
+      --lit-flow-chiclet-border: CanvasText;
+      --lit-flow-chiclet-input-border: CanvasText;
     }
   }
 `;

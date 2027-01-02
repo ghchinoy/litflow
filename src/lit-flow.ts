@@ -593,7 +593,7 @@ export class LitFlow extends (
         padding: 4px 8px;
         background: var(--lit-flow-controls-bg, var(--md-sys-color-surface));
         border: 1px solid
-          var(--lit-flow-controls-border, var(--md-sys-color-outline-variant));
+          var(--lit-flow-controls-border, var(--md-sys-color-outline));
         border-radius: var(--md-sys-shape-corner-small);
         box-shadow: var(--md-sys-elevation-2);
         pointer-events: all;
@@ -656,7 +656,7 @@ export class LitFlow extends (
         height: 20px;
         background: var(
           --lit-flow-controls-border,
-          var(--md-sys-color-outline-variant)
+          var(--md-sys-color-outline)
         );
       }
 
@@ -729,7 +729,7 @@ export class LitFlow extends (
         font-size: var(--md-sys-typescale-label-small-size);
         font-family: var(--md-sys-typescale-body-medium-font);
         border: 1px solid
-          var(--lit-flow-edge-label-border, var(--md-sys-color-outline-variant));
+          var(--lit-flow-edge-label-border, var(--md-sys-color-outline));
         white-space: pre-line;
         text-align: center;
         line-height: 1.25;
@@ -5542,7 +5542,7 @@ export class LitFlow extends (
                   <path
                     d="M 1.5 1.5 L 8.5 5 L 1.5 8.5"
                     fill="none"
-                    stroke="var(--lit-flow-edge-stroke, var(--md-sys-color-outline-variant))"
+                    stroke="var(--lit-flow-edge-stroke, var(--md-sys-color-outline))"
                     stroke-width="1.5"
                     stroke-linecap="round"
                     stroke-linejoin="round"
@@ -5559,7 +5559,7 @@ export class LitFlow extends (
                 >
                   <path
                     d="M 0 0 L 10 5 L 0 10 z"
-                    fill="var(--lit-flow-edge-stroke, var(--md-sys-color-outline-variant))"
+                    fill="var(--lit-flow-edge-stroke, var(--md-sys-color-outline))"
                   />
                 </marker>
                 <marker

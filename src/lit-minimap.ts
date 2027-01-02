@@ -27,7 +27,7 @@ export class LitMinimap extends (
       z-index: 5;
       background: var(--lit-flow-minimap-bg, var(--md-sys-color-surface));
       border: 1px solid
-        var(--lit-flow-minimap-border, var(--md-sys-color-outline-variant));
+        var(--lit-flow-minimap-border, var(--md-sys-color-outline));
       border-radius: var(--md-sys-shape-corner-small);
       box-shadow: var(--md-sys-elevation-1);
       overflow: hidden;
@@ -43,16 +43,24 @@ export class LitMinimap extends (
         --lit-flow-minimap-node-fill,
         var(--md-sys-color-surface-variant)
       );
-      stroke: var(
-        --lit-flow-minimap-node-stroke,
-        var(--md-sys-color-outline-variant)
-      );
+      stroke: var(--lit-flow-minimap-node-stroke, var(--md-sys-color-outline));
       stroke-width: 0.5;
     }
 
     .minimap-mask {
       fill: var(--lit-flow-minimap-mask);
       fill-rule: evenodd;
+    }
+
+    .minimap-viewport {
+      fill: none;
+      stroke: var(
+        --lit-flow-minimap-viewport-stroke,
+        var(--md-sys-color-primary, #005ac1)
+      );
+      stroke-width: 2;
+      vector-effect: non-scaling-stroke;
+      pointer-events: none;
     }
   `;
 
@@ -264,6 +272,13 @@ export class LitMinimap extends (
             }v${viewBB.height}h${-viewBB.width}z`,
           );
         }
+        const viewportEl = svgEl.querySelector('.minimap-viewport');
+        if (viewportEl) {
+          viewportEl.setAttribute('x', String(viewBB.x));
+          viewportEl.setAttribute('y', String(viewBB.y));
+          viewportEl.setAttribute('width', String(Math.max(0, viewBB.width)));
+          viewportEl.setAttribute('height', String(Math.max(0, viewBB.height)));
+        }
       }
     }
   }
@@ -403,6 +418,13 @@ export class LitMinimap extends (
             height + offset * 2
           }h${-width - offset * 2}z
              M${viewBB.x},${viewBB.y}h${viewBB.width}v${viewBB.height}h${-viewBB.width}z"
+        />
+        <rect
+          class="minimap-viewport"
+          x="${viewBB.x}"
+          y="${viewBB.y}"
+          width="${Math.max(0, viewBB.width)}"
+          height="${Math.max(0, viewBB.height)}"
         />
       </svg>
     `;
