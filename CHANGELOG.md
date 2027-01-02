@@ -2,6 +2,14 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.12.0] - 2027-01-01
+
+### Removed
+- **Deprecated Breadboard Engine & Exports (`beads_litflow-5sz`)**: Removed the vendored `src/breadboard/` engine, `scripts/sync-breadboard.sh`, `@breadboard-ai/types` and `@breadboard-ai/utils` dependencies, and the `./breadboard/runner` and `./breadboard/lit-flow-runner` package exports (`a8aa855`).
+
+### Changed
+- **Standalone Schema & Example Runner**: Replaced the `@breadboard-ai/types` `Schema` import in `src/lit-schema-node.ts` with a local `SchemaNodeSchema` interface, moved `MockRunner` to `examples/schema-node/mock-runner.ts`, and updated `docs/src/guides/breadboard.md` and `AGENTS.md` to reflect the Breadboard-free architecture.
+
 ## [0.11.0] - 2027-01-01
 
 ### Added
