@@ -2658,6 +2658,127 @@ test.describe('Deep behavioral & regression tests', () => {
     assertClean();
   });
 
+  test('designer/resizer isolates resize from drag, clamps to 120px, flips top-edge toolbar, and deletes connected edges', async ({
+    page,
+  }) => {
+    const assertClean = attachInvariants(page);
+    await page.goto('/examples/designer/resizer.html');
+    await page.waitForTimeout(700);
+
+    await page.evaluate(() => {
+      const flow = document.querySelector('lit-flow') as any;
+      flow.viewport = {x: 0, y: 0, zoom: 1};
+      flow.nodes = [
+        {
+          id: '1',
+          type: 'default',
+          data: {label: 'Top Edge Node'},
+          position: {x: 120, y: 16},
+          width: 180,
+          height: 80,
+          resizable: true,
+          selected: true,
+        },
+        {
+          id: '2',
+          type: 'default',
+          data: {label: 'Connected Node'},
+          position: {x: 420, y: 140},
+          resizable: true,
+        },
+      ];
+      flow.edges = [
+        {id: 'e1-2', source: '1', target: '2', markerEnd: 'arrowclosed'},
+      ];
+    });
+    await page.waitForTimeout(200);
+
+    // 1. Top-edge node flips its toolbar to bottom inside the visible canvas bounds
+    const toolbarState = await page.evaluate(() => {
+      const flow = document.querySelector('lit-flow') as any;
+      const sr = flow.shadowRoot as ShadowRoot;
+      const flowRect = sr
+        .querySelector('.xyflow__renderer')!
+        .getBoundingClientRect();
+      const portal = sr.querySelector<HTMLElement>(
+        '.xyflow__node-toolbars lit-node-toolbar[data-portal]',
+      )!;
+      const portalRect = portal.getBoundingClientRect();
+      const handle = sr
+        .querySelector('.xyflow__node[data-id="1"] .resize-handle')!
+        .getBoundingClientRect();
+      return {
+        position: portal.dataset.position,
+        visibleInFlow:
+          portalRect.width > 0 &&
+          portalRect.height > 0 &&
+          portalRect.top >= flowRect.top - 1 &&
+          portalRect.bottom <= flowRect.bottom + 1,
+        handleCenter: {
+          x: handle.x + handle.width / 2,
+          y: handle.y + handle.height / 2,
+        },
+        nodePosition: {...flow.nodes[0].position},
+      };
+    });
+    expect(toolbarState.position).toBe('bottom');
+    expect(toolbarState.visibleInFlow).toBe(true);
+
+    // 2. Dragging .resize-handle inward shrinks to 120px without shifting node.position
+    await page.mouse.move(
+      toolbarState.handleCenter.x,
+      toolbarState.handleCenter.y,
+    );
+    await page.mouse.down();
+    await page.mouse.move(
+      toolbarState.handleCenter.x - 140,
+      toolbarState.handleCenter.y + 30,
+      {steps: 8},
+    );
+    await page.mouse.up();
+    await page.waitForTimeout(150);
+
+    const afterShrink = await page.evaluate(() => {
+      const flow = document.querySelector('lit-flow') as any;
+      const sr = flow.shadowRoot as ShadowRoot;
+      const nodeEl = sr.querySelector<HTMLElement>(
+        '.xyflow__node[data-id="1"]',
+      )!;
+      const rect = nodeEl.getBoundingClientRect();
+      return {
+        position: {...flow.nodes[0].position},
+        measuredWidth: Math.round(flow.nodes[0].measured?.width ?? 0),
+        renderedWidth: Math.round(rect.width),
+      };
+    });
+    expect(afterShrink.position).toEqual(toolbarState.nodePosition);
+    expect(afterShrink.measuredWidth).toBe(120);
+    expect(afterShrink.renderedWidth).toBe(120);
+
+    // 3. Clicking Delete in CustomToolbarNode removes node and all connected edges
+    await page.evaluate(() => {
+      const flow = document.querySelector('lit-flow') as any;
+      const sr = flow.shadowRoot as ShadowRoot;
+      const delBtn = Array.from(
+        sr.querySelectorAll<HTMLButtonElement>('lit-node-toolbar button'),
+      ).find((b) => b.textContent?.trim().includes('Delete'))!;
+      delBtn.click();
+    });
+    await page.waitForTimeout(150);
+
+    const afterDelete = await page.evaluate(() => {
+      const flow = document.querySelector('lit-flow') as any;
+      return {
+        nodeIds: flow.nodes.map((n: any) => n.id),
+        edgeIds: flow.edges.map((e: any) => e.id),
+      };
+    });
+    expect(afterDelete.nodeIds).toEqual(['2']);
+    expect(afterDelete.edgeIds).toEqual([]);
+
+    assertClean();
+  });
+
   test('shared responsive stylesheet fixes mobile 390x844 layout across validation, drag-and-drop, overview, dynamic-interactivity, and authority-multigraph', async ({
     page,
   }) => {
@@ -2970,6 +3091,108 @@ test.describe('Deep behavioral & regression tests', () => {
     expect(designerRects.canvasWidth).toBeGreaterThan(400);
     expect(designerRects.inspectorWidth).toBeGreaterThan(300);
     expect(designerRects.statusBottom).toBeLessThanOrEqual(800);
+
+    assertClean();
+  });
+
+  test('examples gallery renders all manifest cards with working filters, search, and responsive layout', async ({
+    page,
+  }) => {
+    const assertClean = attachInvariants(page);
+
+    // Desktop viewport (1280px)
+    await page.setViewportSize({width: 1280, height: 800});
+    await page.goto('/examples/index.html');
+
+    const cards = page.locator('#examples-grid .example-card');
+    await expect(cards).toHaveCount(26);
+    await expect(page.locator('#examples-status')).toContainText(
+      'Showing 26 of 26 examples',
+    );
+    await expect(
+      page.locator('a.example-card-link[href="designer/index.html"]'),
+    ).toBeVisible();
+    await expect(
+      page.locator('a.example-card-link[href="auto-layout/index.html"]'),
+    ).toBeVisible();
+    await expect(
+      page.locator('a.example-card-link[href="theming/index.html"]'),
+    ).toBeVisible();
+    await expect(
+      page.locator('a.example-card-link[href="keyhive-inspector/index.html"]'),
+    ).toBeVisible();
+    await expect(
+      page.locator('a.example-card-link[href="designer/resizer.html"]'),
+    ).toBeVisible();
+
+    // No horizontal overflow at 1280px
+    const desktopOverflow = await page.evaluate(
+      () =>
+        document.documentElement.scrollWidth -
+        document.documentElement.clientWidth,
+    );
+    expect(desktopOverflow).toBeLessThanOrEqual(1);
+
+    // Category filter via keyboard activation toggles aria-pressed and filters cards
+    const allChip = page.locator('button[data-category="all"]');
+    const toolsChip = page.locator('button[data-category="Tools & Editors"]');
+    await expect(allChip).toHaveAttribute('aria-pressed', 'true');
+    await expect(toolsChip).toHaveAttribute('aria-pressed', 'false');
+    await toolsChip.focus();
+    await page.keyboard.press('Enter');
+    await expect(toolsChip).toHaveAttribute('aria-pressed', 'true');
+    await expect(allChip).toHaveAttribute('aria-pressed', 'false');
+    await expect(
+      page.locator('#examples-grid .example-card:not([hidden])'),
+    ).toHaveCount(3);
+    await expect(page.locator('#examples-status')).toContainText(
+      'Showing 3 of 26 examples',
+    );
+
+    // Combine with difficulty filter
+    await page.locator('button[data-difficulty="intermediate"]').click();
+    await expect(
+      page.locator('#examples-grid .example-card:not([hidden])'),
+    ).toHaveCount(1);
+    await expect(
+      page.locator('a.example-card-link[href="designer/resizer.html"]'),
+    ).toBeVisible();
+
+    // Reset filters
+    await page.locator('#examples-reset-inline').click();
+    await expect(
+      page.locator('#examples-grid .example-card:not([hidden])'),
+    ).toHaveCount(26);
+
+    // Search filter
+    await page.locator('#examples-search').fill('hover inspector');
+    await expect(
+      page.locator('#examples-grid .example-card:not([hidden])'),
+    ).toHaveCount(1);
+    await expect(
+      page.locator('a.example-card-link[href="keyhive-inspector/index.html"]'),
+    ).toBeVisible();
+
+    // Empty state
+    await page.locator('#examples-search').fill('nonexistent-xyz-term');
+    await expect(page.locator('#examples-empty')).toBeVisible();
+    await page.locator('#examples-reset-empty').click();
+    await expect(
+      page.locator('#examples-grid .example-card:not([hidden])'),
+    ).toHaveCount(26);
+
+    // Run axe-core WCAG 2.2 AA check on gallery page
+    const axeResults = await new AxeBuilder({page}).analyze();
+    expect(axeResults.violations).toEqual([]);
+
+    // Mobile viewport (390px) — zero horizontal overflow
+    await page.setViewportSize({width: 390, height: 844});
+    const mobileOverflow = await page.evaluate(
+      () =>
+        document.documentElement.scrollWidth -
+        document.documentElement.clientWidth,
+    );
+    expect(mobileOverflow).toBeLessThanOrEqual(1);
 
     assertClean();
   });

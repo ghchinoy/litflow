@@ -10,7 +10,7 @@ export class LitSidebar extends LitElement {
       :host {
         display: block;
         width: var(--lit-sidebar-width, 200px);
-        background: var(--md-sys-color-surface);
+        background: var(--lit-flow-sidebar-bg, var(--md-sys-color-surface));
         border-right: var(
           --lit-sidebar-border-right,
           1px solid
@@ -24,7 +24,10 @@ export class LitSidebar extends LitElement {
       .sidebar-title {
         font-family: var(--md-sys-typescale-body-medium-font);
         font-size: var(--md-sys-typescale-label-medium-size);
-        color: var(--md-sys-color-on-surface-variant);
+        color: var(
+          --lit-flow-sidebar-title-text,
+          var(--md-sys-color-on-surface-variant)
+        );
         text-transform: uppercase;
         font-weight: bold;
         margin: 0 0 16px 0;
@@ -40,14 +43,20 @@ export class LitSidebar extends LitElement {
         width: 100%;
         text-align: left;
         padding: 12px;
-        background: var(--md-sys-color-surface-container-low);
+        background: var(
+          --lit-flow-sidebar-item-bg,
+          var(--md-sys-color-surface-container-low)
+        );
         border: 1px solid
           var(--lit-flow-sidebar-border, var(--md-sys-color-outline, #74777f));
         border-radius: var(--md-sys-shape-corner-small);
         cursor: grab;
         font-family: var(--md-sys-typescale-body-medium-font);
         font-size: var(--md-sys-typescale-body-medium-size);
-        color: var(--md-sys-color-on-surface);
+        color: var(
+          --lit-flow-sidebar-item-text,
+          var(--md-sys-color-on-surface)
+        );
         user-select: none;
         transition: background-color var(--lit-flow-transition-medium, 0.2s)
           ease;
@@ -65,7 +74,10 @@ export class LitSidebar extends LitElement {
       }
 
       .palette-item:hover {
-        background: var(--md-sys-color-surface-container-high);
+        background: var(
+          --lit-flow-sidebar-item-hover-bg,
+          var(--md-sys-color-surface-container-high)
+        );
       }
 
       .palette-item:active {
@@ -73,6 +85,9 @@ export class LitSidebar extends LitElement {
       }
     `,
   ];
+
+  @property({type: String, attribute: 'color-mode', reflect: true})
+  colorMode: 'light' | 'dark' | 'system' = 'light';
 
   @property({type: Array})
   nodeTypes = [

@@ -44,7 +44,7 @@ lit-schema-node .node-container {
   );
   border: 1px solid
     var(--lit-flow-node-border, var(--md-sys-color-outline, #74777f));
-  border-radius: var(--md-sys-shape-corner-medium, 12px);
+  border-radius: var(--lit-flow-node-radius, var(--md-sys-shape-corner-small));
   box-shadow: var(
     --lit-flow-node-shadow,
     var(--md-sys-elevation-1, 0px 1px 3px 1px rgba(0, 0, 0, 0.15))
@@ -77,12 +77,13 @@ lit-schema-node .node-container.error {
 }
 
 lit-schema-node[selected] .node-container {
-  border: 2px solid
+  border: 3px solid
     var(
       --lit-flow-node-selected-border,
       var(--md-sys-color-primary, #005ac1)
     );
-  margin: -1px;
+  box-shadow: var(--lit-flow-node-selected-shadow, var(--md-sys-elevation-3));
+  margin: -2px;
 }
 
 lit-schema-node .header {
@@ -94,8 +95,8 @@ lit-schema-node .header {
   display: flex;
   align-items: center;
   gap: 8px;
-  border-radius: var(--md-sys-shape-corner-medium, 12px)
-    var(--md-sys-shape-corner-medium, 12px) 0 0;
+  border-radius: var(--lit-flow-node-radius, var(--md-sys-shape-corner-small))
+    var(--lit-flow-node-radius, var(--md-sys-shape-corner-small)) 0 0;
   margin: 0;
 }
 
@@ -307,6 +308,9 @@ function ensureSchemaNodeStyles(root: Node): void {
 export class LitSchemaNode extends LitElement {
   @property({type: String, attribute: 'data-id', reflect: true})
   nodeId = '';
+
+  @property({type: Boolean, reflect: true})
+  selected = false;
 
   @property({type: String})
   label = 'Node';

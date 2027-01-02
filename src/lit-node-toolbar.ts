@@ -64,11 +64,14 @@ export class LitNodeToolbar extends LitElement {
       display: flex;
       gap: 8px;
       padding: 4px;
-      background-color: var(--md-sys-color-surface-container-high);
+      background-color: var(
+        --lit-flow-toolbar-bg,
+        var(--md-sys-color-surface-container-high)
+      );
       border: 1px solid
         var(--lit-flow-toolbar-border, var(--md-sys-color-outline, #74777f));
       border-radius: var(--md-sys-shape-corner-small);
-      box-shadow: var(--md-sys-elevation-2);
+      box-shadow: var(--lit-flow-toolbar-shadow, var(--md-sys-elevation-2));
       pointer-events: all;
     }
 
@@ -101,7 +104,7 @@ export class LitNodeToolbar extends LitElement {
       box-sizing: border-box;
       padding: 4px 8px;
       cursor: pointer;
-      color: var(--md-sys-color-on-surface);
+      color: var(--lit-flow-toolbar-text, var(--md-sys-color-on-surface));
       font-family: var(--md-sys-typescale-label-medium-font);
       font-size: var(--md-sys-typescale-label-medium-size);
       border-radius: var(--md-sys-shape-corner-extra-small);
@@ -115,7 +118,10 @@ export class LitNodeToolbar extends LitElement {
     }
 
     ::slotted(button:hover) {
-      background-color: var(--md-sys-color-surface-container-highest);
+      background-color: var(
+        --lit-flow-toolbar-button-hover-bg,
+        var(--md-sys-color-surface-container-highest)
+      );
     }
 
     ::slotted(button:focus-visible) {

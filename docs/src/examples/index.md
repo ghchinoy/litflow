@@ -1,58 +1,169 @@
 ---
 layout: base.njk
 title: Examples & Showcase
+templateEngineOverride: njk
 ---
 
-# Examples
+<section class="examples-gallery" aria-labelledby="examples-heading">
+  <div class="examples-hero">
+    <h1 id="examples-heading">Examples</h1>
+    <p class="examples-subtitle">Explore the capabilities of LitFlow through {{ examples.total }} live interactive examples.</p>
+  </div>
 
-Explore the capabilities of LitFlow through these live interactive examples.
+  <div class="examples-controls">
+    <div class="examples-search-row">
+      <label for="examples-search" class="sr-only">Search examples by title, capability, or keyword</label>
+      <input
+        id="examples-search"
+        class="examples-search-input"
+        type="search"
+        placeholder="Search examples (e.g., layout, hover, inspector, subflows, theming)..."
+        autocomplete="off"
+        spellcheck="false"
+      >
+      <button type="button" id="examples-reset-inline" class="examples-reset-btn" hidden>Clear filters</button>
+    </div>
 
-## Basic Features
+    <div class="examples-filter-row">
+      <span class="filter-label" id="category-filter-label">Category</span>
+      <div class="filter-group" role="group" aria-labelledby="category-filter-label">
+        <button type="button" class="filter-chip" data-category="all" aria-pressed="true">
+          All <span class="filter-count">{{ examples.total }}</span>
+        </button>
+        {% for category in examples.categories %}
+        <button type="button" class="filter-chip" data-category="{{ category }}" aria-pressed="false">
+          {{ category }}
+        </button>
+        {% endfor %}
+      </div>
+    </div>
 
-- **[Overview](overview/)**: A comprehensive demo of all core features, custom nodes, subflows, and Gemini nodes.
-- **[Basic Flow](basic/)**: The simplest setup for a dynamic flow with Material 3 slots.
-- **[Static Display](static-display/)**: Using LitFlow as a read-only diagram for documentation.
+    <div class="examples-filter-row">
+      <span class="filter-label" id="difficulty-filter-label">Difficulty</span>
+      <div class="filter-group" role="group" aria-labelledby="difficulty-filter-label">
+        <button type="button" class="filter-chip" data-difficulty="all" aria-pressed="true">All levels</button>
+        {% for level in examples.difficulties %}
+        <button type="button" class="filter-chip filter-chip--difficulty" data-difficulty="{{ level }}" aria-pressed="false">{{ level | capitalize }}</button>
+        {% endfor %}
+      </div>
+    </div>
 
-## Automatic Layout & Focus
+    <p id="examples-status" class="examples-status" aria-live="polite">
+      Showing {{ examples.total }} of {{ examples.total }} examples
+    </p>
+  </div>
 
-- **[Zero-Config Automatic Layout](auto-layout/)**: Automatically arrange nodes using Hierarchical (Dagre), Organic (D3-Force), or Tree (D3-Hierarchy) strategies.
-- **[Pluggable Layout Adapters & Compound Dagre](layout-adapters/)**: Register custom `LayoutAdapter` engines (deterministic binary tree) and auto-layout nested `parentId` compound subflows (inspired by Ink & Switch's Keyhive).
-- **[Dynamic Orientation (LR/TB)](dynamic-layout/)**: Toggle between horizontal and vertical layouts with automatic handle adaptation.
-- **[Organizational Chart](org-chart/)**: Specialized tree layout using D3-Hierarchy.
-- **[Subgraph Isolation API](subgraph-isolation/)**: Focus and isolate upstream, downstream, or bidirectional connected subgraphs.
-- **[BeeKEM Direct Path &amp; Copath Emphasis (Keyhive)](keyhive-beekem-paths/)**: Declarative `highlightedNodeIds`/`highlightedEdgeIds` and non-destructive `focusSubgraph` dim mode walkthrough credited to Ink & Switch Keyhive.
+  <ul id="examples-grid" class="examples-grid">
+    {% for item in examples.items %}
+    <li
+      class="example-card"
+      data-category="{{ item.category }}"
+      data-difficulty="{{ item.difficulty }}"
+      data-search="{{ (item.title + ' ' + item.description + ' ' + item.category + ' ' + item.difficulty + ' ' + item.slug + ' ' + item.tags.join(' ')) | lower }}"
+    >
+      <div class="example-card-meta">
+        <span class="example-category">{{ item.category }}</span>
+        <span class="badge-difficulty badge-difficulty--{{ item.difficulty }}">{{ item.difficulty | capitalize }}</span>
+      </div>
+      <h2 class="example-card-title">
+        <a class="example-card-link" href="{{ item.entry }}">{{ item.title }}</a>
+      </h2>
+      <p class="example-card-desc">{{ item.description }}</p>
+      <div class="example-tags" aria-label="Capabilities">
+        {% for tag in item.tags %}
+        <span class="example-tag">{{ tag }}</span>
+        {% endfor %}
+      </div>
+    </li>
+    {% endfor %}
+  </ul>
 
-## Customization
+  <div id="examples-empty" class="examples-empty" role="status" hidden>
+    <p>No examples match your current search and filter selection.</p>
+    <button type="button" id="examples-reset-empty" class="examples-reset-btn">Reset filters</button>
+  </div>
+</section>
 
-- **[Custom Nodes](custom-nodes/)**: Building rich, interactive nodes with internal state and custom Lit templates.
-- **[Custom Edges](custom-edges/)**: Creating bespoke edge styles (Bezier, SmoothStep, Step, Straight).
-- **[Edge Markers](edge-markers/)**: Showcasing arrowheads, bidirectional edges, and edge labels.
-- **[Marquee Selection](marquee-selection/)**: Selecting multiple nodes and edges by dragging a selection box.
-- **[Multiple Handles](multiple-handles/)**: Managing complex connectivity with multiple target and source handles.
-- **[Theming & Dark Mode](theming/)**: Built-in `color-mode` (`light`, `dark`, `system`) plus custom `--lit-flow-*` brand themes.
+<hr class="examples-divider">
 
-## Advanced Patterns
-
-- **[Subflows & Groups](subflows/)**: Nesting nodes and managing parent-child relationships with group collapse/expand.
-- **[Drag & Drop](drag-and-drop/)**: Dragging new nodes from a palette onto the canvas.
-- **[Dynamic Interactivity](dynamic-interactivity/)**: Adding and removing nodes and edges dynamically.
-- **[Connection Validation & Snap-to-Grid](validation/)**: Live `isValidConnection` rules with valid/invalid feedback and configurable grid snapping.
-- **[Authority Multigraph (Keyhive Keyline)](authority-multigraph/)**: Parallel bidirectional edges, self-loops, and sanitized live vs. revoked edge styles credited to Ink & Switch Keyhive Keyline.
-- **[Floating Edges (Radial & Organic Authority Graph)](floating-edges/)**: Declarative `edge-routing="floating"` perimeter attachment for circular and rectangular nodes, inspired by React Flow `FloatingEdges` and Ink & Switch Keyhive `keyline-granovetter.svg`.
-
-## Tools & Editors
-
-- **[Inspector Designer](designer/)**: A full-featured authoring tool with a drag-and-drop palette, property inspector, and live JSON sync.
-- **[Node Resizer & Toolbar](designer/resizer.html)**: Interactive drag-to-resize and contextual action toolbars on selection.
-- **[Schema-Driven Node](schema-node/)**: A Breadboard-compatible node that auto-generates its UI from JSON Schema and runs a live simulated flow.
-
----
-
-### Run locally
-To explore these examples and their source code locally:
-```bash
-git clone https://github.com/ghchinoy/litflow.git
+<section class="examples-local-info">
+  <h2>Run locally</h2>
+  <p>To explore these examples and their source code locally:</p>
+  <pre><code>git clone https://github.com/ghchinoy/litflow.git
 cd litflow
 pnpm install
-pnpm dev
-```
+pnpm dev</code></pre>
+</section>
+
+<script>
+  (function () {
+    const searchInput = document.getElementById('examples-search');
+    const statusEl = document.getElementById('examples-status');
+    const emptyEl = document.getElementById('examples-empty');
+    const resetInlineBtn = document.getElementById('examples-reset-inline');
+    const resetEmptyBtn = document.getElementById('examples-reset-empty');
+    const categoryButtons = Array.from(document.querySelectorAll('button[data-category]'));
+    const difficultyButtons = Array.from(document.querySelectorAll('button[data-difficulty]'));
+    const cards = Array.from(document.querySelectorAll('#examples-grid .example-card'));
+    const total = cards.length;
+
+    let activeCategory = 'all';
+    let activeDifficulty = 'all';
+
+    function applyFilters() {
+      const rawQuery = (searchInput.value || '').trim().toLowerCase();
+      const terms = rawQuery ? rawQuery.split(/\s+/) : [];
+      let visibleCount = 0;
+
+      for (const card of cards) {
+        const matchesCategory = activeCategory === 'all' || card.dataset.category === activeCategory;
+        const matchesDifficulty = activeDifficulty === 'all' || card.dataset.difficulty === activeDifficulty;
+        const haystack = card.dataset.search || '';
+        const matchesQuery = terms.every((term) => haystack.includes(term));
+        const visible = matchesCategory && matchesDifficulty && matchesQuery;
+        card.hidden = !visible;
+        if (visible) visibleCount += 1;
+      }
+
+      statusEl.textContent = 'Showing ' + visibleCount + ' of ' + total + ' examples';
+      emptyEl.hidden = visibleCount > 0;
+      resetInlineBtn.hidden = activeCategory === 'all' && activeDifficulty === 'all' && rawQuery === '';
+    }
+
+    function setPressed(buttons, activeAttr, activeValue) {
+      for (const btn of buttons) {
+        btn.setAttribute('aria-pressed', String(btn.dataset[activeAttr] === activeValue));
+      }
+    }
+
+    function resetFilters() {
+      activeCategory = 'all';
+      activeDifficulty = 'all';
+      searchInput.value = '';
+      setPressed(categoryButtons, 'category', 'all');
+      setPressed(difficultyButtons, 'difficulty', 'all');
+      applyFilters();
+      searchInput.focus();
+    }
+
+    for (const btn of categoryButtons) {
+      btn.addEventListener('click', function () {
+        activeCategory = btn.dataset.category || 'all';
+        setPressed(categoryButtons, 'category', activeCategory);
+        applyFilters();
+      });
+    }
+
+    for (const btn of difficultyButtons) {
+      btn.addEventListener('click', function () {
+        activeDifficulty = btn.dataset.difficulty || 'all';
+        setPressed(difficultyButtons, 'difficulty', activeDifficulty);
+        applyFilters();
+      });
+    }
+
+    searchInput.addEventListener('input', applyFilters);
+    resetInlineBtn.addEventListener('click', resetFilters);
+    resetEmptyBtn.addEventListener('click', resetFilters);
+  })();
+</script>

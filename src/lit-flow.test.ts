@@ -260,6 +260,174 @@ describe('LitFlow', () => {
     }
   });
 
+  test('lays out tree graphs in both TB and LR directions', async () => {
+    const flow = await fixture<LitFlow>(html`<lit-flow></lit-flow>`);
+    flow.layoutStrategy = 'tree';
+    const nodes = [
+      {
+        id: 'root',
+        position: {x: 0, y: 0},
+        measured: {width: 140, height: 50},
+        data: {label: 'Root'},
+      },
+      {
+        id: 'child1',
+        position: {x: 0, y: 0},
+        measured: {width: 140, height: 50},
+        data: {label: 'Child 1'},
+      },
+      {
+        id: 'child2',
+        position: {x: 0, y: 0},
+        measured: {width: 140, height: 50},
+        data: {label: 'Child 2'},
+      },
+      {
+        id: 'grandchild',
+        position: {x: 0, y: 0},
+        measured: {width: 140, height: 50},
+        data: {label: 'Grandchild'},
+      },
+    ];
+    const edges = [
+      {id: 'e1', source: 'root', target: 'child1'},
+      {id: 'e2', source: 'root', target: 'child2'},
+      {id: 'e3', source: 'child1', target: 'grandchild'},
+    ];
+
+    flow.layoutDirection = 'TB';
+    const tb = await (flow as any)._performLayout(nodes, edges);
+    const tbById = new Map<string, any>(tb.map((n: any) => [n.id, n.position]));
+    expect(tbById.get('root').y).toBeLessThan(tbById.get('child1').y);
+    expect(tbById.get('child1').y).toBe(tbById.get('child2').y);
+    expect(tbById.get('child1').x).not.toBe(tbById.get('child2').x);
+    expect(tbById.get('child1').y).toBeLessThan(tbById.get('grandchild').y);
+
+    flow.layoutDirection = 'LR';
+    const lr = await (flow as any)._performLayout(nodes, edges);
+    const lrById = new Map<string, any>(lr.map((n: any) => [n.id, n.position]));
+    expect(lrById.get('root').x).toBeLessThan(lrById.get('child1').x);
+    expect(lrById.get('child1').x).toBe(lrById.get('child2').x);
+    expect(lrById.get('child1').y).not.toBe(lrById.get('child2').y);
+    expect(lrById.get('child1').x).toBeLessThan(lrById.get('grandchild').x);
+  });
+
+  test('preserves first-edge precedence for duplicate incoming edges in tree layout', async () => {
+    const flow = await fixture<LitFlow>(html`<lit-flow></lit-flow>`);
+    flow.layoutStrategy = 'tree';
+    flow.layoutDirection = 'TB';
+    const nodes = [
+      {
+        id: 'root',
+        position: {x: 0, y: 0},
+        measured: {width: 140, height: 50},
+        data: {label: 'Root'},
+      },
+      {
+        id: 'branchA',
+        position: {x: 0, y: 0},
+        measured: {width: 140, height: 50},
+        data: {label: 'Branch A'},
+      },
+      {
+        id: 'branchB',
+        position: {x: 0, y: 0},
+        measured: {width: 140, height: 50},
+        data: {label: 'Branch B'},
+      },
+      {
+        id: 'leaf',
+        position: {x: 0, y: 0},
+        measured: {width: 140, height: 50},
+        data: {label: 'Leaf'},
+      },
+    ];
+    const singleParentEdges = [
+      {id: 'e1', source: 'root', target: 'branchA'},
+      {id: 'e2', source: 'root', target: 'branchB'},
+      {id: 'e3', source: 'branchA', target: 'leaf'},
+    ];
+    const duplicateTargetEdges = [
+      ...singleParentEdges,
+      {id: 'e4', source: 'branchB', target: 'leaf'},
+    ];
+
+    const expected = await (flow as any)._performLayout(
+      nodes,
+      singleParentEdges,
+    );
+    const actual = await (flow as any)._performLayout(
+      nodes,
+      duplicateTargetEdges,
+    );
+
+    expect(actual.map((n: any) => ({id: n.id, position: n.position}))).toEqual(
+      expected.map((n: any) => ({id: n.id, position: n.position})),
+    );
+    const byId = new Map<string, any>(
+      actual.map((n: any) => [n.id, n.position]),
+    );
+    expect(byId.get('leaf').x).toBe(byId.get('branchA').x);
+    expect(byId.get('leaf').y).toBeGreaterThan(byId.get('branchA').y);
+  });
+
+  test('falls back to hierarchical layout when tree stratification detects a cycle', async () => {
+    const flow = await fixture<LitFlow>(html`<lit-flow></lit-flow>`);
+    const nodes = [
+      {
+        id: 'a',
+        position: {x: 0, y: 0},
+        measured: {width: 140, height: 50},
+        data: {label: 'A'},
+      },
+      {
+        id: 'b',
+        position: {x: 0, y: 0},
+        measured: {width: 140, height: 50},
+        data: {label: 'B'},
+      },
+      {
+        id: 'c',
+        position: {x: 0, y: 0},
+        measured: {width: 140, height: 50},
+        data: {label: 'C'},
+      },
+    ];
+    const cyclicEdges = [
+      {id: 'e1', source: 'a', target: 'b'},
+      {id: 'e2', source: 'b', target: 'c'},
+      {id: 'e3', source: 'c', target: 'a'},
+    ];
+
+    const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    try {
+      flow.layoutStrategy = 'tree';
+      const fallbackResult = await (flow as any)._performLayout(
+        nodes,
+        cyclicEdges,
+      );
+
+      expect(warnSpy).toHaveBeenCalledWith(
+        expect.stringContaining('Tree layout failed'),
+        expect.anything(),
+      );
+
+      flow.layoutStrategy = 'hierarchical';
+      const hierarchicalResult = await (flow as any)._performLayout(
+        nodes,
+        cyclicEdges,
+      );
+
+      expect(
+        fallbackResult.map((n: any) => ({id: n.id, position: n.position})),
+      ).toEqual(
+        hierarchicalResult.map((n: any) => ({id: n.id, position: n.position})),
+      );
+    } finally {
+      warnSpy.mockRestore();
+    }
+  });
+
   test('handles Delete and Arrow key shortcuts on selected nodes', async () => {
     const flow = await fixture<LitFlow>(html`<lit-flow></lit-flow>`);
     flow.nodes = [
@@ -6956,7 +7124,7 @@ describe('pan-on-scroll, prevent-scrolling, and extent properties', () => {
 });
 
 describe('Direct keyboard handlers for resizing, panning, and focus rings', () => {
-  test('keyboard resizing on .resize-handle supports Shift larger steps, clamps to 50x30, dispatches node-resize-end, announces, and does not nudge node position', async () => {
+  test('keyboard resizing on .resize-handle supports Shift larger steps, clamps to 120x30, dispatches node-resize-end, announces, and does not nudge node position', async () => {
     const flow = await fixture<LitFlow>(html`<lit-flow></lit-flow>`);
     flow.nodes = [
       {
@@ -7021,7 +7189,7 @@ describe('Direct keyboard handlers for resizing, panning, and focus rings', () =
     expect(flow.nodes[0].position).toEqual({x: 100, y: 120});
     expect(stepEvents[1].detail.deltaHeight).toBe(40);
 
-    // Repeated Shift+ArrowLeft and Shift+ArrowUp clamp to 50x30 minimum bounds
+    // Repeated Shift+ArrowLeft and Shift+ArrowUp clamp to 120x30 minimum bounds
     for (let i = 0; i < 4; i++) {
       resizeBtn.dispatchEvent(
         new KeyboardEvent('keydown', {
@@ -7041,13 +7209,13 @@ describe('Direct keyboard handlers for resizing, panning, and focus rings', () =
       );
     }
     await flow.updateComplete;
-    expect((flow.nodes[0] as any).width).toBe(50);
+    expect((flow.nodes[0] as any).width).toBe(120);
     expect((flow.nodes[0] as any).height).toBe(30);
     expect(flow.nodes[0].position).toEqual({x: 100, y: 120});
     expect(endEvents.length).toBeGreaterThanOrEqual(2);
     expect(endEvents[endEvents.length - 1].detail).toEqual({
       nodeId: 'r1',
-      width: 50,
+      width: 120,
       height: 30,
     });
 
@@ -7055,7 +7223,7 @@ describe('Direct keyboard handlers for resizing, panning, and focus rings', () =
       '[aria-live="polite"]',
     ) as HTMLElement;
     expect(liveRegion.textContent).toContain(
-      'Resized Resizable Box to 50 by 30',
+      'Resized Resizable Box to 120 by 30',
     );
   });
 
@@ -9144,6 +9312,744 @@ describe('Declarative Emphasis Sets and Non-Destructive Focus Modes', () => {
     expect(flow.nodes[0].position).toEqual({x: 40, y: 60});
     expect(flow.nodes[1].id).toBe('decl-2');
     expect(flow.nodes[1].data.label).toBe('Declarative Two');
+  });
+
+  test('LitSidebar reflects color-mode attribute and consumes --lit-flow-sidebar-* semantic tokens', async () => {
+    const sidebar = await fixture<
+      HTMLElement & {colorMode: 'light' | 'dark' | 'system'}
+    >(html`<lit-sidebar></lit-sidebar>`);
+    expect(sidebar.colorMode).toBe('light');
+    expect(sidebar.getAttribute('color-mode')).toBe('light');
+
+    sidebar.colorMode = 'dark';
+    await (sidebar as unknown as {updateComplete: Promise<boolean>})
+      .updateComplete;
+    expect(sidebar.getAttribute('color-mode')).toBe('dark');
+
+    sidebar.colorMode = 'system';
+    await (sidebar as unknown as {updateComplete: Promise<boolean>})
+      .updateComplete;
+    expect(sidebar.getAttribute('color-mode')).toBe('system');
+
+    const darkAttrSidebar = await fixture<
+      HTMLElement & {colorMode: 'light' | 'dark' | 'system'}
+    >(html`<lit-sidebar color-mode="dark"></lit-sidebar>`);
+    expect(darkAttrSidebar.colorMode).toBe('dark');
+    expect(darkAttrSidebar.getAttribute('color-mode')).toBe('dark');
+
+    const styles = (sidebar.constructor as {styles?: Array<{cssText?: string}>})
+      .styles;
+    const cssText = (styles || []).map((s) => s.cssText || '').join('\n');
+    expect(cssText).toContain('--lit-flow-sidebar-bg');
+    expect(cssText).toContain('--lit-flow-sidebar-border');
+    expect(cssText).toContain('--lit-flow-sidebar-title-text');
+    expect(cssText).toContain('--lit-flow-sidebar-item-bg');
+    expect(cssText).toContain('--lit-flow-sidebar-item-text');
+    expect(cssText).toContain('--lit-flow-sidebar-item-hover-bg');
+  });
+
+  test('LitNodeToolbar consumes --lit-flow-toolbar-* semantic tokens and m3Tokens defines forced-colors mappings', async () => {
+    const toolbar = await fixture<HTMLElement>(
+      html`<lit-node-toolbar></lit-node-toolbar>`,
+    );
+    const toolbarCss =
+      (toolbar.constructor as {styles?: {cssText?: string}}).styles?.cssText ||
+      '';
+    expect(toolbarCss).toContain('--lit-flow-toolbar-bg');
+    expect(toolbarCss).toContain('--lit-flow-toolbar-border');
+    expect(toolbarCss).toContain('--lit-flow-toolbar-text');
+    expect(toolbarCss).toContain('--lit-flow-toolbar-button-hover-bg');
+    expect(toolbarCss).toContain('--lit-flow-toolbar-shadow');
+
+    const {m3Tokens} = await import('./theme');
+    const themeCss = m3Tokens.cssText;
+    expect(themeCss).toContain(
+      '--lit-flow-toolbar-bg: var(--md-sys-color-surface-container-high);',
+    );
+    expect(themeCss).toContain(
+      '--lit-flow-toolbar-text: var(--md-sys-color-on-surface);',
+    );
+    expect(themeCss).toContain('--lit-flow-toolbar-button-hover-bg:');
+    expect(themeCss).toContain(
+      '--lit-flow-sidebar-bg: var(--md-sys-color-surface);',
+    );
+    expect(themeCss).toContain(
+      '--lit-flow-sidebar-title-text: var(--md-sys-color-on-surface-variant);',
+    );
+    expect(themeCss).toContain(
+      '--lit-flow-sidebar-item-bg: var(--md-sys-color-surface-container-low);',
+    );
+    expect(themeCss).toContain(
+      '--lit-flow-sidebar-item-text: var(--md-sys-color-on-surface);',
+    );
+    expect(themeCss).toContain('--lit-flow-sidebar-item-hover-bg:');
+    expect(themeCss).toContain('--lit-flow-toolbar-bg: Canvas;');
+    expect(themeCss).toContain('--lit-flow-toolbar-text: ButtonText;');
+    expect(themeCss).toContain(
+      '--lit-flow-toolbar-button-hover-bg: Highlight;',
+    );
+    expect(themeCss).toContain('--lit-flow-sidebar-bg: Canvas;');
+    expect(themeCss).toContain('--lit-flow-sidebar-title-text: CanvasText;');
+    expect(themeCss).toContain('--lit-flow-sidebar-item-bg: ButtonFace;');
+    expect(themeCss).toContain('--lit-flow-sidebar-item-text: ButtonText;');
+    expect(themeCss).toContain('--lit-flow-sidebar-item-hover-bg: Highlight;');
+  });
+
+  test('LitGeminiPromptNode and LitGeminiImageNode use --lit-flow-node-radius and 3px [selected] elevation styles', async () => {
+    const promptNode = await fixture<
+      HTMLElement & {selected: boolean; updateComplete: Promise<boolean>}
+    >(html`<lit-gemini-prompt-node></lit-gemini-prompt-node>`);
+    promptNode.selected = true;
+    await promptNode.updateComplete;
+    expect(promptNode.hasAttribute('selected')).toBe(true);
+
+    const promptCss = promptNode.querySelector('style')?.textContent || '';
+    expect(promptCss).not.toContain(':host');
+    expect(promptCss).toContain('--lit-flow-node-radius');
+    expect(promptCss).toContain('--md-sys-shape-corner-small');
+    expect(promptCss).toMatch(
+      /lit-gemini-prompt-node\[selected\]\s+\.gemini-node\s*\{[\s\S]*border:\s*3px solid[\s\S]*--lit-flow-node-selected-border[\s\S]*--lit-flow-node-selected-shadow/,
+    );
+
+    const imageNode = await fixture<
+      HTMLElement & {selected: boolean; updateComplete: Promise<boolean>}
+    >(html`<lit-gemini-image-node></lit-gemini-image-node>`);
+    imageNode.selected = true;
+    await imageNode.updateComplete;
+    expect(imageNode.hasAttribute('selected')).toBe(true);
+
+    const imageCss = imageNode.querySelector('style')?.textContent || '';
+    expect(imageCss).not.toContain(':host');
+    expect(imageCss).toContain('--lit-flow-node-radius');
+    expect(imageCss).toContain('--md-sys-shape-corner-small');
+    expect(imageCss).toMatch(
+      /lit-gemini-image-node\[selected\]\s+\.gemini-node\s*\{[\s\S]*border:\s*3px solid[\s\S]*--lit-flow-node-selected-border[\s\S]*--lit-flow-node-selected-shadow/,
+    );
+  });
+
+  test('LitFlow focus and pending-connect rings use --md-sys-color-background instead of #ffffff', async () => {
+    const flowStyles = (
+      LitFlow as unknown as {styles: Array<{cssText: string}>}
+    ).styles;
+    const flowOwnCss = flowStyles[1]?.cssText || '';
+    expect(flowOwnCss).not.toContain('#ffffff');
+    expect(flowOwnCss).toContain(
+      'var(--lit-flow-bg, var(--md-sys-color-background))',
+    );
+  });
+
+  test('LitNodeResizer stops mousedown and touchstart propagation and default LitNode clamps width to 120px', async () => {
+    const flow = await fixture<LitFlow>(html`<lit-flow></lit-flow>`);
+    flow.nodes = [
+      {
+        id: '1',
+        position: {x: 100, y: 100},
+        width: 200,
+        height: 100,
+        measured: {width: 200, height: 100},
+        selected: true,
+        resizable: true,
+        data: {label: 'Default Resizable'},
+      } as any,
+    ];
+    await flow.updateComplete;
+
+    const nodeEl = flow.shadowRoot?.querySelector(
+      '.xyflow__node[data-id="1"]',
+    ) as LitNode;
+    await nodeEl.updateComplete;
+    const resizer = nodeEl.querySelector('lit-node-resizer') as LitNodeResizer;
+    await resizer.updateComplete;
+    expect(resizer.minWidth).toBe(120);
+
+    const brHandle = resizer.querySelector(
+      '.xyflow__resize-control.handle.bottom-right',
+    ) as HTMLElement;
+    const rightLine = resizer.querySelector(
+      '.xyflow__resize-control.line.right',
+    ) as HTMLElement;
+
+    const nodeMouseDown = vi.fn();
+    const nodeTouchStart = vi.fn();
+    nodeEl.addEventListener('mousedown', nodeMouseDown);
+    nodeEl.addEventListener('touchstart', nodeTouchStart);
+
+    const makeMouseEvent = (type: string, x: number, y: number) => {
+      const evt = new MouseEvent(type, {
+        bubbles: true,
+        cancelable: true,
+        clientX: x,
+        clientY: y,
+      });
+      Object.defineProperty(evt, 'view', {value: window});
+      return evt;
+    };
+    const makeTouchStart = () => {
+      const evt = new Event('touchstart', {bubbles: true, cancelable: true});
+      Object.defineProperty(evt, 'changedTouches', {value: []});
+      return evt;
+    };
+
+    brHandle.dispatchEvent(makeMouseEvent('mousedown', 300, 200));
+    window.dispatchEvent(makeMouseEvent('mouseup', 300, 200));
+    brHandle.dispatchEvent(makeTouchStart());
+    rightLine.dispatchEvent(makeMouseEvent('mousedown', 300, 150));
+    window.dispatchEvent(makeMouseEvent('mouseup', 300, 150));
+    rightLine.dispatchEvent(makeTouchStart());
+
+    expect(nodeMouseDown).not.toHaveBeenCalled();
+    expect(nodeTouchStart).not.toHaveBeenCalled();
+
+    // Shrinking default node stops at 120px width and never changes position
+    brHandle.dispatchEvent(makeMouseEvent('mousedown', 300, 200));
+    window.dispatchEvent(makeMouseEvent('mousemove', 50, 120));
+    window.dispatchEvent(makeMouseEvent('mouseup', 50, 120));
+    await flow.updateComplete;
+
+    expect(flow.nodes[0].measured?.width).toBe(120);
+    expect(flow.nodes[0].position).toEqual({x: 100, y: 100});
+  });
+
+  test('_onNodeResizeStart emits NodeDimensionChange during drag, cleans up on pointercancel, and cleans up on disconnect', async () => {
+    const flow = await fixture<LitFlow>(html`<lit-flow></lit-flow>`);
+    flow.nodes = [
+      {
+        id: 'n1',
+        position: {x: 80, y: 80},
+        width: 160,
+        height: 60,
+        measured: {width: 160, height: 60},
+        selected: true,
+        resizable: true,
+        data: {label: 'Node 1'},
+      } as any,
+    ];
+    await flow.updateComplete;
+
+    const receivedChanges: NodeChange[] = [];
+    flow.addEventListener('nodes-change', (e: Event) => {
+      receivedChanges.push(
+        ...(e as CustomEvent<{changes: NodeChange[]}>).detail.changes,
+      );
+    });
+
+    const nodesLayer = flow.shadowRoot?.querySelector(
+      '.xyflow__nodes',
+    ) as HTMLElement;
+    nodesLayer.dispatchEvent(
+      new CustomEvent('node-resize-start', {
+        detail: {nodeId: 'n1', event: {clientX: 200, clientY: 100}},
+        bubbles: true,
+        composed: true,
+      }),
+    );
+
+    // Move smaller than 120px -> clamps to 120px and emits resizing: true
+    window.dispatchEvent(
+      new MouseEvent('pointermove', {
+        bubbles: true,
+        clientX: 100,
+        clientY: 140,
+      }),
+    );
+    const midDimChanges = receivedChanges.filter(
+      (c) => c.type === 'dimensions',
+    );
+    expect(midDimChanges).toHaveLength(1);
+    expect(midDimChanges[0]).toEqual({
+      id: 'n1',
+      type: 'dimensions',
+      dimensions: {width: 120, height: 100},
+      resizing: true,
+    });
+
+    // pointercancel finalizes with resizing: false and removes window listeners
+    window.dispatchEvent(new Event('pointercancel', {bubbles: true}));
+    await flow.updateComplete;
+
+    const afterCancel = receivedChanges.filter((c) => c.type === 'dimensions');
+    expect(afterCancel).toHaveLength(2);
+    expect(afterCancel[1]).toEqual({
+      id: 'n1',
+      type: 'dimensions',
+      dimensions: {width: 120, height: 100},
+      resizing: false,
+    });
+
+    // Subsequent pointermove does not mutate dimensions
+    window.dispatchEvent(
+      new MouseEvent('pointermove', {
+        bubbles: true,
+        clientX: 400,
+        clientY: 400,
+      }),
+    );
+    expect(flow.nodes[0].measured?.width).toBe(120);
+    expect(receivedChanges.filter((c) => c.type === 'dimensions')).toHaveLength(
+      2,
+    );
+
+    // Disconnecting mid-resize removes window listeners cleanly
+    nodesLayer.dispatchEvent(
+      new CustomEvent('node-resize-start', {
+        detail: {nodeId: 'n1', event: {clientX: 200, clientY: 100}},
+        bubbles: true,
+        composed: true,
+      }),
+    );
+    flow.remove();
+    window.dispatchEvent(
+      new MouseEvent('pointermove', {
+        bubbles: true,
+        clientX: 500,
+        clientY: 500,
+      }),
+    );
+    expect(flow.nodes[0].measured?.width).toBe(120);
+  });
+
+  test('LitNodeToolbar flips to bottom near top canvas edge, flips to top near bottom edge, and clears handles', async () => {
+    const tagName = 'test-adaptive-toolbar-node';
+    if (!customElements.get(tagName)) {
+      class TestAdaptiveToolbarNode extends LitElement {
+        createRenderRoot() {
+          return this;
+        }
+        nodeId = '';
+        selected = false;
+        data: any = {};
+        render() {
+          return html`
+            <lit-node
+              .nodeId="${this.nodeId}"
+              ?selected="${this.selected}"
+              orientation="vertical"
+              label="${this.data?.label || ''}"
+            ></lit-node>
+            <lit-node-toolbar
+              position="${this.data?.toolbarPosition || 'top'}"
+              align="${this.data?.toolbarAlign || 'center'}"
+              .offset="${this.data?.toolbarOffset ?? 10}"
+            >
+              <button type="button">Action</button>
+            </lit-node-toolbar>
+          `;
+        }
+      }
+      customElements.define(tagName, TestAdaptiveToolbarNode);
+    }
+
+    const flow = await fixture<LitFlow>(html`<lit-flow></lit-flow>`);
+    (flow as any)._width = 800;
+    (flow as any)._height = 600;
+    flow.nodeTypes = {adaptive: tagName};
+    flow.nodes = [
+      {
+        id: 'top-node',
+        type: 'adaptive',
+        position: {x: 200, y: 12},
+        width: 150,
+        height: 60,
+        measured: {width: 150, height: 60},
+        selected: true,
+        data: {
+          label: 'Near Top',
+          toolbarPosition: Position.Top,
+          toolbarOffset: 4,
+        },
+      },
+    ];
+    await flow.updateComplete;
+    const adaptiveNodeEl = flow.shadowRoot?.querySelector(
+      '.xyflow__node[data-id="top-node"]',
+    ) as LitElement;
+    await adaptiveNodeEl.updateComplete;
+    const innerLitNode = adaptiveNodeEl.querySelector('lit-node') as LitElement;
+    await innerLitNode.updateComplete;
+    flow.viewport = {x: 0, y: 0, zoom: 1};
+
+    const portal = flow.shadowRoot?.querySelector(
+      '.xyflow__node-toolbars lit-node-toolbar[data-portal]',
+    ) as HTMLElement;
+    expect(portal).not.toBeNull();
+    // Near top edge (y=12 < 36+8), flips to bottom and bumps offset from 4 to 8 to clear bottom handle
+    expect(portal.dataset.position).toBe(Position.Bottom);
+    expect(portal.style.transform).toBe(
+      getNodeToolbarTransform(
+        {x: 200, y: 12, width: 150, height: 60},
+        {x: 0, y: 0, zoom: 1},
+        Position.Bottom,
+        8,
+        'center',
+      ),
+    );
+
+    // Panning down gives room at top -> flips back to top with handle clearance (offset >= 8)
+    flow.viewport = {x: 0, y: 120, zoom: 1};
+    expect(portal.dataset.position).toBe(Position.Top);
+    expect(portal.style.transform).toBe(
+      getNodeToolbarTransform(
+        {x: 200, y: 12, width: 150, height: 60},
+        {x: 0, y: 120, zoom: 1},
+        Position.Top,
+        8,
+        'center',
+      ),
+    );
+
+    // Near bottom edge with bottom position -> flips to top
+    flow.nodes = [
+      {
+        id: 'top-node',
+        type: 'adaptive',
+        position: {x: 200, y: 530},
+        width: 150,
+        height: 60,
+        measured: {width: 150, height: 60},
+        selected: true,
+        data: {
+          label: 'Near Bottom',
+          toolbarPosition: Position.Bottom,
+          toolbarOffset: 10,
+        },
+      },
+    ];
+    await flow.updateComplete;
+    flow.viewport = {x: 0, y: 0, zoom: 1};
+    expect(portal.dataset.position).toBe(Position.Top);
+  });
+});
+
+describe('Imperative overlay updates and zero-allocation marquee selection', () => {
+  afterEach(() => {
+    document.body.innerHTML = '';
+  });
+
+  test('connection drag moves and viewport auto-pan trigger 0 LitFlow.render() calls while updating .xyflow__connection-path', async () => {
+    const flow = await fixture<LitFlow>(html`<lit-flow></lit-flow>`);
+    flow.nodes = [
+      {
+        id: '1',
+        type: 'input',
+        position: {x: 40, y: 40},
+        measured: {width: 120, height: 40},
+        data: {label: 'Source'},
+      },
+      {
+        id: '2',
+        type: 'output',
+        position: {x: 320, y: 160},
+        measured: {width: 120, height: 40},
+        data: {label: 'Target'},
+      },
+    ];
+    await flow.updateComplete;
+
+    const renderSpy = vi.spyOn(flow, 'render');
+
+    // Simulate 10 pointer moves during an active connection preview
+    for (let i = 1; i <= 10; i++) {
+      (flow as any)._updateConnectionInProgress({
+        inProgress: true,
+        isValid: null,
+        from: {x: 100, y: 80},
+        fromPosition: Position.Bottom,
+        to: {x: 100 + i * 20, y: 80 + i * 12},
+        toPosition: Position.Top,
+      });
+      await flow.updateComplete;
+    }
+
+    const path = flow.shadowRoot?.querySelector(
+      '.xyflow__connection-path',
+    ) as SVGPathElement | null;
+    expect(path).not.toBeNull();
+    expect(path?.getAttribute('d')).toMatch(/300[,\s]+200$/);
+    expect(path?.getAttribute('stroke')).toContain('--md-sys-color-outline');
+    expect(renderSpy).toHaveBeenCalledTimes(0);
+
+    // Viewport pan/zoom during active connection drag updates flow-space endpoint with 0 renders
+    flow.viewport = {x: 100, y: 40, zoom: 2};
+    await flow.updateComplete;
+    // (300 - 100) / 2 = 100, (200 - 40) / 2 = 80
+    expect(path?.getAttribute('d')).toMatch(/100[,\s]+80$/);
+    expect(renderSpy).toHaveBeenCalledTimes(0);
+
+    // Cancelling connection hides the overlay with 0 renders
+    (flow as any)._clearConnectionInProgress();
+    await flow.updateComplete;
+    expect(
+      flow.shadowRoot?.querySelector('.xyflow__connection-path'),
+    ).toBeNull();
+    expect(renderSpy).toHaveBeenCalledTimes(0);
+
+    // Direct signal writes update the overlay via the signal watcher with 0 renders
+    (flow as any)._state.transform.set([0, 0, 1]);
+    (flow as any)._state.connectionInProgress.set({
+      inProgress: true,
+      isValid: true,
+      from: {x: 10, y: 20},
+      fromPosition: Position.Right,
+      to: {x: 210, y: 120},
+      toPosition: Position.Left,
+    });
+    await flow.updateComplete;
+    const watchedPath = flow.shadowRoot?.querySelector(
+      '.xyflow__connection-path',
+    );
+    expect(watchedPath).not.toBeNull();
+    expect(watchedPath?.getAttribute('d')).toMatch(/210[,\s]+120$/);
+    expect(watchedPath?.getAttribute('stroke')).toContain(
+      '--lit-flow-connection-valid',
+    );
+    expect(renderSpy).toHaveBeenCalledTimes(0);
+
+    // Disconnecting cleans up the watcher
+    flow.remove();
+    expect((flow as any)._connectionWatcher).toBeUndefined();
+  });
+
+  test('empty-space marquee drag triggers 0 LitFlow.render() calls while updating .xyflow__selection and cleans up on pointer up and disconnect', async () => {
+    const flow = await fixture<LitFlow>(
+      html`<lit-flow selection-mode="select"></lit-flow>`,
+    );
+    flow.nodes = [
+      {
+        id: '1',
+        position: {x: 400, y: 400},
+        measured: {width: 120, height: 50},
+        data: {label: 'Far Node'},
+      },
+    ];
+    await flow.updateComplete;
+
+    const renderer = flow.shadowRoot?.querySelector(
+      '.xyflow__renderer',
+    ) as HTMLElement;
+    vi.spyOn(renderer, 'getBoundingClientRect').mockReturnValue({
+      left: 0,
+      top: 0,
+      right: 800,
+      bottom: 600,
+      width: 800,
+      height: 600,
+      x: 0,
+      y: 0,
+      toJSON: () => ({}),
+    });
+    const setCaptureSpy = vi.fn();
+    const releaseCaptureSpy = vi.fn();
+    renderer.setPointerCapture = setCaptureSpy;
+    renderer.releasePointerCapture = releaseCaptureSpy;
+
+    const renderSpy = vi.spyOn(flow, 'render');
+    const onSelectionChange = vi.fn();
+    const onChange = vi.fn();
+    flow.addEventListener('selection-change', onSelectionChange);
+    flow.addEventListener('change', onChange);
+
+    renderer.dispatchEvent(
+      new MouseEvent('pointerdown', {
+        bubbles: true,
+        composed: true,
+        button: 0,
+        clientX: 20,
+        clientY: 20,
+      }),
+    );
+    for (let i = 1; i <= 10; i++) {
+      renderer.dispatchEvent(
+        new MouseEvent('pointermove', {
+          bubbles: true,
+          composed: true,
+          button: 0,
+          clientX: 20 + i * 10,
+          clientY: 20 + i * 8,
+        }),
+      );
+      await flow.updateComplete;
+    }
+
+    const selBox = flow.shadowRoot?.querySelector(
+      '.xyflow__selection',
+    ) as HTMLElement | null;
+    expect(selBox).not.toBeNull();
+    expect(selBox?.style.transform).toBe('translate(20px, 20px)');
+    expect(selBox?.style.width).toBe('100px');
+    expect(selBox?.style.height).toBe('80px');
+    expect(renderSpy).toHaveBeenCalledTimes(0);
+    expect(onSelectionChange).not.toHaveBeenCalled();
+    expect(onChange).not.toHaveBeenCalled();
+    expect(setCaptureSpy).toHaveBeenCalledTimes(1);
+
+    renderer.dispatchEvent(
+      new MouseEvent('pointerup', {
+        bubbles: true,
+        composed: true,
+        button: 0,
+        clientX: 120,
+        clientY: 100,
+      }),
+    );
+    await flow.updateComplete;
+
+    expect(flow.shadowRoot?.querySelector('.xyflow__selection')).toBeNull();
+    expect(releaseCaptureSpy).toHaveBeenCalledTimes(1);
+    expect(renderSpy).toHaveBeenCalledTimes(0);
+
+    // Start another drag and disconnect mid-drag: pointer capture and overlay must clean up
+    renderer.dispatchEvent(
+      new MouseEvent('pointerdown', {
+        bubbles: true,
+        composed: true,
+        button: 0,
+        clientX: 10,
+        clientY: 10,
+      }),
+    );
+    expect(flow.shadowRoot?.querySelector('.xyflow__selection')).not.toBeNull();
+    flow.remove();
+    expect(releaseCaptureSpy).toHaveBeenCalledTimes(2);
+    expect(flow.shadowRoot?.querySelector('.xyflow__selection')).toBeNull();
+  });
+
+  test('marquee sweep emits selection-change only when selected set changes and never calls _setupDrags()', async () => {
+    const flow = await fixture<LitFlow>(
+      html`<lit-flow selection-mode="select"></lit-flow>`,
+    );
+    flow.nodes = [
+      {
+        id: '1',
+        position: {x: 50, y: 50},
+        measured: {width: 100, height: 40},
+        data: {label: 'One'},
+      },
+      {
+        id: '2',
+        position: {x: 200, y: 50},
+        measured: {width: 100, height: 40},
+        data: {label: 'Two'},
+      },
+      {
+        id: '3',
+        position: {x: 500, y: 400},
+        measured: {width: 100, height: 40},
+        data: {label: 'Three'},
+      },
+    ];
+    flow.edges = [{id: 'e1-2', source: '1', target: '2'}];
+    await flow.updateComplete;
+
+    const renderer = flow.shadowRoot?.querySelector(
+      '.xyflow__renderer',
+    ) as HTMLElement;
+    vi.spyOn(renderer, 'getBoundingClientRect').mockReturnValue({
+      left: 0,
+      top: 0,
+      right: 800,
+      bottom: 600,
+      width: 800,
+      height: 600,
+      x: 0,
+      y: 0,
+      toJSON: () => ({}),
+    });
+    renderer.setPointerCapture = vi.fn();
+    renderer.releasePointerCapture = vi.fn();
+
+    const setupDragsSpy = vi.spyOn(flow as any, '_setupDrags');
+    const selectionEvents: CustomEvent[] = [];
+    const changeEvents: CustomEvent[] = [];
+    flow.addEventListener('selection-change', (e) =>
+      selectionEvents.push(e as CustomEvent),
+    );
+    flow.addEventListener('change', (e) => changeEvents.push(e as CustomEvent));
+
+    // Start marquee at (40, 40)
+    renderer.dispatchEvent(
+      new MouseEvent('pointerdown', {
+        bubbles: true,
+        composed: true,
+        button: 0,
+        clientX: 40,
+        clientY: 40,
+      }),
+    );
+
+    // Move inside node 1 -> selects node 1 (1st selection-change)
+    renderer.dispatchEvent(
+      new MouseEvent('pointermove', {
+        bubbles: true,
+        composed: true,
+        button: 0,
+        clientX: 80,
+        clientY: 70,
+      }),
+    );
+    await flow.updateComplete;
+    expect(selectionEvents).toHaveLength(1);
+    expect(changeEvents).toHaveLength(1);
+    expect(selectionEvents[0].detail.nodes.map((n: any) => n.id)).toEqual([
+      '1',
+    ]);
+    expect(selectionEvents[0].detail.edges).toEqual([]);
+
+    // Move slightly further while still only intersecting node 1 -> no new events
+    renderer.dispatchEvent(
+      new MouseEvent('pointermove', {
+        bubbles: true,
+        composed: true,
+        button: 0,
+        clientX: 120,
+        clientY: 85,
+      }),
+    );
+    await flow.updateComplete;
+    expect(selectionEvents).toHaveLength(1);
+    expect(changeEvents).toHaveLength(1);
+
+    // Expand over node 2 as well -> selects node 1, node 2, and edge e1-2 (2nd selection-change)
+    renderer.dispatchEvent(
+      new MouseEvent('pointermove', {
+        bubbles: true,
+        composed: true,
+        button: 0,
+        clientX: 260,
+        clientY: 110,
+      }),
+    );
+    await flow.updateComplete;
+    expect(selectionEvents).toHaveLength(2);
+    expect(changeEvents).toHaveLength(2);
+    expect(selectionEvents[1].detail.nodes.map((n: any) => n.id)).toEqual([
+      '1',
+      '2',
+    ]);
+    expect(selectionEvents[1].detail.edges.map((e: any) => e.id)).toEqual([
+      'e1-2',
+    ]);
+
+    // Internal nodeLookup must reflect updated selection for subsequent multi-node drag
+    expect((flow as any)._state.nodeLookup.get('1')?.selected).toBe(true);
+    expect((flow as any)._state.nodeLookup.get('2')?.selected).toBe(true);
+    expect((flow as any)._state.nodeLookup.get('3')?.selected).toBeFalsy();
+
+    // Pointer up at same location -> no duplicate selection-change
+    renderer.dispatchEvent(
+      new MouseEvent('pointerup', {
+        bubbles: true,
+        composed: true,
+        button: 0,
+        clientX: 260,
+        clientY: 110,
+      }),
+    );
+    await flow.updateComplete;
+    expect(selectionEvents).toHaveLength(2);
+    expect(changeEvents).toHaveLength(2);
+
+    // _setupDrags() must NEVER have been invoked during marquee selection
+    expect(setupDragsSpy).not.toHaveBeenCalled();
   });
 });
 

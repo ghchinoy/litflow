@@ -5,144 +5,281 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>LitFlow Examples</title>
     <link rel="icon" href="shared/favicon.svg" type="image/svg+xml" />
-    <style>
-        body {
-            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
-            padding: 2rem;
-            line-height: 1.5;
-            max-width: 1400px;
-            margin: 0 auto;
-            background-color: #f4f4f9;
-        }
-        h1 { color: #333; }
-        ul { list-style: none; padding: 0; }
-        li {
-            background: white;
-            margin-bottom: 1rem;
-            padding: 1rem;
-            border-radius: 8px;
-            box-shadow: 0 2px 4px rgba(0,0,0,0.05);
-            transition: transform 0.2s;
-        }
-        li:hover { transform: translateY(-2px); }
-        a {
-            text-decoration: none;
-            color: #007bff;
-            font-weight: bold;
-            font-size: 1.2rem;
-        }
-        p { color: #666; margin: 0.5rem 0 0; }
-    </style>
+    <link rel="stylesheet" href="../docs/src/public/style.css">
 </head>
 <body>
-    <h1>LitFlow Examples</h1>
-    <p>Explore various implementations of xyflow with Lit WebComponents.</p>
-    <hr>
-    <ul>
-        <li>
-            <a href="basic/index.html">Basic Flow</a>
-            <p>A simple graph with standard nodes and edges.</p>
-        </li>
-        <li>
-            <a href="overview/index.html">Overview</a>
-            <p>A comprehensive example showing various node types and features.</p>
-        </li>
-        <li>
-            <a href="multiple-handles/index.html">Multiple Handles</a>
-            <p>Nodes with multiple input and output ports.</p>
-        </li>
-        <li>
-            <a href="dynamic-interactivity/index.html">Dynamic Interactivity</a>
-            <p>Add and remove nodes and edges dynamically.</p>
-        </li>
-        <li>
-            <a href="custom-nodes/index.html">Custom Nodes</a>
-            <p>Build complex nodes with internal state and custom Lit templates.</p>
-        </li>
-        <li>
-            <a href="custom-edges/index.html">Custom Edges</a>
-            <p>Demonstrate different edge types: Bezier, SmoothStep, Step, and Straight.</p>
-        </li>
-        <li>
-            <a href="subflows/index.html">Subflows (Parent/Child)</a>
-            <p>Nested nodes and parent-child relationships with group collapse/expand.</p>
-        </li>
-        <li>
-            <a href="static-display/index.html">Static Documentation Display (Read-only)</a>
-            <p>Read-only graph for documentation with disabled interactions.</p>
-        </li>
-        <li>
-            <a href="drag-and-drop/index.html">Drag & Drop (Palette to Canvas)</a>
-            <p>Interactive palette for dragging new nodes onto the canvas.</p>
-        </li>
-        <li>
-            <a href="edge-markers/index.html">Edge Markers (Arrowheads)</a>
-            <p>Showcasing arrowheads, bidirectional edges, and edge labels.</p>
-        </li>
-        <li>
-            <a href="marquee-selection/index.html">Marquee Selection (Bulk Select)</a>
-            <p>Select multiple nodes and edges by dragging a selection box.</p>
-        </li>
-        <li>
-            <a href="designer/index.html">Inspector Designer</a>
-            <p>A dual-pane authoring tool with live JSON sync and two-way binding.</p>
-        </li>
-        <li>
-            <a href="designer/resizer.html">Node Resizer & Toolbar</a>
-            <p>Interactive node manipulation with drag-to-resize and contextual action toolbars.</p>
-        </li>
-        <li>
-            <a href="auto-layout/index.html">Zero-Config Automatic Layout</a>
-            <p>Automatically arrange nodes from topological data using Hierarchical, Organic, or Tree strategies.</p>
-        </li>
-        <li>
-            <a href="layout-adapters/index.html">Pluggable Layout Adapters &amp; Compound Dagre</a>
-            <p>Register custom sync/async <code>LayoutAdapter</code> engines (deterministic binary tree) and auto-layout nested <code>parentId</code> compound DAGs.</p>
-        </li>
-        <li>
-            <a href="dynamic-layout/index.html">Dynamic Orientation (LR/TB)</a>
-            <p>Toggle between horizontal and vertical layouts. Handles and edges adapt automatically.</p>
-        </li>
-        <li>
-            <a href="org-chart/index.html">Organizational Chart (Tree Layout)</a>
-            <p>A specialized layout for strict parent-child relationships using D3-Hierarchy.</p>
-        </li>
-        <li>
-            <a href="subgraph-isolation/index.html">Subgraph Isolation API</a>
-            <p>Focus on specific parts of a graph by isolating connected nodes and edges.</p>
-        </li>
-        <li>
-            <a href="schema-node/index.html">Schema-Driven Node</a>
-            <p>Demonstrates dynamic node rendering based on Breadboard-compatible JSON Schema.</p>
-        </li>
-        <li>
-            <a href="validation/index.html">Connection Validation & Snap-to-Grid</a>
-            <p>Enforce custom <code>isValidConnection</code> rules with live visual feedback and snap-to-grid dragging.</p>
-        </li>
-        <li>
-            <a href="theming/index.html">Theming & Dark Mode</a>
-            <p>Switch between built-in <code>color-mode</code> (light/dark/system) and custom <code>--lit-flow-*</code> CSS token themes.</p>
-        </li>
-        <li>
-            <a href="keyhive-inspector/index.html">Pointer &amp; Hover Inspector (Keyhive BeeKEM / Keyline)</a>
-            <p>Demonstrates composed node, edge, and pane pointer, hover, and contextmenu events with hover-to-inspect BeeKEM paths and click-to-trace Keyline certificate routes. Inspired by <a href="https://www.inkandswitch.com/">Ink &amp; Switch</a> and the <a href="https://github.com/inkandswitch/keyhive">Keyhive</a> project.</p>
-        </li>
-        <li>
-            <a href="authority-multigraph/index.html">Authority Multigraph (Keyhive Keyline)</a>
-            <p>Parallel bidirectional edges, self-loops, and sanitized live vs. revoked edge styling credited to Ink &amp; Switch Keyhive Keyline.</p>
-        </li>
-        <li>
-            <a href="causal-encryption/index.html">Causal Encryption DAG (Keyhive Nested Groups)</a>
-            <p>3-level nested <code>&lt;lit-group-node&gt;</code> containers (Block → Ancestors → Ancestor → Pointer/Key) with progressive reveal, non-mutating edge proxying, and recursive <code>expandParent</code>. Inspired by <a href="https://www.inkandswitch.com/">Ink &amp; Switch</a> and <a href="https://github.com/inkandswitch/keyhive/blob/main/design/causal_encryption.md">Keyhive</a>.</p>
-        </li>
-        <li>
-            <a href="keyhive-beekem-paths/index.html">BeeKEM Direct Path &amp; Copath Emphasis (Keyhive)</a>
-            <p>Declarative <code>highlightedNodeIds</code> / <code>highlightedEdgeIds</code> and non-destructive <code>focusSubgraph</code> dim mode stepping through BeeKEM tree encryption paths, credited to Ink &amp; Switch Keyhive.</p>
-        </li>
-        <li>
-            <a href="floating-edges/index.html">Floating Edges (Radial &amp; Organic Authority Graph)</a>
-            <p>Dynamic perimeter attachment along circular and rectangular node borders with <code>edge-routing="floating"</code>, credited to React Flow <code>FloatingEdges</code> and Ink &amp; Switch Keyhive <code>keyline-granovetter.svg</code>.</p>
-        </li>
-    </ul>
+    <header>
+        <div class="header-content">
+            <nav aria-label="Primary">
+                <a href="index.html">LitFlow Examples</a>
+            </nav>
+            <div class="project-meta">
+                <span>Local Dev</span>
+            </div>
+        </div>
+    </header>
+    <main>
+        <section class="examples-gallery" aria-labelledby="examples-heading">
+            <div class="examples-hero">
+                <h1 id="examples-heading">LitFlow Examples</h1>
+                <p class="examples-subtitle" id="examples-subtitle">Explore various implementations of xyflow with Lit WebComponents.</p>
+            </div>
+
+            <div class="examples-controls">
+                <div class="examples-search-row">
+                    <label for="examples-search" class="sr-only">Search examples by title, capability, or keyword</label>
+                    <input
+                        id="examples-search"
+                        class="examples-search-input"
+                        type="search"
+                        placeholder="Search examples (e.g., layout, hover, inspector, subflows, theming)..."
+                        autocomplete="off"
+                        spellcheck="false"
+                    >
+                    <button type="button" id="examples-reset-inline" class="examples-reset-btn" hidden>Clear filters</button>
+                </div>
+
+                <div class="examples-filter-row">
+                    <span class="filter-label" id="category-filter-label">Category</span>
+                    <div id="category-filters" class="filter-group" role="group" aria-labelledby="category-filter-label"></div>
+                </div>
+
+                <div class="examples-filter-row">
+                    <span class="filter-label" id="difficulty-filter-label">Difficulty</span>
+                    <div id="difficulty-filters" class="filter-group" role="group" aria-labelledby="difficulty-filter-label"></div>
+                </div>
+
+                <p id="examples-status" class="examples-status" aria-live="polite">Loading examples…</p>
+            </div>
+
+            <ul id="examples-grid" class="examples-grid"></ul>
+
+            <div id="examples-empty" class="examples-empty" role="status" hidden>
+                <p>No examples match your current search and filter selection.</p>
+                <button type="button" id="examples-reset-empty" class="examples-reset-btn">Reset filters</button>
+            </div>
+        </section>
+    </main>
+
+    <script type="module">
+        const searchInput = document.getElementById('examples-search');
+        const subtitleEl = document.getElementById('examples-subtitle');
+        const statusEl = document.getElementById('examples-status');
+        const emptyEl = document.getElementById('examples-empty');
+        const gridEl = document.getElementById('examples-grid');
+        const categoryGroupEl = document.getElementById('category-filters');
+        const difficultyGroupEl = document.getElementById('difficulty-filters');
+        const resetInlineBtn = document.getElementById('examples-reset-inline');
+        const resetEmptyBtn = document.getElementById('examples-reset-empty');
+
+        let activeCategory = 'all';
+        let activeDifficulty = 'all';
+        let cards = [];
+        let categoryButtons = [];
+        let difficultyButtons = [];
+
+        function capitalize(value) {
+            return value ? value.charAt(0).toUpperCase() + value.slice(1) : '';
+        }
+
+        function setPressed(buttons, activeAttr, activeValue) {
+            for (const btn of buttons) {
+                btn.setAttribute('aria-pressed', String(btn.dataset[activeAttr] === activeValue));
+            }
+        }
+
+        function applyFilters() {
+            const rawQuery = (searchInput.value || '').trim().toLowerCase();
+            const terms = rawQuery ? rawQuery.split(/\s+/) : [];
+            let visibleCount = 0;
+
+            for (const card of cards) {
+                const matchesCategory = activeCategory === 'all' || card.dataset.category === activeCategory;
+                const matchesDifficulty = activeDifficulty === 'all' || card.dataset.difficulty === activeDifficulty;
+                const haystack = card.dataset.search || '';
+                const matchesQuery = terms.every((term) => haystack.includes(term));
+                const visible = matchesCategory && matchesDifficulty && matchesQuery;
+                card.hidden = !visible;
+                if (visible) visibleCount += 1;
+            }
+
+            statusEl.textContent = `Showing ${visibleCount} of ${cards.length} examples`;
+            emptyEl.hidden = visibleCount > 0;
+            resetInlineBtn.hidden = activeCategory === 'all' && activeDifficulty === 'all' && rawQuery === '';
+        }
+
+        function resetFilters() {
+            activeCategory = 'all';
+            activeDifficulty = 'all';
+            searchInput.value = '';
+            setPressed(categoryButtons, 'category', 'all');
+            setPressed(difficultyButtons, 'difficulty', 'all');
+            applyFilters();
+            searchInput.focus();
+        }
+
+        function buildChip({label, attrName, attrValue, pressed, extraClass = '', count = null}) {
+            const btn = document.createElement('button');
+            btn.type = 'button';
+            btn.className = extraClass ? `filter-chip ${extraClass}` : 'filter-chip';
+            btn.dataset[attrName] = attrValue;
+            btn.setAttribute('aria-pressed', String(pressed));
+            btn.append(document.createTextNode(label));
+            if (count !== null) {
+                const badge = document.createElement('span');
+                badge.className = 'filter-count';
+                badge.textContent = String(count);
+                btn.append(document.createTextNode(' '), badge);
+            }
+            return btn;
+        }
+
+        function buildCard(item) {
+            const li = document.createElement('li');
+            li.className = 'example-card';
+            li.dataset.category = item.category;
+            li.dataset.difficulty = item.difficulty;
+            li.dataset.search = [
+                item.title,
+                item.description,
+                item.category,
+                item.difficulty,
+                item.slug,
+                ...(item.tags || []),
+            ]
+                .join(' ')
+                .toLowerCase();
+
+            const meta = document.createElement('div');
+            meta.className = 'example-card-meta';
+
+            const categorySpan = document.createElement('span');
+            categorySpan.className = 'example-category';
+            categorySpan.textContent = item.category;
+
+            const diffSpan = document.createElement('span');
+            diffSpan.className = `badge-difficulty badge-difficulty--${item.difficulty}`;
+            diffSpan.textContent = capitalize(item.difficulty);
+
+            meta.append(categorySpan, diffSpan);
+
+            const heading = document.createElement('h2');
+            heading.className = 'example-card-title';
+            const link = document.createElement('a');
+            link.className = 'example-card-link';
+            link.href = item.entry;
+            link.textContent = item.title;
+            heading.append(link);
+
+            const desc = document.createElement('p');
+            desc.className = 'example-card-desc';
+            desc.textContent = item.description;
+
+            const tagsWrap = document.createElement('div');
+            tagsWrap.className = 'example-tags';
+            tagsWrap.setAttribute('aria-label', 'Capabilities');
+            for (const tag of item.tags || []) {
+                const tagEl = document.createElement('span');
+                tagEl.className = 'example-tag';
+                tagEl.textContent = tag;
+                tagsWrap.append(tagEl);
+            }
+
+            li.append(meta, heading, desc, tagsWrap);
+            return li;
+        }
+
+        async function init() {
+            try {
+                const response = await fetch('./manifest.json');
+                if (!response.ok) {
+                    throw new Error(`HTTP ${response.status}`);
+                }
+                const items = await response.json();
+                const categories = [...new Set(items.map((item) => item.category))];
+                const difficulties = ['beginner', 'intermediate', 'advanced'].filter((d) =>
+                    items.some((item) => item.difficulty === d)
+                );
+
+                subtitleEl.textContent = `Explore the capabilities of LitFlow through ${items.length} live interactive examples.`;
+
+                const allCategoryBtn = buildChip({
+                    label: 'All',
+                    attrName: 'category',
+                    attrValue: 'all',
+                    pressed: true,
+                    count: items.length,
+                });
+                categoryGroupEl.append(allCategoryBtn);
+                for (const category of categories) {
+                    categoryGroupEl.append(
+                        buildChip({
+                            label: category,
+                            attrName: 'category',
+                            attrValue: category,
+                            pressed: false,
+                        })
+                    );
+                }
+
+                difficultyGroupEl.append(
+                    buildChip({
+                        label: 'All levels',
+                        attrName: 'difficulty',
+                        attrValue: 'all',
+                        pressed: true,
+                    })
+                );
+                for (const level of difficulties) {
+                    difficultyGroupEl.append(
+                        buildChip({
+                            label: capitalize(level),
+                            attrName: 'difficulty',
+                            attrValue: level,
+                            pressed: false,
+                            extraClass: 'filter-chip--difficulty',
+                        })
+                    );
+                }
+
+                const fragment = document.createDocumentFragment();
+                cards = items.map((item) => {
+                    const card = buildCard(item);
+                    fragment.append(card);
+                    return card;
+                });
+                gridEl.append(fragment);
+
+                categoryButtons = Array.from(categoryGroupEl.querySelectorAll('[data-category]'));
+                difficultyButtons = Array.from(difficultyGroupEl.querySelectorAll('[data-difficulty]'));
+
+                for (const btn of categoryButtons) {
+                    btn.addEventListener('click', () => {
+                        activeCategory = btn.dataset.category || 'all';
+                        setPressed(categoryButtons, 'category', activeCategory);
+                        applyFilters();
+                    });
+                }
+
+                for (const btn of difficultyButtons) {
+                    btn.addEventListener('click', () => {
+                        activeDifficulty = btn.dataset.difficulty || 'all';
+                        setPressed(difficultyButtons, 'difficulty', activeDifficulty);
+                        applyFilters();
+                    });
+                }
+
+                searchInput.addEventListener('input', applyFilters);
+                resetInlineBtn.addEventListener('click', resetFilters);
+                resetEmptyBtn.addEventListener('click', resetFilters);
+
+                applyFilters();
+            } catch (err) {
+                statusEl.textContent = `Unable to load examples manifest (${err.message}).`;
+            }
+        }
+
+        init();
+    </script>
 </body>
 </html>
