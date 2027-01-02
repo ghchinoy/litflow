@@ -53,10 +53,6 @@
 
       .title-group .credit a {
         color: var(--primary);
-        text-decoration: none;
-      }
-
-      .title-group .credit a:hover {
         text-decoration: underline;
       }
 
@@ -131,12 +127,16 @@
       }
 
       .step-list {
+        list-style: none;
+        margin: 0;
+        padding: 0;
         display: flex;
         flex-direction: column;
         gap: 6px;
       }
 
       .step-item {
+        width: 100%;
         text-align: left;
         padding: 8px 10px;
         border-radius: 6px;
@@ -214,10 +214,6 @@
 
       .attribution a {
         color: var(--primary);
-        text-decoration: none;
-      }
-
-      .attribution a:hover {
         text-decoration: underline;
       }
     </style>
@@ -274,7 +270,7 @@
         </div>
 
         <aside class="sidebar" aria-label="BeeKEM step walkthrough">
-          <div class="step-list" id="step-list" role="list"></div>
+          <ol class="step-list" id="step-list"></ol>
 
           <section class="detail-card" aria-live="polite">
             <h2 id="step-title">Full BeeKEM Tree</h2>
@@ -462,25 +458,37 @@
       ];
 
       let activeStep = 0;
+      const stepButtons = [];
 
       function formatViewport() {
         const vp = flow.getViewport();
         return `x=${Math.round(vp.x)}, y=${Math.round(vp.y)}, zoom=${vp.zoom.toFixed(2)}`;
       }
 
-      function renderStepButtons() {
+      function initStepButtons() {
         stepListEl.innerHTML = '';
+        stepButtons.length = 0;
         STEPS.forEach((step, idx) => {
+          const li = document.createElement('li');
           const btn = document.createElement('button');
           btn.type = 'button';
           btn.className = 'step-item';
           btn.dataset.step = String(idx);
-          if (idx === activeStep) {
-            btn.setAttribute('aria-current', 'step');
-          }
           btn.innerHTML = `<strong>${step.title}</strong><span>${step.subtitle}</span>`;
           btn.addEventListener('click', () => applyStep(idx));
-          stepListEl.appendChild(btn);
+          li.appendChild(btn);
+          stepListEl.appendChild(li);
+          stepButtons.push(btn);
+        });
+      }
+
+      function updateStepButtons() {
+        stepButtons.forEach((btn, idx) => {
+          if (idx === activeStep) {
+            btn.setAttribute('aria-current', 'step');
+          } else {
+            btn.removeAttribute('aria-current');
+          }
         });
       }
 
@@ -499,7 +507,7 @@
         flow.highlightedEdgeIds = step.edgeIds;
         prevBtn.disabled = activeStep === 0;
         nextBtn.disabled = activeStep === STEPS.length - 1;
-        renderStepButtons();
+        updateStepButtons();
         updateMetadata(step.title, step.description, step.nodeIds, step.edgeIds);
       }
 
@@ -509,7 +517,7 @@
       focusLeftBtn.addEventListener('click', () => {
         activeStep = -1;
         flow.focusSubgraph('n0', 'downstream', {mode: 'dim'});
-        renderStepButtons();
+        updateStepButtons();
         prevBtn.disabled = false;
         nextBtn.disabled = false;
         updateMetadata(
@@ -525,6 +533,7 @@
         applyStep(0);
       });
 
+      initStepButtons();
       applyStep(0);
       setTimeout(() => {
         flow.fitView({padding: 120, duration: 0});
