@@ -68,6 +68,7 @@ import {
 import {m3Tokens} from './theme';
 import {FlowDiagnostics} from './diagnostics';
 import './lit-node';
+import './lit-group-node';
 import {
   renderBaseEdge,
   type EdgeLabelDescriptor,
@@ -262,6 +263,48 @@ interface ScreenBox {
   bottom: number;
 }
 
+export interface GroupSize {
+  width: number;
+  height: number;
+}
+
+export type ParentPadding =
+  | number
+  | {
+      top?: number;
+      right?: number;
+      bottom?: number;
+      left?: number;
+    };
+
+export interface LitFlowNode<
+  T extends Record<string, unknown> = Record<string, unknown>,
+> extends NodeBase<T> {
+  collapsed?: boolean;
+  collapsedSize?: GroupSize;
+  expandParent?: boolean;
+  parentPadding?: ParentPadding;
+  resizable?: boolean;
+  orientation?: 'vertical' | 'horizontal';
+  style?: Record<string, string | number | undefined>;
+}
+
+export interface GroupCollapseEventDetail {
+  id: string;
+  collapsed: boolean;
+}
+
+export const DEFAULT_COLLAPSED_GROUP_SIZE: Readonly<GroupSize> = {
+  width: 180,
+  height: 80,
+};
+
+const DEFAULT_PARENT_PADDING = {
+  top: 44,
+  right: 20,
+  bottom: 20,
+  left: 20,
+};
 @customElement('lit-flow')
 export class LitFlow extends (
   SignalWatcher as <T extends Constructor<LitElement>>(base: T) => T
@@ -439,6 +482,12 @@ export class LitFlow extends (
 
       .xyflow__node[type='group'] > * {
         pointer-events: all;
+      }
+
+      .xyflow__node[type='group'][selected] {
+        border: none;
+        box-shadow: none;
+        margin: 0;
       }
 
       /* Remove default styling for schema nodes which handle their own layout */
@@ -825,6 +874,7 @@ export class LitFlow extends (
     default: 'lit-node',
     input: 'lit-node',
     output: 'lit-node',
+    group: 'lit-group-node',
   };
 
   @property({type: Object})
@@ -1136,7 +1186,19 @@ export class LitFlow extends (
   private _graphVersion = 0;
   private _hiddenNodeIds = new Set<string>();
   private _pendingFocusTarget:
-    {type: 'node'; id: string} | {type: 'renderer'} | null = null;
+    | {type: 'node'; id: string}
+    | {type: 'renderer'}
+    | null = null;
+  private _collapsedNodeIds = new Set<string>();
+  private _expandedGroupDimensions = new Map<
+    string,
+    {
+      width?: number;
+      height?: number;
+      styleWidth?: string | number;
+      styleHeight?: string | number;
+    }
+  >();
   private _pendingConnectHandle: {
     nodeId: string;
     handleId?: string | null;
@@ -1169,7 +1231,7 @@ export class LitFlow extends (
   private _height = 0;
 
   @property({type: Array})
-  set nodes(nodes: NodeBase[]) {
+  set nodes(nodes: LitFlowNode[]) {
     if (!Array.isArray(nodes)) return;
 
     if (!this._isApplyingLayoutResult) {
@@ -1184,19 +1246,90 @@ export class LitFlow extends (
         typeof n === 'object' &&
         !Array.isArray(n),
     );
-    const nodesWithPosition = validNodes.map((node) => ({
-      ...node,
-      data:
-        node.data !== null &&
-        node.data !== undefined &&
-        typeof node.data === 'object'
-          ? node.data
-          : {},
-      position:
-        node.position && typeof node.position === 'object'
-          ? node.position
-          : {x: 0, y: 0},
-    }));
+    const nodesWithPosition = validNodes.map((node) => {
+      const normalized: any = {
+        ...node,
+        data:
+          node.data !== null &&
+          node.data !== undefined &&
+          typeof node.data === 'object'
+            ? node.data
+            : {},
+        position:
+          node.position && typeof node.position === 'object'
+            ? node.position
+            : {x: 0, y: 0},
+      };
+
+      const isCollapsed = this._isNodeCollapsed(normalized);
+      const collapsedSize = this._getCollapsedSize(normalized);
+      if (isCollapsed) {
+        if (!this._expandedGroupDimensions.has(normalized.id)) {
+          const rawWidth = normalized.width;
+          const rawHeight = normalized.height;
+          const styleWidth = normalized.style?.width;
+          const styleHeight = normalized.style?.height;
+          if (
+            (typeof rawWidth === 'number' &&
+              rawWidth !== collapsedSize.width) ||
+            (typeof rawHeight === 'number' &&
+              rawHeight !== collapsedSize.height) ||
+            styleWidth !== undefined ||
+            styleHeight !== undefined
+          ) {
+            this._expandedGroupDimensions.set(normalized.id, {
+              width: typeof rawWidth === 'number' ? rawWidth : undefined,
+              height: typeof rawHeight === 'number' ? rawHeight : undefined,
+              styleWidth,
+              styleHeight,
+            });
+          }
+        }
+        normalized.width = collapsedSize.width;
+        normalized.height = collapsedSize.height;
+        if (normalized.style && typeof normalized.style === 'object') {
+          normalized.style = {
+            ...normalized.style,
+            width: `${collapsedSize.width}px`,
+            height: `${collapsedSize.height}px`,
+          };
+        }
+      } else if (this._expandedGroupDimensions.has(normalized.id)) {
+        const cached = this._expandedGroupDimensions.get(normalized.id)!;
+        if (
+          normalized.width === collapsedSize.width &&
+          normalized.height === collapsedSize.height
+        ) {
+          if (cached.width !== undefined) {
+            normalized.width = cached.width;
+          } else {
+            delete normalized.width;
+          }
+          if (cached.height !== undefined) {
+            normalized.height = cached.height;
+          } else {
+            delete normalized.height;
+          }
+          if (normalized.style && typeof normalized.style === 'object') {
+            const nextStyle = {...normalized.style};
+            if (cached.styleWidth !== undefined) {
+              nextStyle.width = cached.styleWidth;
+            } else {
+              delete nextStyle.width;
+            }
+            if (cached.styleHeight !== undefined) {
+              nextStyle.height = cached.styleHeight;
+            } else {
+              delete nextStyle.height;
+            }
+            normalized.style = nextStyle;
+          }
+        }
+        this._expandedGroupDimensions.delete(normalized.id);
+      }
+
+      return normalized as NodeBase;
+    });
 
     // If layout is enabled and any node is missing measurement, enter measuring mode
     const needsMeasurement =
@@ -1208,9 +1341,6 @@ export class LitFlow extends (
     }
 
     this._graphVersion++;
-    this._hiddenNodeIds = new Set(
-      nodesWithPosition.filter((n) => n.hidden).map((n) => n.id),
-    );
     this._userNodeMap.clear();
     for (const node of nodesWithPosition) {
       this._userNodeMap.set(node.id, node);
@@ -1229,11 +1359,12 @@ export class LitFlow extends (
       nodeOrigin: this._state.nodeOrigin,
       nodeExtent: this._state.nodeExtent,
     });
+    this._recomputeCollapsedHiddenIds(nodesWithPosition);
     this._notifyChange();
   }
 
-  get nodes() {
-    return this._state.nodes.get() || [];
+  get nodes(): LitFlowNode[] {
+    return (this._state.nodes.get() as LitFlowNode[]) || [];
   }
 
   private _notifyChange() {
@@ -1886,6 +2017,7 @@ export class LitFlow extends (
 
     const zoom = this._state.transform.get()[2] || 1;
     let anyUpdated = false;
+    const updatedIds: string[] = [];
 
     for (const {id, el} of filteredTargets) {
       if (id === this._resizingNodeId) continue;
@@ -1912,10 +2044,12 @@ export class LitFlow extends (
 
       this._measureNodeHandles(node, el, zoom);
 
+      updatedIds.push(id);
       anyUpdated = true;
     }
 
     if (anyUpdated) {
+      this._expandParentBounds(updatedIds);
       updateAbsolutePositions(
         this._state.nodeLookup,
         this._state.parentLookup,
@@ -2874,7 +3008,7 @@ export class LitFlow extends (
     );
 
     const visibleNodes = Array.from(this._state.nodeLookup.values()).filter(
-      (n) => !n.hidden,
+      (n) => !this._hiddenNodeIds.has(n.id),
     );
     if (visibleNodes.length === 0) return;
 
@@ -2994,6 +3128,424 @@ export class LitFlow extends (
     this.nodes = this.nodes.map((node) => ({...node, hidden: false}));
     this.edges = this.edges.map((edge) => ({...edge, hidden: false}));
     setTimeout(() => this.fitView(), 100);
+  }
+
+  private _isNodeCollapsed(node: NodeBase | undefined): boolean {
+    if (!node) return false;
+    const raw = (node as LitFlowNode).collapsed;
+    if (typeof raw === 'boolean') return raw;
+    return Boolean(
+      (node.data as Record<string, unknown> | undefined)?.collapsed,
+    );
+  }
+
+  private _getCollapsedSize(node: NodeBase | undefined): GroupSize {
+    const candidate =
+      (node as LitFlowNode | undefined)?.collapsedSize ??
+      ((node?.data as Record<string, unknown> | undefined)?.collapsedSize as
+        GroupSize | undefined);
+    if (
+      candidate &&
+      typeof candidate.width === 'number' &&
+      Number.isFinite(candidate.width) &&
+      candidate.width > 0 &&
+      typeof candidate.height === 'number' &&
+      Number.isFinite(candidate.height) &&
+      candidate.height > 0
+    ) {
+      return candidate;
+    }
+    return DEFAULT_COLLAPSED_GROUP_SIZE;
+  }
+
+  private _resolveParentPadding(
+    parentNode: NodeBase,
+    childNode: NodeBase,
+  ): {top: number; right: number; bottom: number; left: number} {
+    const raw =
+      (parentNode as LitFlowNode).parentPadding ??
+      (childNode as LitFlowNode).parentPadding;
+    if (typeof raw === 'number' && Number.isFinite(raw)) {
+      const p = Math.max(0, raw);
+      return {top: p, right: p, bottom: p, left: p};
+    }
+    if (raw && typeof raw === 'object') {
+      return {
+        top:
+          typeof raw.top === 'number' && Number.isFinite(raw.top)
+            ? Math.max(0, raw.top)
+            : DEFAULT_PARENT_PADDING.top,
+        right:
+          typeof raw.right === 'number' && Number.isFinite(raw.right)
+            ? Math.max(0, raw.right)
+            : DEFAULT_PARENT_PADDING.right,
+        bottom:
+          typeof raw.bottom === 'number' && Number.isFinite(raw.bottom)
+            ? Math.max(0, raw.bottom)
+            : DEFAULT_PARENT_PADDING.bottom,
+        left:
+          typeof raw.left === 'number' && Number.isFinite(raw.left)
+            ? Math.max(0, raw.left)
+            : DEFAULT_PARENT_PADDING.left,
+      };
+    }
+    return DEFAULT_PARENT_PADDING;
+  }
+
+  private _recomputeCollapsedHiddenIds(nodesList: NodeBase[] = this.nodes) {
+    const collapsedIds = new Set<string>();
+    const userHiddenIds = new Set<string>();
+
+    for (const node of nodesList) {
+      if (this._isNodeCollapsed(node)) {
+        collapsedIds.add(node.id);
+      }
+      if (node.hidden) {
+        userHiddenIds.add(node.id);
+      }
+    }
+
+    const derivedHidden = new Set<string>();
+    const queue = Array.from(collapsedIds);
+    const visited = new Set<string>(collapsedIds);
+
+    for (let i = 0; i < queue.length; i++) {
+      const parentId = queue[i];
+      const children = this._state.parentLookup.get(parentId);
+      if (!children || children.size === 0) continue;
+      for (const childId of children.keys()) {
+        derivedHidden.add(childId);
+        if (!visited.has(childId)) {
+          visited.add(childId);
+          queue.push(childId);
+        }
+      }
+    }
+
+    this._collapsedNodeIds = collapsedIds;
+    this._hiddenNodeIds = new Set<string>([...userHiddenIds, ...derivedHidden]);
+  }
+
+  private _resolveEdgeEndpoint(nodeId: string): {
+    nodeId: string;
+    proxied: boolean;
+  } | null {
+    if (!this._state.nodeLookup.has(nodeId)) return null;
+
+    let highestCollapsedAncestor: string | null = null;
+    const visited = new Set<string>([nodeId]);
+    let parentId = this._state.nodeLookup.get(nodeId)?.parentId;
+
+    while (parentId && !visited.has(parentId)) {
+      visited.add(parentId);
+      if (this._collapsedNodeIds.has(parentId)) {
+        highestCollapsedAncestor = parentId;
+      }
+      parentId = this._state.nodeLookup.get(parentId)?.parentId;
+    }
+
+    if (highestCollapsedAncestor !== null) {
+      const ancestorUserNode = this._userNodeMap.get(highestCollapsedAncestor);
+      if (ancestorUserNode?.hidden) return null;
+      return {nodeId: highestCollapsedAncestor, proxied: true};
+    }
+
+    if (this._hiddenNodeIds.has(nodeId)) return null;
+    return {nodeId, proxied: false};
+  }
+
+  private _expandParentBounds(
+    childIds: Iterable<string>,
+    options?: {syncDom?: boolean},
+  ): Set<string> {
+    const queue = Array.from(childIds);
+    const modifiedParentIds = new Set<string>();
+    const syncDom = Boolean(options?.syncDom);
+
+    for (let i = 0; i < queue.length; i++) {
+      const childId = queue[i];
+      const childInternal = this._state.nodeLookup.get(childId);
+      const childUser = this._userNodeMap.get(childId) as
+        LitFlowNode | undefined;
+      if (!childInternal || !childUser || !childInternal.parentId) continue;
+
+      const parentId = childInternal.parentId;
+      if (this._collapsedNodeIds.has(parentId)) continue;
+
+      const parentInternal = this._state.nodeLookup.get(parentId);
+      const parentUser = this._userNodeMap.get(parentId) as
+        LitFlowNode | undefined;
+      if (!parentInternal || !parentUser) continue;
+
+      const shouldExpand = Boolean(
+        childUser.expandParent || parentUser.expandParent,
+      );
+      if (!shouldExpand) continue;
+
+      const pad = this._resolveParentPadding(parentUser, childUser);
+
+      const childX = childInternal.position.x;
+      const childY = childInternal.position.y;
+      const childW =
+        childInternal.measured?.width ||
+        (typeof childUser.width === 'number' ? childUser.width : 150);
+      const childH =
+        childInternal.measured?.height ||
+        (typeof childUser.height === 'number' ? childUser.height : 50);
+
+      const parentW =
+        parentInternal.measured?.width ||
+        (typeof parentUser.width === 'number' ? parentUser.width : 200);
+      const parentH =
+        parentInternal.measured?.height ||
+        (typeof parentUser.height === 'number' ? parentUser.height : 120);
+
+      const shiftX = childX < pad.left ? pad.left - childX : 0;
+      const shiftY = childY < pad.top ? pad.top - childY : 0;
+
+      const requiredW = childX + shiftX + childW + pad.right;
+      const requiredH = childY + shiftY + childH + pad.bottom;
+
+      const nextParentW = Math.max(parentW + shiftX, requiredW);
+      const nextParentH = Math.max(parentH + shiftY, requiredH);
+
+      if (
+        shiftX > 0 ||
+        shiftY > 0 ||
+        nextParentW > parentW ||
+        nextParentH > parentH
+      ) {
+        if (shiftX > 0 || shiftY > 0) {
+          parentInternal.position = {
+            x: parentInternal.position.x - shiftX,
+            y: parentInternal.position.y - shiftY,
+          };
+          parentInternal.internals.positionAbsolute = {
+            x: parentInternal.internals.positionAbsolute.x - shiftX,
+            y: parentInternal.internals.positionAbsolute.y - shiftY,
+          };
+          parentUser.position = {...parentInternal.position};
+
+          const siblings = this._state.parentLookup.get(parentId);
+          if (siblings) {
+            for (const [siblingId, siblingInternal] of siblings.entries()) {
+              siblingInternal.position = {
+                x: siblingInternal.position.x + shiftX,
+                y: siblingInternal.position.y + shiftY,
+              };
+              const siblingUser = this._userNodeMap.get(siblingId);
+              if (siblingUser) {
+                siblingUser.position = {...siblingInternal.position};
+              }
+            }
+          }
+        }
+
+        parentInternal.measured = {width: nextParentW, height: nextParentH};
+        parentUser.width = nextParentW;
+        parentUser.height = nextParentH;
+        parentUser.measured = {...parentInternal.measured};
+        if (parentUser.style && typeof parentUser.style === 'object') {
+          if (parentUser.style.width !== undefined) {
+            parentUser.style = {
+              ...parentUser.style,
+              width: `${nextParentW}px`,
+            };
+          }
+          if (parentUser.style.height !== undefined) {
+            parentUser.style = {
+              ...parentUser.style,
+              height: `${nextParentH}px`,
+            };
+          }
+        }
+
+        if (syncDom) {
+          const parentEl = this._dragElements.get(parentId);
+          if (parentEl) {
+            parentEl.style.width = `${nextParentW}px`;
+            parentEl.style.height = `${nextParentH}px`;
+            const abs = parentInternal.internals.positionAbsolute;
+            parentEl.style.transform = `translate(${abs.x}px, ${abs.y}px)`;
+          }
+        }
+
+        modifiedParentIds.add(parentId);
+        queue.push(parentId);
+      }
+    }
+
+    return modifiedParentIds;
+  }
+
+  private _onGroupCollapseEvent(e: Event) {
+    const customEvent = e as CustomEvent<GroupCollapseEventDetail>;
+    const detail = customEvent.detail;
+    if (!detail || !detail.id) return;
+    e.stopPropagation();
+    this.toggleGroup(detail.id, detail.collapsed);
+  }
+
+  /**
+   * Collapses or expands a group node by ID, dispatching a cancelable
+   * `group-collapse` event. Preserves expanded dimensions and restores them on expand.
+   */
+  toggleGroup(id: string, collapsed?: boolean): boolean {
+    const existing = this.getNode(id) as LitFlowNode | undefined;
+    if (!existing) return false;
+
+    const currentCollapsed = this._isNodeCollapsed(existing);
+    const nextCollapsed =
+      collapsed !== undefined ? Boolean(collapsed) : !currentCollapsed;
+    if (nextCollapsed === currentCollapsed) return true;
+
+    const event = new CustomEvent<GroupCollapseEventDetail>('group-collapse', {
+      bubbles: true,
+      composed: true,
+      cancelable: true,
+      detail: {id, collapsed: nextCollapsed},
+    });
+    const allowed = this.dispatchEvent(event);
+    if (!allowed || event.defaultPrevented) {
+      return false;
+    }
+
+    const internal = this._state.nodeLookup.get(id);
+    const collapsedSize = this._getCollapsedSize(existing);
+
+    const nextNodes = this.nodes.map((node) => {
+      if (node.id !== id) return node;
+      const litNode = node as LitFlowNode;
+      const nextData = {
+        ...(litNode.data || {}),
+        collapsed: nextCollapsed,
+      };
+
+      if (nextCollapsed) {
+        const currentWidth =
+          typeof litNode.width === 'number'
+            ? litNode.width
+            : internal?.measured?.width;
+        const currentHeight =
+          typeof litNode.height === 'number'
+            ? litNode.height
+            : internal?.measured?.height;
+        this._expandedGroupDimensions.set(id, {
+          width: currentWidth,
+          height: currentHeight,
+          styleWidth: litNode.style?.width,
+          styleHeight: litNode.style?.height,
+        });
+
+        const nextStyle =
+          litNode.style && typeof litNode.style === 'object'
+            ? {
+                ...litNode.style,
+                width: `${collapsedSize.width}px`,
+                height: `${collapsedSize.height}px`,
+              }
+            : litNode.style;
+
+        return {
+          ...litNode,
+          collapsed: true,
+          data: nextData,
+          width: collapsedSize.width,
+          height: collapsedSize.height,
+          ...(nextStyle ? {style: nextStyle} : {}),
+        };
+      } else {
+        const cached = this._expandedGroupDimensions.get(id);
+        this._expandedGroupDimensions.delete(id);
+
+        const nextNode: LitFlowNode = {
+          ...litNode,
+          collapsed: false,
+          data: nextData,
+        };
+
+        if (cached) {
+          if (cached.width !== undefined) {
+            nextNode.width = cached.width;
+          } else {
+            delete nextNode.width;
+          }
+          if (cached.height !== undefined) {
+            nextNode.height = cached.height;
+          } else {
+            delete nextNode.height;
+          }
+          if (nextNode.style && typeof nextNode.style === 'object') {
+            const nextStyle = {...nextNode.style};
+            if (cached.styleWidth !== undefined) {
+              nextStyle.width = cached.styleWidth;
+            } else {
+              delete nextStyle.width;
+            }
+            if (cached.styleHeight !== undefined) {
+              nextStyle.height = cached.styleHeight;
+            } else {
+              delete nextStyle.height;
+            }
+            nextNode.style = nextStyle;
+          }
+        } else {
+          delete nextNode.width;
+          delete nextNode.height;
+        }
+
+        return nextNode;
+      }
+    });
+
+    this.nodes = nextNodes;
+
+    // Re-measure handles after DOM updates so newly rendered handles on
+    // collapsed groups (or restored children) anchor proxied edges accurately.
+    void this.updateComplete.then(() => {
+      if (!this.isConnected) return;
+      const el = this._dragElements.get(id);
+      if (el) {
+        const rect = el.getBoundingClientRect();
+        if (rect.width > 0 || rect.height > 0) {
+          void this._batchUpdateNodeDimensions([{id, el}]);
+        }
+      }
+    });
+
+    return true;
+  }
+
+  /**
+   * Expands all collapsed group nodes in the flow.
+   */
+  expandAllGroups() {
+    const groupIds = this.nodes
+      .filter(
+        (n) =>
+          (n.type === 'group' || this._state.parentLookup.has(n.id)) &&
+          this._isNodeCollapsed(n),
+      )
+      .map((n) => n.id);
+    for (const id of groupIds) {
+      this.toggleGroup(id, false);
+    }
+  }
+
+  /**
+   * Collapses all expanded group nodes in the flow.
+   */
+  collapseAllGroups() {
+    const groupIds = this.nodes
+      .filter(
+        (n) =>
+          (n.type === 'group' || this._state.parentLookup.has(n.id)) &&
+          !this._isNodeCollapsed(n),
+      )
+      .map((n) => n.id);
+    for (const id of groupIds) {
+      this.toggleGroup(id, true);
+    }
   }
 
   private _updatePanZoom(userSelectionActive = Boolean(this._selectionStart)) {
@@ -3395,8 +3947,11 @@ export class LitFlow extends (
                 }
               });
 
+              const expandedParentIds = this._expandParentBounds(draggedIds, {
+                syncDom: true,
+              });
               const affectedIds = this._updateDescendantPositions(
-                draggedIds,
+                [...draggedIds, ...expandedParentIds],
                 isDragging,
               );
               this._updateIncidentEdges(affectedIds);
@@ -3638,22 +4193,18 @@ export class LitFlow extends (
     const groups = new Map<string, any[]>();
     for (const edge of this.edges as any[]) {
       if (!edge || edge.hidden) continue;
+      const resolvedSource = this._resolveEdgeEndpoint(edge.source);
+      const resolvedTarget = this._resolveEdgeEndpoint(edge.target);
+      if (!resolvedSource || !resolvedTarget) continue;
       if (
-        !this._state.nodeLookup.has(edge.source) ||
-        !this._state.nodeLookup.has(edge.target)
+        resolvedSource.nodeId === resolvedTarget.nodeId &&
+        (resolvedSource.proxied || resolvedTarget.proxied)
       ) {
         continue;
       }
-      if (
-        this._hiddenNodeIds.has(edge.source) ||
-        this._hiddenNodeIds.has(edge.target)
-      ) {
-        continue;
-      }
-      const key =
-        edge.source <= edge.target
-          ? `${edge.source}\0${edge.target}`
-          : `${edge.target}\0${edge.source}`;
+      const sId = resolvedSource.nodeId;
+      const tId = resolvedTarget.nodeId;
+      const key = sId <= tId ? `${sId}\0${tId}` : `${tId}\0${sId}`;
       let list = groups.get(key);
       if (!list) {
         list = [];
@@ -3749,7 +4300,8 @@ export class LitFlow extends (
   }
 
   private _computeParallelEdgePath(
-    edge: any,
+    sourceId: string,
+    targetId: string,
     sPos: XYPosition,
     tPos: XYPosition,
     bundle: {index: number; count: number},
@@ -3764,7 +4316,7 @@ export class LitFlow extends (
 
     // Orient normal consistently for the canonical undirected pair so
     // bidirectional edges (A -> B and B -> A) bow to opposite sides.
-    const canonicalSign = edge.source <= edge.target ? 1 : -1;
+    const canonicalSign = sourceId <= targetId ? 1 : -1;
     const nx = len > 1e-6 ? (-dy / len) * canonicalSign : 0;
     const ny = len > 1e-6 ? (dx / len) * canonicalSign : -1;
 
@@ -3798,32 +4350,66 @@ export class LitFlow extends (
     labelY: number;
   } | null {
     if (!edge || edge.hidden) return null;
-    const sourceNode = this._state.nodeLookup.get(edge.source);
-    const targetNode = this._state.nodeLookup.get(edge.target);
-    if (!sourceNode || !targetNode) {
+    const resolvedSource = this._resolveEdgeEndpoint(edge.source);
+    const resolvedTarget = this._resolveEdgeEndpoint(edge.target);
+    if (!resolvedSource || !resolvedTarget) {
       const edgeId = edge.id ?? `${edge.source ?? ''}-${edge.target ?? ''}`;
       this._diagnostics.warn('006', edgeId, {
         edgeId,
         source: edge.source,
         target: edge.target,
-        missingSource: !sourceNode,
-        missingTarget: !targetNode,
+        missingSource: !resolvedSource,
+        missingTarget: !resolvedTarget,
       });
       return null;
     }
 
     if (
-      this._hiddenNodeIds.has(edge.source) ||
-      this._hiddenNodeIds.has(edge.target)
+      resolvedSource.nodeId === resolvedTarget.nodeId &&
+      (resolvedSource.proxied || resolvedTarget.proxied)
     ) {
       return null;
     }
 
+    const sourceNode = this._state.nodeLookup.get(resolvedSource.nodeId);
+    const targetNode = this._state.nodeLookup.get(resolvedTarget.nodeId);
+    if (!sourceNode || !targetNode) return null;
+
+    const isHorizontal = this.layoutDirection === 'LR';
+    const sourceW =
+      sourceNode.measured.width ||
+      (typeof (sourceNode as any).width === 'number'
+        ? (sourceNode as any).width
+        : 0);
+    const sourceH =
+      sourceNode.measured.height ||
+      (typeof (sourceNode as any).height === 'number'
+        ? (sourceNode as any).height
+        : 0);
+    const targetW =
+      targetNode.measured.width ||
+      (typeof (targetNode as any).width === 'number'
+        ? (targetNode as any).width
+        : 0);
+    const targetH =
+      targetNode.measured.height ||
+      (typeof (targetNode as any).height === 'number'
+        ? (targetNode as any).height
+        : 0);
+
+    const desiredSourceHandleId = resolvedSource.proxied
+      ? null
+      : edge.sourceHandle || null;
+    const desiredTargetHandleId = resolvedTarget.proxied
+      ? null
+      : edge.targetHandle || null;
+
     const sourceBounds = sourceNode.internals.handleBounds?.source;
     const matchedSourceHandle = (sourceBounds || []).find(
-      (h: any) => h.id === (edge.sourceHandle || null),
+      (h: any) => h.id === desiredSourceHandleId,
     );
     if (
+      !resolvedSource.proxied &&
       edge.sourceHandle &&
       sourceNode.internals.handleBounds &&
       !matchedSourceHandle
@@ -3843,19 +4429,20 @@ export class LitFlow extends (
       sourceBounds?.[0] || {
         id: null,
         type: 'source',
-        nodeId: edge.source,
-        position: Position.Bottom,
-        x: (sourceNode.measured.width || 0) / 2,
-        y: sourceNode.measured.height || 0,
+        nodeId: resolvedSource.nodeId,
+        position: isHorizontal ? Position.Right : Position.Bottom,
+        x: isHorizontal ? sourceW : sourceW / 2,
+        y: isHorizontal ? sourceH / 2 : sourceH,
         width: 1,
         height: 1,
       };
 
     const targetBounds = targetNode.internals.handleBounds?.target;
     const matchedTargetHandle = (targetBounds || []).find(
-      (h: any) => h.id === (edge.targetHandle || null),
+      (h: any) => h.id === desiredTargetHandleId,
     );
     if (
+      !resolvedTarget.proxied &&
       edge.targetHandle &&
       targetNode.internals.handleBounds &&
       !matchedTargetHandle
@@ -3875,10 +4462,10 @@ export class LitFlow extends (
       targetBounds?.[0] || {
         id: null,
         type: 'target',
-        nodeId: edge.target,
-        position: Position.Top,
-        x: (targetNode.measured.width || 0) / 2,
-        y: 0,
+        nodeId: resolvedTarget.nodeId,
+        position: isHorizontal ? Position.Left : Position.Top,
+        x: isHorizontal ? 0 : targetW / 2,
+        y: isHorizontal ? targetH / 2 : 0,
         width: 1,
         height: 1,
       };
@@ -3900,7 +4487,7 @@ export class LitFlow extends (
     let labelX = 0;
     let labelY = 0;
 
-    if (edge.source === edge.target) {
+    if (resolvedSource.nodeId === resolvedTarget.nodeId) {
       [path, labelX, labelY] = this._computeSelfLoopPath(
         sourceNode,
         sPos,
@@ -3911,7 +4498,8 @@ export class LitFlow extends (
       );
     } else if (bundle && bundle.count >= 2) {
       [path, labelX, labelY] = this._computeParallelEdgePath(
-        edge,
+        resolvedSource.nodeId,
+        resolvedTarget.nodeId,
         sPos,
         tPos,
         bundle,
@@ -5172,6 +5760,14 @@ export class LitFlow extends (
         startWidth + deltaX,
         startHeight + deltaY,
       );
+      const expandedParentIds = this._expandParentBounds([nodeId], {
+        syncDom: true,
+      });
+      if (expandedParentIds.length > 0) {
+        const affectedIds = this._updateDescendantPositions(expandedParentIds);
+        this._updateIncidentEdges(affectedIds);
+        this._updateMinimapNodes(affectedIds);
+      }
     };
 
     const onPointerUp = () => {
@@ -5185,6 +5781,15 @@ export class LitFlow extends (
 
       const finalWidth = node.measured.width || startWidth;
       const finalHeight = node.measured.height || startHeight;
+      this._expandParentBounds([nodeId]);
+      updateAbsolutePositions(
+        this._state.nodeLookup,
+        this._state.parentLookup,
+        {
+          nodeOrigin: this._state.nodeOrigin,
+          nodeExtent: this._state.nodeExtent,
+        },
+      );
 
       this._graphVersion++;
       this._state.nodes.set([...this.nodes]);
@@ -5232,6 +5837,22 @@ export class LitFlow extends (
       };
     });
     this.nodes = applyNodeChanges(positionChanges, this.nodes);
+    const expandedParentIds = this._expandParentBounds(
+      nodesToMove.map((n) => n.id),
+    );
+    if (expandedParentIds.size > 0) {
+      updateAbsolutePositions(
+        this._state.nodeLookup,
+        this._state.parentLookup,
+        {
+          nodeOrigin: this._state.nodeOrigin,
+          nodeExtent: this._state.nodeExtent,
+        },
+      );
+      this._graphVersion++;
+      this._state.nodes.set([...this.nodes]);
+      this._notifyChange();
+    }
     this._emitNodeChanges(positionChanges);
     const label =
       nodesToMove.length === 1
@@ -5271,6 +5892,14 @@ export class LitFlow extends (
     );
     if (!applied) return;
 
+    const expandedParentIds = this._expandParentBounds([nodeId], {
+      syncDom: true,
+    });
+    if (expandedParentIds.length > 0) {
+      const affectedIds = this._updateDescendantPositions(expandedParentIds);
+      this._updateIncidentEdges(affectedIds);
+      this._updateMinimapNodes(affectedIds);
+    }
     this._graphVersion++;
     this._state.nodes.set([...this.nodes]);
 
@@ -6090,7 +6719,9 @@ export class LitFlow extends (
 
   render() {
     const connectionInProgress = this._state.connectionInProgress.get();
-    const visibleNodes = this.nodes.filter((n) => !n.hidden);
+    const visibleNodes = this.nodes.filter(
+      (n) => !this._hiddenNodeIds.has(n.id),
+    );
     const selectedNodes = visibleNodes.filter((n) => n.selected);
     const primarySelectedNode = selectedNodes[0];
     const resizableSelectedNode = selectedNodes.find(
@@ -6178,6 +6809,7 @@ export class LitFlow extends (
               @node-edit-start="${this._onNodeEditStart}"
               @node-label-commit="${this._onNodeLabelCommit}"
               @node-label-cancel="${this._onNodeLabelCancel}"
+              @group-collapse="${this._onGroupCollapseEvent}"
             >
               ${repeat(
                 visibleNodes,
@@ -6219,6 +6851,7 @@ export class LitFlow extends (
                   .type="${node.type || 'default'}"
                   ?selected="${node.selected}"
                   ?resizable="${(node as any).resizable}"
+                  ?collapsed="${this._isNodeCollapsed(node)}"
                   ?editing="${this._editingNodeId === node.id}"
                   .orientation="${orientation}"
                   @click="${(e: MouseEvent) => {

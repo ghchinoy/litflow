@@ -24,6 +24,7 @@
         background: #fff;
         border-bottom: 1px solid #ccc;
         display: flex;
+        align-items: center;
         gap: 10px;
         z-index: 20;
       }
@@ -40,15 +41,30 @@
         font-weight: bold;
         padding: 0 10px;
       }
+      .btn {
+        padding: 5px 10px;
+        border-radius: 4px;
+        border: 1px solid #cbd5e1;
+        background: #f8fafc;
+        color: #0f172a;
+        font-size: 12px;
+        font-weight: 600;
+        cursor: pointer;
+      }
+      .btn:hover {
+        background: #e2e8f0;
+      }
     </style>
   </head>
   <body>
     <div id="app">
       <div class="toolbar">
         <a href="../index.html" class="back-link">← Back to Examples</a>
+        <button id="collapse-all" class="btn" type="button">Collapse All</button>
+        <button id="expand-all" class="btn" type="button">Expand All</button>
         <div style="flex-grow: 1"></div>
         <div style="font-size: 12px; color: #666;">
-          Nested nodes and parent-child relationships.
+          Built-in <code>&lt;lit-group-node&gt;</code> with core collapse &amp; non-mutating edge proxying.
         </div>
       </div>
       <div class="flow-container">
@@ -57,20 +73,16 @@
     </div>
     <script type="module">
       import '../../src/index.ts';
-      import './group-node.ts';
 
       const flow = document.getElementById('subflow-flow');
-      
-      flow.nodeTypes = {
-        ...flow.nodeTypes,
-        'group': 'group-node'
-      };
 
       flow.nodes = [
         {
           id: 'A',
           type: 'group',
-          data: { label: 'Group A', collapsedLabel: 'Group A is hidden', collapsed: false },
+          data: { label: 'Group A', collapsedLabel: 'Group A is hidden' },
+          collapsed: false,
+          collapsedSize: { width: 180, height: 84 },
           position: { x: 60, y: 60 },
           width: 480,
           height: 220,
@@ -105,63 +117,11 @@
         { id: 'eA2-B', source: 'A-2', target: 'B', markerEnd: 'arrowclosed' },
       ];
 
-      // Handle group collapse
-      flow.addEventListener('group-collapse', (e) => {
-        const { id, collapsed } = e.detail;
-        
-        // Hide/Show child nodes and resize group
-        flow.nodes = flow.nodes.map(node => {
-          if (node.id === id) {
-            return { 
-              ...node, 
-              data: { ...node.data, collapsed },
-              width: collapsed ? 150 : 400, 
-              height: collapsed ? 80 : 200 
-            };
-          }
-          if (node.parentId === id) {
-            return { ...node, hidden: collapsed };
-          }
-          return node;
-        });
-        
-        // Re-route edges
-        flow.edges = flow.edges.map(edge => {
-          const sourceNode = flow.nodes.find(n => n.id === edge.source);
-          const targetNode = flow.nodes.find(n => n.id === edge.target);
-          
-          if (collapsed) {
-            // If both source and target are children of the collapsed group, hide the edge
-            if (sourceNode?.parentId === id && targetNode?.parentId === id) {
-              return { ...edge, hidden: true };
-            }
-
-            // If only source is a child, point from the group instead
-            let newEdge = { ...edge };
-            if (sourceNode?.parentId === id) {
-              newEdge._originalSource = edge._originalSource || edge.source;
-              newEdge.source = id;
-            }
-            // If only target is a child, point to the group instead
-            if (targetNode?.parentId === id) {
-              newEdge._originalTarget = edge._originalTarget || edge.target;
-              newEdge.target = id;
-            }
-            return newEdge;
-          } else {
-            // Restore original source/target and show the edge
-            let newEdge = { ...edge, hidden: false };
-            if (edge._originalSource) {
-              newEdge.source = edge._originalSource;
-              delete newEdge._originalSource;
-            }
-            if (edge._originalTarget) {
-              newEdge.target = edge._originalTarget;
-              delete newEdge._originalTarget;
-            }
-            return newEdge;
-          }
-        });
+      document.getElementById('collapse-all').addEventListener('click', () => {
+        flow.collapseAllGroups();
+      });
+      document.getElementById('expand-all').addEventListener('click', () => {
+        flow.expandAllGroups();
       });
     </script>
   </body>

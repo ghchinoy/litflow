@@ -74,7 +74,6 @@
     <script type="module">
       import '../../src/index.ts';
       import '../custom-nodes/color-picker-node.ts';
-      import '../subflows/group-node.ts';
 
       const flow = document.getElementById('overview-flow');
       const sidebar = document.getElementById('overview-sidebar');
@@ -82,7 +81,6 @@
       flow.nodeTypes = {
         ...flow.nodeTypes,
         'colorPicker': 'color-picker-node',
-        'group': 'group-node',
         'geminiPrompt': 'lit-gemini-prompt-node',
         'geminiImage': 'lit-gemini-image-node'
       };
@@ -205,40 +203,6 @@
               : node
           );
         }, 2000);
-      });
-
-      // Handle group collapse
-      flow.addEventListener('group-collapse', (e) => {
-        const { id, collapsed } = e.detail;
-        flow.nodes = flow.nodes.map(node => {
-          if (node.id === id) {
-            return { 
-              ...node, 
-              data: { ...node.data, collapsed },
-              width: collapsed ? 150 : 350, 
-              height: collapsed ? 80 : 200 
-            };
-          }
-          if (node.parentId === id) return { ...node, hidden: collapsed };
-          return node;
-        });
-        
-        flow.edges = flow.edges.map(edge => {
-          const sourceNode = flow.nodes.find(n => n.id === edge.source);
-          const targetNode = flow.nodes.find(n => n.id === edge.target);
-          if (collapsed) {
-            if (sourceNode?.parentId === id && targetNode?.parentId === id) return { ...edge, hidden: true };
-            let newEdge = { ...edge };
-            if (sourceNode?.parentId === id) { newEdge._originalSource = edge._originalSource || edge.source; newEdge.source = id; }
-            if (targetNode?.parentId === id) { newEdge._originalTarget = edge._originalTarget || edge.target; newEdge.target = id; }
-            return newEdge;
-          } else {
-            let newEdge = { ...edge, hidden: false };
-            if (edge._originalSource) { newEdge.source = edge._originalSource; delete newEdge._originalSource; }
-            if (edge._originalTarget) { newEdge.target = edge._originalTarget; delete newEdge._originalTarget; }
-            return newEdge;
-          }
-        });
       });
 
       let nextPaletteNodeId = 1;

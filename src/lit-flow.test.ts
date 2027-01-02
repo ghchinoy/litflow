@@ -6978,3 +6978,479 @@ describe('runtime diagnostics and flow-error event', () => {
     expect(parentEvents[3].detail.id).toBe('006');
   });
 });
+
+describe('Group nodes, recursive collapse, edge proxying, and expandParent', () => {
+  afterEach(() => {
+    document.body.innerHTML = '';
+  });
+
+  test('renders type="group" with built-in <lit-group-node> without extra nodeTypes registration', async () => {
+    const flow = await fixture<LitFlow>(html`<lit-flow></lit-flow>`);
+    flow.nodes = [
+      {
+        id: 'g1',
+        type: 'group',
+        data: {label: 'Group One', collapsedLabel: 'Collapsed One'},
+        position: {x: 40, y: 40},
+        width: 360,
+        height: 200,
+      },
+      {
+        id: 'c1',
+        data: {label: 'Child 1'},
+        position: {x: 20, y: 50},
+        parentId: 'g1',
+      },
+    ];
+    await flow.updateComplete;
+
+    expect(flow.nodeTypes.group).toBe('lit-group-node');
+    const groupEl = flow.shadowRoot?.querySelector(
+      'lit-group-node[data-id="g1"]',
+    ) as HTMLElement | null;
+    expect(groupEl).not.toBeNull();
+
+    const toggleBtn = groupEl?.querySelector(
+      'button.lit-group-node__toggle',
+    ) as HTMLButtonElement | null;
+    expect(toggleBtn).not.toBeNull();
+    expect(toggleBtn?.getAttribute('aria-expanded')).toBe('true');
+
+    // Clicking the built-in toggle button collapses the group
+    toggleBtn?.click();
+    await flow.updateComplete;
+
+    expect(
+      flow.shadowRoot?.querySelector('.xyflow__node[data-id="c1"]'),
+    ).toBeNull();
+    expect(toggleBtn?.getAttribute('aria-expanded')).toBe('false');
+  });
+
+  test('allows overriding nodeTypes.group with a custom element emitting group-collapse', async () => {
+    const tagName = 'test-custom-group-node';
+    if (!customElements.get(tagName)) {
+      class TestCustomGroupNode extends LitElement {
+        createRenderRoot() {
+          return this;
+        }
+        nodeId = '';
+        collapsed = false;
+        render() {
+          return html`<button
+            type="button"
+            class="custom-toggle"
+            @click="${() =>
+              this.dispatchEvent(
+                new CustomEvent('group-collapse', {
+                  bubbles: true,
+                  composed: true,
+                  cancelable: true,
+                  detail: {id: this.nodeId, collapsed: !this.collapsed},
+                }),
+              )}"
+          >
+            Toggle
+          </button>`;
+        }
+      }
+      customElements.define(tagName, TestCustomGroupNode);
+    }
+
+    const flow = await fixture<LitFlow>(html`<lit-flow></lit-flow>`);
+    flow.nodeTypes = {...flow.nodeTypes, group: tagName};
+    flow.nodes = [
+      {
+        id: 'cg',
+        type: 'group',
+        data: {label: 'Custom'},
+        position: {x: 0, y: 0},
+        width: 300,
+        height: 180,
+      },
+      {
+        id: 'cg-child',
+        data: {label: 'Child'},
+        position: {x: 20, y: 40},
+        parentId: 'cg',
+      },
+    ];
+    await flow.updateComplete;
+
+    const customEl = flow.shadowRoot?.querySelector(
+      `${tagName}[data-id="cg"]`,
+    ) as HTMLElement | null;
+    expect(customEl).not.toBeNull();
+
+    (customEl?.querySelector('.custom-toggle') as HTMLButtonElement).click();
+    await flow.updateComplete;
+
+    expect(
+      flow.shadowRoot?.querySelector('.xyflow__node[data-id="cg-child"]'),
+    ).toBeNull();
+  });
+
+  test('group-collapse event is cancelable via preventDefault()', async () => {
+    const flow = await fixture<LitFlow>(html`<lit-flow></lit-flow>`);
+    flow.nodes = [
+      {
+        id: 'g1',
+        type: 'group',
+        data: {label: 'Protected Group'},
+        position: {x: 0, y: 0},
+        width: 300,
+        height: 200,
+      },
+      {
+        id: 'c1',
+        data: {label: 'Child'},
+        position: {x: 20, y: 40},
+        parentId: 'g1',
+      },
+    ];
+    await flow.updateComplete;
+
+    const events: Array<{id: string; collapsed: boolean}> = [];
+    flow.addEventListener('group-collapse', (e) => {
+      const ce = e as CustomEvent<{id: string; collapsed: boolean}>;
+      events.push(ce.detail);
+      e.preventDefault();
+    });
+
+    const applied = flow.toggleGroup('g1', true);
+    await flow.updateComplete;
+
+    expect(applied).toBe(false);
+    expect(events).toEqual([{id: 'g1', collapsed: true}]);
+    expect(
+      flow.shadowRoot?.querySelector('.xyflow__node[data-id="c1"]'),
+    ).not.toBeNull();
+  });
+
+  test('recursively hides 3-level descendants without mutating user node.hidden flags', async () => {
+    const flow = await fixture<LitFlow>(html`<lit-flow></lit-flow>`);
+    flow.nodes = [
+      {
+        id: 'L1',
+        type: 'group',
+        data: {label: 'Block'},
+        position: {x: 0, y: 0},
+        width: 500,
+        height: 400,
+      },
+      {
+        id: 'L2',
+        type: 'group',
+        data: {label: 'Ancestors'},
+        position: {x: 20, y: 50},
+        width: 360,
+        height: 280,
+        parentId: 'L1',
+      },
+      {
+        id: 'L3',
+        type: 'group',
+        data: {label: 'Ancestor 1'},
+        position: {x: 20, y: 50},
+        width: 240,
+        height: 180,
+        parentId: 'L2',
+      },
+      {
+        id: 'leaf',
+        data: {label: 'Pointer'},
+        position: {x: 20, y: 50},
+        parentId: 'L3',
+      },
+      {
+        id: 'manual-hidden',
+        data: {label: 'Already Hidden'},
+        position: {x: 60, y: 90},
+        parentId: 'L3',
+        hidden: true,
+      },
+    ];
+    await flow.updateComplete;
+
+    // Before collapse: L1, L2, L3, leaf are visible; manual-hidden is hidden
+    expect(flow.shadowRoot?.querySelectorAll('.xyflow__node').length).toBe(4);
+
+    // Collapse top-level L1
+    flow.toggleGroup('L1', true);
+    await flow.updateComplete;
+
+    const visibleAfterCollapse = Array.from(
+      flow.shadowRoot?.querySelectorAll('.xyflow__node') || [],
+    ).map((el) => el.getAttribute('data-id'));
+    expect(visibleAfterCollapse).toEqual(['L1']);
+
+    // User-supplied node.hidden flags must remain untouched
+    expect(flow.getNode('L2')?.hidden).toBeUndefined();
+    expect(flow.getNode('L3')?.hidden).toBeUndefined();
+    expect(flow.getNode('leaf')?.hidden).toBeUndefined();
+    expect(flow.getNode('manual-hidden')?.hidden).toBe(true);
+
+    // Expand L1: L2, L3, leaf reappear, while manual-hidden stays hidden
+    flow.toggleGroup('L1', false);
+    await flow.updateComplete;
+
+    const visibleAfterExpand = Array.from(
+      flow.shadowRoot?.querySelectorAll('.xyflow__node') || [],
+    ).map((el) => el.getAttribute('data-id'));
+    expect(visibleAfterExpand).toEqual(['L1', 'L2', 'L3', 'leaf']);
+    expect(flow.getNode('manual-hidden')?.hidden).toBe(true);
+  });
+
+  test('non-mutating boundary edge proxying routes cross-boundary edges to highest collapsed ancestor and hides internal edges', async () => {
+    const flow = await fixture<LitFlow>(
+      html`<lit-flow layout-direction="LR"></lit-flow>`,
+    );
+    flow.nodes = [
+      {
+        id: 'L1',
+        type: 'group',
+        data: {label: 'Block'},
+        collapsedSize: {width: 200, height: 90},
+        position: {x: 100, y: 100},
+        width: 480,
+        height: 320,
+      },
+      {
+        id: 'L2',
+        type: 'group',
+        data: {label: 'Ancestors'},
+        collapsedSize: {width: 160, height: 70},
+        position: {x: 20, y: 50},
+        width: 300,
+        height: 220,
+        parentId: 'L1',
+      },
+      {
+        id: 'leaf-a',
+        data: {label: 'Pointer'},
+        position: {x: 20, y: 50},
+        width: 120,
+        height: 40,
+        parentId: 'L2',
+      },
+      {
+        id: 'leaf-b',
+        data: {label: 'Payload'},
+        position: {x: 340, y: 120},
+        width: 120,
+        height: 40,
+        parentId: 'L1',
+      },
+      {
+        id: 'ext',
+        data: {label: 'External'},
+        position: {x: 700, y: 160},
+        width: 120,
+        height: 40,
+      },
+    ];
+
+    const originalEdges: EdgeBase[] = [
+      {id: 'e-internal', source: 'leaf-a', target: 'leaf-b'},
+      {id: 'e-cross', source: 'leaf-a', target: 'ext'},
+      {id: 'e-self', source: 'L1', target: 'L1'},
+    ];
+    const snapshot = JSON.stringify(originalEdges);
+    flow.edges = originalEdges;
+    await flow.updateComplete;
+
+    // Expanded: all 3 edges render
+    expect(flow.shadowRoot?.querySelectorAll('g.xyflow__edge').length).toBe(3);
+
+    // Collapse inner L2 first: e-internal (L2 -> leaf-b) and e-cross (L2 -> ext) both cross L2 boundary
+    flow.toggleGroup('L2', true);
+    await flow.updateComplete;
+    expect(JSON.stringify(flow.edges)).toBe(snapshot);
+    expect(flow.shadowRoot?.querySelectorAll('g.xyflow__edge').length).toBe(3);
+
+    // Now collapse outer L1 as well: e-internal is now internal to L1 (hidden),
+    // e-cross proxies to highest collapsed ancestor L1 (x=100, w=200 => sourceX=300),
+    // and genuine self-loop e-self stays visible!
+    flow.toggleGroup('L1', true);
+    await flow.updateComplete;
+
+    expect(JSON.stringify(flow.edges)).toBe(snapshot);
+    const renderedEdgeIds = Array.from(
+      flow.shadowRoot?.querySelectorAll('g.xyflow__edge') || [],
+    ).map((el) => el.getAttribute('data-edge-id'));
+    expect(renderedEdgeIds).toEqual(['e-cross', 'e-self']);
+
+    const crossPath = flow.shadowRoot
+      ?.querySelector(
+        'g.xyflow__edge[data-edge-id="e-cross"] .xyflow__edge-path',
+      )
+      ?.getAttribute('d');
+    // L1 is at x=100, collapsed width=200, y=100, collapsed height=90 => LR right handle at (300.5, 145.5)
+    expect(crossPath).toMatch(/^M300(\.5)?[\s,]145(\.5)?/);
+
+    // Expand L1 (L2 remains collapsed): e-internal reappears, e-cross proxies to L2
+    flow.toggleGroup('L1', false);
+    await flow.updateComplete;
+    expect(JSON.stringify(flow.edges)).toBe(snapshot);
+    expect(flow.shadowRoot?.querySelectorAll('g.xyflow__edge').length).toBe(3);
+
+    // Expand L2: all restored, edges still byte-for-byte identical
+    flow.toggleGroup('L2', false);
+    await flow.updateComplete;
+    expect(JSON.stringify(flow.edges)).toBe(snapshot);
+    expect(flow.shadowRoot?.querySelectorAll('g.xyflow__edge').length).toBe(3);
+  });
+
+  test('caches expanded dimensions before collapse and restores them on expand, plus expandAllGroups/collapseAllGroups', async () => {
+    const flow = await fixture<LitFlow>(html`<lit-flow></lit-flow>`);
+    flow.nodes = [
+      {
+        id: 'g1',
+        type: 'group',
+        data: {label: 'Group 1'},
+        collapsed: false,
+        collapsedSize: {width: 190, height: 82},
+        position: {x: 0, y: 0},
+        width: 460,
+        height: 260,
+      },
+      {
+        id: 'g2',
+        type: 'group',
+        data: {label: 'Group 2 (Starts Collapsed)'},
+        collapsed: true,
+        collapsedSize: {width: 210, height: 88},
+        position: {x: 520, y: 0},
+        width: 420,
+        height: 240,
+      },
+      {
+        id: 'c1',
+        data: {label: 'Child 1'},
+        position: {x: 20, y: 50},
+        parentId: 'g1',
+      },
+      {
+        id: 'c2',
+        data: {label: 'Child 2'},
+        position: {x: 20, y: 50},
+        parentId: 'g2',
+      },
+    ];
+    await flow.updateComplete;
+
+    // g2 started collapsed -> renders at collapsedSize (210x88)
+    expect((flow.getNode('g2') as any).width).toBe(210);
+    expect((flow.getNode('g2') as any).height).toBe(88);
+    expect(
+      flow.shadowRoot?.querySelector('.xyflow__node[data-id="c2"]'),
+    ).toBeNull();
+
+    // collapseAllGroups collapses g1 while keeping g2 collapsed
+    flow.collapseAllGroups();
+    await flow.updateComplete;
+    expect((flow.getNode('g1') as any).width).toBe(190);
+    expect((flow.getNode('g1') as any).height).toBe(82);
+    expect(
+      flow.shadowRoot?.querySelector('.xyflow__node[data-id="c1"]'),
+    ).toBeNull();
+
+    // expandAllGroups restores exact original dimensions for both g1 and g2
+    flow.expandAllGroups();
+    await flow.updateComplete;
+    expect((flow.getNode('g1') as any).width).toBe(460);
+    expect((flow.getNode('g1') as any).height).toBe(260);
+    expect((flow.getNode('g2') as any).width).toBe(420);
+    expect((flow.getNode('g2') as any).height).toBe(240);
+    expect(
+      flow.shadowRoot?.querySelector('.xyflow__node[data-id="c1"]'),
+    ).not.toBeNull();
+    expect(
+      flow.shadowRoot?.querySelector('.xyflow__node[data-id="c2"]'),
+    ).not.toBeNull();
+  });
+
+  test('recursively expands parent and ancestor containers when child moves or resizes with expandParent', async () => {
+    const flow = await fixture<LitFlow>(html`<lit-flow></lit-flow>`);
+    flow.nodes = [
+      {
+        id: 'outer',
+        type: 'group',
+        data: {label: 'Outer'},
+        expandParent: true,
+        parentPadding: 20,
+        position: {x: 100, y: 100},
+        width: 300,
+        height: 220,
+      },
+      {
+        id: 'inner',
+        type: 'group',
+        data: {label: 'Inner'},
+        expandParent: true,
+        parentPadding: 20,
+        position: {x: 20, y: 40},
+        width: 240,
+        height: 150,
+        parentId: 'outer',
+      },
+      {
+        id: 'child',
+        data: {label: 'Resizable Child'},
+        position: {x: 40, y: 40},
+        width: 140,
+        height: 60,
+        parentId: 'inner',
+        expandParent: true,
+        resizable: true,
+        selected: true,
+      },
+    ];
+    await flow.updateComplete;
+
+    // Resize child outward via keyboard resize step (+200w, +150h)
+    const childEl = flow.shadowRoot?.querySelector(
+      '.xyflow__node[data-id="child"]',
+    ) as HTMLElement;
+    childEl.dispatchEvent(
+      new CustomEvent('node-resize-step', {
+        detail: {nodeId: 'child', dw: 200, dh: 150},
+        bubbles: true,
+        composed: true,
+      }),
+    );
+    await flow.updateComplete;
+
+    // Child is now at (40, 40) with size (340, 210)
+    // Inner needs width >= 40 + 340 + 20 = 400, height >= 40 + 210 + 20 = 270
+    const innerAfterResize = flow.getNode('inner') as any;
+    expect(innerAfterResize.width).toBeGreaterThanOrEqual(400);
+    expect(innerAfterResize.height).toBeGreaterThanOrEqual(270);
+
+    // Outer needs width >= 20 + 400 + 20 = 440, height >= 40 + 270 + 20 = 330
+    const outerAfterResize = flow.getNode('outer') as any;
+    expect(outerAfterResize.width).toBeGreaterThanOrEqual(440);
+    expect(outerAfterResize.height).toBeGreaterThanOrEqual(330);
+
+    // Also test moving child past the left edge (negative relative x) shifts parent left & grows width
+    const prevInnerWidth = innerAfterResize.width;
+    const prevInnerX = innerAfterResize.position.x;
+    flow.dispatchEvent(new KeyboardEvent('keydown', {key: 'ArrowLeft'}));
+    // Trigger move directly via renderer keydown (ArrowLeft moves selected node by -20)
+    const renderer = flow.shadowRoot?.querySelector(
+      '.xyflow__renderer',
+    ) as HTMLElement;
+    renderer.dispatchEvent(
+      new KeyboardEvent('keydown', {key: 'ArrowLeft', bubbles: true}),
+    );
+    renderer.dispatchEvent(
+      new KeyboardEvent('keydown', {key: 'ArrowLeft', bubbles: true}),
+    );
+    await flow.updateComplete;
+
+    const childAfterMove = flow.getNode('child') as any;
+    const innerAfterMove = flow.getNode('inner') as any;
+    expect(childAfterMove.position.x).toBeGreaterThanOrEqual(20);
+    expect(innerAfterMove.width).toBeGreaterThanOrEqual(prevInnerWidth);
+    expect(innerAfterMove.position.x).toBeLessThanOrEqual(prevInnerX);
+  });
+});
