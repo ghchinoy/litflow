@@ -928,4 +928,219 @@ test.describe('Deep behavioral & regression tests', () => {
 
     assertClean();
   });
+
+  test('designer desktop drawers, sidebar seam fix, Clear Graph Undo, JSON round-trip, and dynamic sync badge', async ({
+    page,
+  }) => {
+    const assertClean = attachInvariants(page);
+    await page.setViewportSize({width: 1280, height: 800});
+    await page.goto('/examples/designer/index.html');
+    await page.waitForTimeout(400);
+
+    // 1. Standalone Back link visible and no duplicate Fit View button
+    const backLink = page.locator('#back-link');
+    await expect(backLink).toBeVisible();
+    await expect(backLink).toHaveAttribute('href', '../index.html');
+    await expect(page.locator('#action-fit')).toHaveCount(0);
+
+    // 2. <lit-sidebar> fills .palette-pane width with no right border seam
+    const sidebarFit = await page.evaluate(() => {
+      const pane = document.getElementById('palette-pane')!;
+      const sidebar = document.getElementById('sidebar')!;
+      const paneRect = pane.getBoundingClientRect();
+      const sidebarRect = sidebar.getBoundingClientRect();
+      const borderRightWidth = getComputedStyle(sidebar).borderRightWidth;
+      return {
+        paneWidth: Math.round(paneRect.width),
+        sidebarWidth: Math.round(sidebarRect.width),
+        borderRightWidth,
+      };
+    });
+    expect(
+      Math.abs(sidebarFit.paneWidth - sidebarFit.sidebarWidth),
+    ).toBeLessThanOrEqual(2);
+    expect(sidebarFit.borderRightWidth).toBe('0px');
+
+    // 3. Collapsible palette and inspector drawers toggle cleanly
+    const initialCanvasWidth = await page.evaluate(
+      () =>
+        document.querySelector('.canvas-pane')!.getBoundingClientRect().width,
+    );
+    await page.click('#toggle-palette');
+    await expect(page.locator('#palette-pane')).toBeHidden();
+    await expect(page.locator('#toggle-palette')).toHaveAttribute(
+      'aria-expanded',
+      'false',
+    );
+    await page.click('#toggle-inspector');
+    await expect(page.locator('#inspector-pane')).toBeHidden();
+    await expect(page.locator('#toggle-inspector')).toHaveAttribute(
+      'aria-expanded',
+      'false',
+    );
+    const expandedCanvasWidth = await page.evaluate(
+      () =>
+        document.querySelector('.canvas-pane')!.getBoundingClientRect().width,
+    );
+    expect(expandedCanvasWidth).toBeGreaterThan(initialCanvasWidth + 500);
+
+    // Re-expand both drawers
+    await page.click('#toggle-palette');
+    await page.click('#toggle-inspector');
+    await expect(page.locator('#palette-pane')).toBeVisible();
+    await expect(page.locator('#inspector-pane')).toBeVisible();
+
+    // 4. Clear Graph empties canvas and Undo toast restores exact prior nodes and edges
+    const beforeClear = await page.evaluate(() => {
+      const flow = document.getElementById('flow') as any;
+      return {
+        nodes: flow.nodes.map((n: any) => ({id: n.id, width: n.width})),
+        edges: flow.edges.map((e: any) => e.id),
+      };
+    });
+    await page.click('#action-clear');
+    await page.waitForTimeout(150);
+    expect((await getNodeBoxes(page)).length).toBe(0);
+    await expect(page.locator('#toast')).toHaveClass(/show/);
+    await expect(page.locator('#toast-undo')).toBeVisible();
+
+    await page.click('#toast-undo');
+    await page.waitForTimeout(200);
+    const afterUndo = await page.evaluate(() => {
+      const flow = document.getElementById('flow') as any;
+      return {
+        nodes: flow.nodes.map((n: any) => ({id: n.id, width: n.width})),
+        edges: flow.edges.map((e: any) => e.id),
+      };
+    });
+    expect(afterUndo).toEqual(beforeClear);
+
+    // 5. Dynamic #sync-indicator and JSON round-trip preserving width, height, resizable
+    await page.click('#tab-json');
+    await expect(page.locator('#sync-indicator')).toHaveText('MANUAL APPLY');
+
+    await page.check('#auto-apply');
+    await expect(page.locator('#sync-indicator')).toHaveText('LIVE SYNC ON');
+
+    await page.uncheck('#auto-apply');
+    await expect(page.locator('#sync-indicator')).toHaveText('MANUAL APPLY');
+
+    const initialJson = JSON.parse(
+      await page.locator('#json-editor').inputValue(),
+    );
+    expect(initialJson.nodes[0].width).toBe(150);
+    initialJson.nodes[0].height = 92;
+    initialJson.nodes[0].resizable = true;
+
+    await page.fill('#json-editor', JSON.stringify(initialJson, null, 2));
+    await page.click('#apply-btn');
+    await page.waitForTimeout(150);
+
+    const roundTripped = await page.evaluate(() => {
+      const flow = document.getElementById('flow') as any;
+      const n1 = flow.nodes.find((n: any) => n.id === '1');
+      return {width: n1.width, height: n1.height, resizable: n1.resizable};
+    });
+    expect(roundTripped).toEqual({width: 150, height: 92, resizable: true});
+
+    // Invalid JSON immediately updates #sync-indicator to JSON ERROR
+    await page.fill('#json-editor', '{bad-json');
+    await expect(page.locator('#sync-indicator')).toHaveText('JSON ERROR');
+
+    assertClean();
+  });
+
+  test('designer mobile 390x844 layout renders without clipping or overlap and keeps toast in viewport', async ({
+    page,
+  }) => {
+    const assertClean = attachInvariants(page);
+    await page.setViewportSize({width: 390, height: 844});
+    await page.goto('/examples/designer/index.html');
+    await page.waitForTimeout(400);
+
+    const metrics = await page.evaluate(() => {
+      const palette = document.getElementById('palette-pane')!;
+      const paletteRect = palette.getBoundingClientRect();
+      const checkboxes = [
+        document.getElementById('toggle-orientation')!,
+        document.getElementById('toggle-minimap')!,
+        document.getElementById('toggle-snap')!,
+      ];
+      const allCheckboxesVisible = checkboxes.every((cb) => {
+        const r = cb.getBoundingClientRect();
+        return (
+          r.width > 0 &&
+          r.height > 0 &&
+          r.bottom <= paletteRect.bottom + 2 &&
+          r.right <= window.innerWidth
+        );
+      });
+      const toolbarRect = document
+        .querySelector('.canvas-toolbar')!
+        .getBoundingClientRect();
+      const flowRect = document.getElementById('flow')!.getBoundingClientRect();
+      const inspectorRect = document
+        .getElementById('inspector-pane')!
+        .getBoundingClientRect();
+      return {
+        scrollWidth: document.documentElement.scrollWidth,
+        allCheckboxesVisible,
+        toolbarAboveFlow: toolbarRect.bottom <= flowRect.top + 2,
+        inspectorHeight: Math.round(inspectorRect.height),
+      };
+    });
+
+    expect(metrics.scrollWidth).toBeLessThanOrEqual(390);
+    expect(metrics.allCheckboxesVisible).toBe(true);
+    expect(metrics.toolbarAboveFlow).toBe(true);
+    expect(metrics.inspectorHeight).toBeGreaterThanOrEqual(300);
+
+    // Trigger Clear Graph toast and verify it stays inside the 390x844 viewport
+    await page.click('#action-clear');
+    await page.waitForTimeout(150);
+    const toastBox = await page.locator('#toast').boundingBox();
+    expect(toastBox).not.toBeNull();
+    expect(toastBox!.x).toBeGreaterThanOrEqual(0);
+    expect(toastBox!.x + toastBox!.width).toBeLessThanOrEqual(390);
+    expect(toastBox!.y + toastBox!.height).toBeLessThanOrEqual(844);
+
+    assertClean();
+  });
+
+  test('designer embedded in 600px iframe hides Back link, fills sidebar, and toggles drawers', async ({
+    page,
+  }) => {
+    const assertClean = attachInvariants(page);
+    await page.setViewportSize({width: 1280, height: 800});
+    await page.goto('/examples/index.html');
+    await page.setContent(`
+      <!DOCTYPE html>
+      <html>
+        <body style="margin:0;padding:16px;">
+          <iframe
+            id="designer-frame"
+            src="/examples/designer/index.html"
+            style="width:100%;height:600px;border:none;display:block;"
+            title="LitFlow Designer"
+          ></iframe>
+        </body>
+      </html>
+    `);
+
+    const frame = page.frameLocator('#designer-frame');
+    await expect(frame.locator('#toggle-palette')).toBeVisible();
+    await expect(frame.locator('#back-link')).toBeHidden();
+
+    // Collapse and expand both drawers inside the iframe
+    await frame.locator('#toggle-palette').click();
+    await expect(frame.locator('#palette-pane')).toBeHidden();
+    await frame.locator('#toggle-inspector').click();
+    await expect(frame.locator('#inspector-pane')).toBeHidden();
+    await frame.locator('#toggle-palette').click();
+    await frame.locator('#toggle-inspector').click();
+    await expect(frame.locator('#palette-pane')).toBeVisible();
+    await expect(frame.locator('#inspector-pane')).toBeVisible();
+
+    assertClean();
+  });
 });

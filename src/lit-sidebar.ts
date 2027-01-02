@@ -9,9 +9,12 @@ export class LitSidebar extends LitElement {
     css`
       :host {
         display: block;
-        width: 200px;
+        width: var(--lit-sidebar-width, 200px);
         background: var(--md-sys-color-surface);
-        border-right: 1px solid var(--md-sys-color-outline-variant);
+        border-right: var(
+          --lit-sidebar-border-right,
+          1px solid var(--md-sys-color-outline-variant)
+        );
         padding: 16px;
         box-sizing: border-box;
         height: 100%;

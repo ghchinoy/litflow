@@ -1831,6 +1831,18 @@ describe('applyNodeChanges, applyEdgeChanges, snapToGrid, and selection', () => 
     expect(reconnected.some((e) => e.id === 'e-ab')).toBe(false);
   });
 
+  test('LitSidebar exposes --lit-sidebar-width and --lit-sidebar-border-right with defaults', async () => {
+    const sidebar = await fixture<HTMLElement>(
+      html`<lit-sidebar></lit-sidebar>`,
+    );
+    const styles = (sidebar.constructor as {styles?: Array<{cssText?: string}>})
+      .styles;
+    const cssText = (styles || []).map((s) => s.cssText || '').join('\n');
+    expect(cssText).toContain('var(--lit-sidebar-width, 200px)');
+    expect(cssText).toContain('--lit-sidebar-border-right');
+    expect(cssText).toContain('1px solid var(--md-sys-color-outline-variant)');
+  });
+
   test('emits connect-invalid on rejected pointer drags and ignores empty drops or clicks', async () => {
     const flow = await fixture<LitFlow>(html`<lit-flow></lit-flow>`);
     flow.nodes = [
