@@ -461,6 +461,14 @@
             },
             {
               "kind": "field",
+              "name": "zoomPercentSignal",
+              "type": {
+                "text": "ReturnType<typeof signal<number>> | undefined"
+              },
+              "description": "Reactive signal supplying the rounded integer zoom percentage (e.g. `100` for `100%`) so pan-only and sub-percent zoom updates do not re-render the controls toolbar."
+            },
+            {
+              "kind": "field",
               "name": "selectionMode",
               "type": {
                 "text": "'pan' | 'select'"
@@ -573,6 +581,26 @@
                   }
                 }
               ]
+            },
+            {
+              "kind": "method",
+              "name": "_panUp",
+              "privacy": "private"
+            },
+            {
+              "kind": "method",
+              "name": "_panLeft",
+              "privacy": "private"
+            },
+            {
+              "kind": "method",
+              "name": "_panDown",
+              "privacy": "private"
+            },
+            {
+              "kind": "method",
+              "name": "_panRight",
+              "privacy": "private"
             },
             {
               "kind": "method",
@@ -1586,6 +1614,33 @@
             },
             {
               "kind": "field",
+              "name": "_nodeToolbarFocusController",
+              "privacy": "private",
+              "default": "new NodeToolbarFocusController({ getToolbars: () => this._nodeToolbars, getNodeElement: (nodeId) => this._getNodeElementById(nodeId), getNextFocusableAfterNode: (nodeEl) => this._getNextFocusableAfterNode(nodeEl), })"
+            },
+            {
+              "kind": "field",
+              "name": "_toolbarPortals",
+              "privacy": "private",
+              "default": "new Map<LitNodeToolbar, HTMLElement>()"
+            },
+            {
+              "kind": "field",
+              "name": "_portalDimensions",
+              "privacy": "private",
+              "default": "new Map< HTMLElement, {width: number; height: number} >()"
+            },
+            {
+              "kind": "field",
+              "name": "_selectedNodeCount",
+              "type": {
+                "text": "number"
+              },
+              "privacy": "private",
+              "default": "0"
+            },
+            {
+              "kind": "field",
               "name": "_resizerSnapshot",
               "type": {
                 "text": "{nodes: NodeBase[]; edges: EdgeBase[]} | null"
@@ -1735,7 +1790,7 @@
               "type": {
                 "text": "number"
               },
-              "default": "10",
+              "default": "12",
               "description": "Hit-target radius in pixels around edge endpoints for initiating edge reconnection.",
               "attribute": "reconnect-radius"
             },
@@ -2255,6 +2310,15 @@
             },
             {
               "kind": "field",
+              "name": "_connectionErrorReannounceTimer",
+              "type": {
+                "text": "ReturnType<\n    typeof setTimeout\n  > | null"
+              },
+              "privacy": "private",
+              "default": "null"
+            },
+            {
+              "kind": "field",
               "name": "_connectionErrorShakeTimer",
               "type": {
                 "text": "ReturnType<typeof setTimeout> | null"
@@ -2426,6 +2490,33 @@
             },
             {
               "kind": "field",
+              "name": "_pendingReconnect",
+              "type": {
+                "text": "{\n    edgeId: string;\n    edge: EdgeBase;\n    handleType: HandleType;\n    fixedNodeId: string;\n    fixedHandleId: string | null;\n    fixedHandleType: HandleType;\n  } | null"
+              },
+              "privacy": "private",
+              "default": "null"
+            },
+            {
+              "kind": "field",
+              "name": "_edgeUpdaterDownPos",
+              "type": {
+                "text": "{x: number; y: number} | null"
+              },
+              "privacy": "private",
+              "default": "null"
+            },
+            {
+              "kind": "field",
+              "name": "_edgeUpdaterDragged",
+              "type": {
+                "text": "boolean"
+              },
+              "privacy": "private",
+              "default": "false"
+            },
+            {
+              "kind": "field",
               "name": "_dragElements",
               "privacy": "private",
               "default": "new Map<string, HTMLElement>()"
@@ -2456,6 +2547,27 @@
               },
               "privacy": "private",
               "default": "false"
+            },
+            {
+              "kind": "field",
+              "name": "_edgeBundles",
+              "privacy": "private",
+              "default": "new Map<string, {index: number; count: number}>()"
+            },
+            {
+              "kind": "field",
+              "name": "_edgeBundlesDirty",
+              "type": {
+                "text": "boolean"
+              },
+              "privacy": "private",
+              "default": "true"
+            },
+            {
+              "kind": "field",
+              "name": "_endpointVisited",
+              "privacy": "private",
+              "default": "new Set<string>()"
             },
             {
               "kind": "field",
@@ -2839,6 +2951,13 @@
                   "name": "zoom",
                   "type": {
                     "text": "number"
+                  }
+                },
+                {
+                  "name": "existingNodeRect",
+                  "optional": true,
+                  "type": {
+                    "text": "DOMRect"
                   }
                 }
               ]
@@ -3993,6 +4112,30 @@
             },
             {
               "kind": "method",
+              "name": "_setsEqual",
+              "privacy": "private",
+              "return": {
+                "type": {
+                  "text": "boolean"
+                }
+              },
+              "parameters": [
+                {
+                  "name": "a",
+                  "type": {
+                    "text": "Set<string>"
+                  }
+                },
+                {
+                  "name": "b",
+                  "type": {
+                    "text": "Set<string>"
+                  }
+                }
+              ]
+            },
+            {
+              "kind": "method",
               "name": "_recomputeCollapsedHiddenIds",
               "privacy": "private",
               "parameters": [
@@ -4142,6 +4285,62 @@
               "kind": "method",
               "name": "_setupDrags",
               "privacy": "private"
+            },
+            {
+              "kind": "method",
+              "name": "_getEdgeUpdaterRadius",
+              "privacy": "private",
+              "return": {
+                "type": {
+                  "text": "number"
+                }
+              },
+              "parameters": [
+                {
+                  "name": "zoom",
+                  "optional": true,
+                  "type": {
+                    "text": "number"
+                  }
+                }
+              ]
+            },
+            {
+              "kind": "method",
+              "name": "_syncEdgeUpdaterRadii",
+              "privacy": "private",
+              "parameters": [
+                {
+                  "name": "zoom",
+                  "type": {
+                    "text": "number"
+                  }
+                }
+              ]
+            },
+            {
+              "kind": "method",
+              "name": "_getReconnectAnchorLabel",
+              "privacy": "private",
+              "return": {
+                "type": {
+                  "text": "string"
+                }
+              },
+              "parameters": [
+                {
+                  "name": "edge",
+                  "type": {
+                    "text": "EdgeBase"
+                  }
+                },
+                {
+                  "name": "handleType",
+                  "type": {
+                    "text": "HandleType"
+                  }
+                }
+              ]
             },
             {
               "kind": "method",
@@ -4927,6 +5126,100 @@
             },
             {
               "kind": "method",
+              "name": "_clearPendingReconnect",
+              "privacy": "private"
+            },
+            {
+              "kind": "method",
+              "name": "_cancelPendingReconnect",
+              "privacy": "private",
+              "parameters": [
+                {
+                  "name": "event",
+                  "optional": true,
+                  "type": {
+                    "text": "Event"
+                  }
+                }
+              ]
+            },
+            {
+              "kind": "method",
+              "name": "_onEdgeReconnectClick",
+              "privacy": "private",
+              "parameters": [
+                {
+                  "name": "event",
+                  "type": {
+                    "text": "MouseEvent"
+                  }
+                },
+                {
+                  "name": "edge",
+                  "type": {
+                    "text": "EdgeBase"
+                  }
+                },
+                {
+                  "name": "handleType",
+                  "type": {
+                    "text": "HandleType"
+                  }
+                }
+              ]
+            },
+            {
+              "kind": "method",
+              "name": "_onEdgeReconnectKeyDown",
+              "privacy": "private",
+              "parameters": [
+                {
+                  "name": "event",
+                  "type": {
+                    "text": "KeyboardEvent"
+                  }
+                },
+                {
+                  "name": "edge",
+                  "type": {
+                    "text": "EdgeBase"
+                  }
+                },
+                {
+                  "name": "handleType",
+                  "type": {
+                    "text": "HandleType"
+                  }
+                }
+              ]
+            },
+            {
+              "kind": "method",
+              "name": "_onEdgeReconnectActivate",
+              "privacy": "private",
+              "parameters": [
+                {
+                  "name": "edge",
+                  "type": {
+                    "text": "EdgeBase"
+                  }
+                },
+                {
+                  "name": "handleType",
+                  "type": {
+                    "text": "HandleType"
+                  }
+                },
+                {
+                  "name": "event",
+                  "type": {
+                    "text": "Event"
+                  }
+                }
+              ]
+            },
+            {
+              "kind": "method",
               "name": "_emitConnectInvalid",
               "privacy": "private",
               "parameters": [
@@ -4992,6 +5285,13 @@
                   "type": {
                     "text": "HandleType"
                   }
+                },
+                {
+                  "name": "rejectedHandleEl",
+                  "optional": true,
+                  "type": {
+                    "text": "HTMLElement | null"
+                  }
                 }
               ]
             },
@@ -5005,6 +5305,54 @@
                   "type": {
                     "text": "CustomEvent"
                   }
+                }
+              ]
+            },
+            {
+              "kind": "method",
+              "name": "_updateHandleBoundsForResize",
+              "privacy": "private",
+              "parameters": [
+                {
+                  "name": "node",
+                  "type": {
+                    "text": "InternalNodeBase"
+                  }
+                },
+                {
+                  "name": "prevWidth",
+                  "type": {
+                    "text": "number"
+                  }
+                },
+                {
+                  "name": "prevHeight",
+                  "type": {
+                    "text": "number"
+                  }
+                },
+                {
+                  "name": "newWidth",
+                  "type": {
+                    "text": "number"
+                  }
+                },
+                {
+                  "name": "newHeight",
+                  "type": {
+                    "text": "number"
+                  }
+                },
+                {
+                  "name": "domEl",
+                  "optional": true,
+                  "type": {
+                    "text": "HTMLElement"
+                  }
+                },
+                {
+                  "name": "zoom",
+                  "default": "1"
                 }
               ]
             },
@@ -5034,6 +5382,85 @@
                   "name": "rawHeight",
                   "type": {
                     "text": "number"
+                  }
+                },
+                {
+                  "name": "skipToolbarUpdate",
+                  "default": "false"
+                }
+              ]
+            },
+            {
+              "kind": "method",
+              "name": "_observeToolbarPortal",
+              "privacy": "private",
+              "parameters": [
+                {
+                  "name": "toolbar",
+                  "type": {
+                    "text": "LitNodeToolbar"
+                  }
+                },
+                {
+                  "name": "portal",
+                  "type": {
+                    "text": "HTMLElement"
+                  }
+                }
+              ]
+            },
+            {
+              "kind": "method",
+              "name": "_cleanupToolbarPortal",
+              "privacy": "private",
+              "parameters": [
+                {
+                  "name": "toolbar",
+                  "type": {
+                    "text": "LitNodeToolbar"
+                  }
+                },
+                {
+                  "name": "portal",
+                  "optional": true,
+                  "type": {
+                    "text": "HTMLElement | null"
+                  }
+                }
+              ]
+            },
+            {
+              "kind": "method",
+              "name": "_getNodeElementById",
+              "privacy": "private",
+              "return": {
+                "type": {
+                  "text": "HTMLElement | null"
+                }
+              },
+              "parameters": [
+                {
+                  "name": "nodeId",
+                  "type": {
+                    "text": "string"
+                  }
+                }
+              ]
+            },
+            {
+              "kind": "method",
+              "name": "_getNextFocusableAfterNode",
+              "privacy": "private",
+              "return": {
+                "type": {
+                  "text": "FocusableElement | null"
+                }
+              },
+              "parameters": [
+                {
+                  "name": "nodeEl",
+                  "type": {
+                    "text": "HTMLElement"
                   }
                 }
               ]
@@ -5625,6 +6052,13 @@
               "description": "Dispatched when an existing edge is reconnected to a new handle."
             },
             {
+              "name": "node-resize-start",
+              "type": {
+                "text": "CustomEvent<{nodeId: string, width: number, height: number}>"
+              },
+              "description": "Dispatched when pointer resizing of a node begins."
+            },
+            {
               "name": "node-resize-end",
               "type": {
                 "text": "CustomEvent<{nodeId: string, width: number, height: number}>"
@@ -5847,7 +6281,7 @@
               "type": {
                 "text": "number"
               },
-              "default": "10",
+              "default": "12",
               "description": "Hit-target radius in pixels around edge endpoints for initiating edge reconnection.",
               "fieldName": "reconnectRadius"
             },
@@ -8222,6 +8656,11 @@
               "privacy": "private"
             },
             {
+              "kind": "field",
+              "name": "_boundOnKeyDown",
+              "privacy": "private"
+            },
+            {
               "kind": "method",
               "name": "_projectChildren",
               "privacy": "private"
@@ -8477,12 +8916,26 @@
             },
             {
               "kind": "field",
+              "name": "_pendingFocusRestore",
+              "type": {
+                "text": "boolean"
+              },
+              "privacy": "private",
+              "default": "false"
+            },
+            {
+              "kind": "field",
               "name": "_boundOnDblClick",
               "privacy": "private"
             },
             {
               "kind": "field",
               "name": "_boundOnKeyDown",
+              "privacy": "private"
+            },
+            {
+              "kind": "method",
+              "name": "_restoreNodeFocus",
               "privacy": "private"
             },
             {
@@ -8536,12 +8989,24 @@
             {
               "kind": "method",
               "name": "_commitEdit",
-              "privacy": "private"
+              "privacy": "private",
+              "parameters": [
+                {
+                  "name": "restoreFocus",
+                  "default": "false"
+                }
+              ]
             },
             {
               "kind": "method",
               "name": "_cancelEdit",
-              "privacy": "private"
+              "privacy": "private",
+              "parameters": [
+                {
+                  "name": "restoreFocus",
+                  "default": "true"
+                }
+              ]
             },
             {
               "kind": "method",
@@ -8568,14 +9033,14 @@
             {
               "name": "node-label-commit",
               "type": {
-                "text": "CustomEvent<{nodeId: string, label: string, previousLabel: string}>"
+                "text": "CustomEvent<{nodeId: string, label: string, previousLabel: string, restoreFocus?: boolean}>"
               },
               "description": "Dispatched when an edited node label is committed on Enter or blur."
             },
             {
               "name": "node-label-cancel",
               "type": {
-                "text": "CustomEvent<{nodeId: string}>"
+                "text": "CustomEvent<{nodeId: string, restoreFocus?: boolean}>"
               },
               "description": "Dispatched when inline label editing is canceled via Escape."
             }

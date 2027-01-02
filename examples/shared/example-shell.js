@@ -150,7 +150,8 @@ const SHELL_STYLES = `
     box-sizing: border-box;
   }
 
-  nav.shell-nav {
+  header.shell-header {
+    position: relative;
     display: flex;
     align-items: center;
     justify-content: space-between;
@@ -162,39 +163,46 @@ const SHELL_STYLES = `
     width: 100%;
   }
 
-  .shell-left {
-    display: flex;
-    align-items: center;
-    gap: 10px;
-    min-width: 0;
-    flex: 0 1 auto;
+  .skip-link {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    padding: 0;
+    margin: -1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+    border: 0;
+    text-decoration: none;
   }
 
-  .back-link {
-    display: inline-flex;
-    align-items: center;
-    gap: 4px;
-    color: var(--example-primary, #6750a4);
-    text-decoration: none;
+  .skip-link:focus,
+  .skip-link:focus-visible {
+    position: absolute;
+    top: 6px;
+    left: 10px;
+    z-index: 100;
+    width: auto;
+    height: auto;
+    margin: 0;
+    padding: 6px 12px;
+    overflow: visible;
+    clip-path: none;
+    background: var(--example-primary, #6750a4);
+    color: #ffffff;
+    border-radius: 6px;
     font-size: 13px;
     font-weight: 600;
-    white-space: nowrap;
-    padding: 4px 6px;
-    border-radius: 6px;
-    transition: background-color 0.15s ease, color 0.15s ease;
+    line-height: 1.25;
+    outline: 2px solid var(--example-focus-ring, #6750a4);
+    outline-offset: 2px;
   }
 
-  .back-link:hover {
-    background: var(--example-surface-control-hover, #eae2f2);
-    color: var(--example-primary-hover, #4f378b);
-    text-decoration: underline;
-  }
-
-  .divider {
-    width: 1px;
-    height: 18px;
-    background: var(--example-border-strong, #c4bdd0);
-    flex-shrink: 0;
+  .shell-brand {
+    display: flex;
+    align-items: center;
+    min-width: 0;
+    flex: 0 1 auto;
   }
 
   .shell-title,
@@ -222,12 +230,40 @@ const SHELL_STYLES = `
     display: flex;
   }
 
-  .shell-right {
+  nav.shell-nav {
     display: flex;
     align-items: center;
     gap: 8px;
     flex-shrink: 0;
     margin-left: auto;
+    min-width: 0;
+  }
+
+  .back-link {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    color: var(--example-primary, #6750a4);
+    text-decoration: none;
+    font-size: 13px;
+    font-weight: 600;
+    white-space: nowrap;
+    padding: 4px 6px;
+    border-radius: 6px;
+    transition: background-color 0.15s ease, color 0.15s ease;
+  }
+
+  .back-link:hover {
+    background: var(--example-surface-control-hover, #eae2f2);
+    color: var(--example-primary-hover, #4f378b);
+    text-decoration: underline;
+  }
+
+  .divider {
+    width: 1px;
+    height: 18px;
+    background: var(--example-border-strong, #766f85);
+    flex-shrink: 0;
   }
 
   .switcher {
@@ -237,13 +273,21 @@ const SHELL_STYLES = `
     min-width: 0;
   }
 
+  .switcher-form {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    min-width: 0;
+    margin: 0;
+  }
+
   .nav-btn {
     display: inline-flex;
     align-items: center;
     justify-content: center;
     width: 28px;
     height: 28px;
-    border: 1px solid var(--example-border-strong, #c4bdd0);
+    border: 1px solid var(--example-border-strong, #766f85);
     border-radius: 6px;
     background: var(--example-surface-control, #ffffff);
     color: var(--example-text, #212121);
@@ -263,10 +307,10 @@ const SHELL_STYLES = `
 
   .example-select {
     height: 28px;
-    max-width: 220px;
+    max-width: 200px;
     min-width: 0;
     padding: 0 24px 0 8px;
-    border: 1px solid var(--example-border-strong, #c4bdd0);
+    border: 1px solid var(--example-border-strong, #766f85);
     border-radius: 6px;
     background: var(--example-surface-control, #ffffff);
     color: var(--example-text, #212121);
@@ -281,13 +325,37 @@ const SHELL_STYLES = `
     border-color: var(--example-primary, #6750a4);
   }
 
+  .go-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    height: 28px;
+    padding: 0 10px;
+    border: 1px solid var(--example-primary, #6750a4);
+    border-radius: 6px;
+    background: var(--example-primary, #6750a4);
+    color: #ffffff;
+    font-family: inherit;
+    font-size: 12.5px;
+    font-weight: 600;
+    cursor: pointer;
+    white-space: nowrap;
+    flex-shrink: 0;
+    transition: background-color 0.15s ease, border-color 0.15s ease;
+  }
+
+  .go-btn:hover {
+    background: var(--example-primary-hover, #4f378b);
+    border-color: var(--example-primary-hover, #4f378b);
+  }
+
   .source-link {
     display: inline-flex;
     align-items: center;
     gap: 4px;
     height: 28px;
     padding: 0 10px;
-    border: 1px solid var(--example-border-strong, #c4bdd0);
+    border: 1px solid var(--example-border-strong, #766f85);
     border-radius: 6px;
     background: var(--example-surface-control, #ffffff);
     color: var(--example-primary, #6750a4);
@@ -308,13 +376,14 @@ const SHELL_STYLES = `
   .back-link:focus-visible,
   .nav-btn:focus-visible,
   .example-select:focus-visible,
+  .go-btn:focus-visible,
   .source-link:focus-visible {
     outline: 2px solid var(--example-focus-ring, #6750a4);
     outline-offset: 2px;
   }
 
   @media (max-width: 900px) {
-    nav.shell-nav {
+    header.shell-header {
       flex-wrap: wrap;
       row-gap: 6px;
       padding: 6px 12px;
@@ -329,14 +398,13 @@ const SHELL_STYLES = `
   }
 
   @media (max-width: 600px) {
-    nav.shell-nav {
+    header.shell-header {
       gap: 6px;
       padding: 6px 10px;
     }
 
-    .shell-left {
+    .shell-brand {
       flex: 1 1 100%;
-      gap: 8px;
     }
 
     .shell-title,
@@ -344,14 +412,24 @@ const SHELL_STYLES = `
       font-size: 14px;
     }
 
-    .shell-right {
+    nav.shell-nav {
       flex: 1 1 100%;
+      flex-wrap: wrap;
       margin-left: 0;
       justify-content: space-between;
       gap: 6px;
     }
 
+    .divider {
+      display: none;
+    }
+
     .switcher {
+      flex: 1 1 200px;
+      min-width: 0;
+    }
+
+    .switcher-form {
       flex: 1 1 auto;
       min-width: 0;
     }
@@ -369,19 +447,29 @@ const SHELL_STYLES = `
   }
 
   @media (forced-colors: active) {
-    nav.shell-nav {
+    header.shell-header {
       border-bottom: 1px solid CanvasText;
     }
 
     .nav-btn,
     .example-select,
+    .go-btn,
     .source-link {
       border: 1px solid ButtonText;
+    }
+
+    .skip-link:focus,
+    .skip-link:focus-visible {
+      background: Canvas;
+      color: CanvasText;
+      border: 2px solid Highlight;
+      outline: 2px solid Highlight;
     }
 
     .back-link:focus-visible,
     .nav-btn:focus-visible,
     .example-select:focus-visible,
+    .go-btn:focus-visible,
     .source-link:focus-visible {
       outline: 2px solid Highlight;
     }
@@ -429,7 +517,8 @@ export class LitFlowExampleShell extends HTMLElement {
   constructor() {
     super();
     this.attachShadow({mode: 'open'});
-    this._onSelectChange = this._onSelectChange.bind(this);
+    this._onSkipLinkClick = this._onSkipLinkClick.bind(this);
+    this._onSwitcherSubmit = this._onSwitcherSubmit.bind(this);
     this._onControlsSlotChange = this._onControlsSlotChange.bind(this);
   }
 
@@ -443,10 +532,28 @@ export class LitFlowExampleShell extends HTMLElement {
     }
   }
 
-  _onSelectChange(event) {
-    const target = event.currentTarget;
-    if (target && target.value) {
-      window.location.href = target.value;
+  _onSkipLinkClick(event) {
+    event.preventDefault();
+    const target =
+      document.getElementById('main-content') || document.querySelector('main');
+    if (!target) {
+      return;
+    }
+    if (!target.hasAttribute('tabindex')) {
+      target.setAttribute('tabindex', '-1');
+    }
+    target.focus();
+    if (typeof target.scrollIntoView === 'function') {
+      target.scrollIntoView({block: 'start'});
+    }
+  }
+
+  _onSwitcherSubmit(event) {
+    event.preventDefault();
+    const form = event.currentTarget;
+    const select = form?.querySelector('.example-select');
+    if (select && select.value) {
+      window.location.href = select.value;
     }
   }
 
@@ -500,25 +607,19 @@ export class LitFlowExampleShell extends HTMLElement {
     style.textContent = SHELL_STYLES;
     root.appendChild(style);
 
-    const nav = document.createElement('nav');
-    nav.className = 'shell-nav';
-    nav.setAttribute('aria-label', 'Example navigation');
+    const header = document.createElement('header');
+    header.className = 'shell-header';
 
-    // Left section: back link + divider + h1 title slot
-    const left = document.createElement('div');
-    left.className = 'shell-left';
+    const skipLink = document.createElement('a');
+    skipLink.className = 'skip-link';
+    skipLink.href = '#main-content';
+    skipLink.textContent = 'Skip to main content';
+    skipLink.addEventListener('click', this._onSkipLinkClick);
+    header.appendChild(skipLink);
 
-    const backLink = document.createElement('a');
-    backLink.id = 'back-link';
-    backLink.className = 'back-link';
-    backLink.href = '../index.html';
-    backLink.textContent = '← Examples';
-    left.appendChild(backLink);
-
-    const divider = document.createElement('span');
-    divider.className = 'divider';
-    divider.setAttribute('aria-hidden', 'true');
-    left.appendChild(divider);
+    // Brand section: h1 title slot inside <header> and outside <nav>
+    const brand = document.createElement('div');
+    brand.className = 'shell-brand';
 
     const titleSlot = document.createElement('slot');
     titleSlot.name = 'title';
@@ -526,9 +627,8 @@ export class LitFlowExampleShell extends HTMLElement {
     heading.className = 'shell-title';
     heading.textContent = headingText;
     titleSlot.appendChild(heading);
-    left.appendChild(titleSlot);
-
-    nav.appendChild(left);
+    brand.appendChild(titleSlot);
+    header.appendChild(brand);
 
     // Middle section: optional example-specific controls slot
     const controlsWrap = document.createElement('div');
@@ -537,11 +637,24 @@ export class LitFlowExampleShell extends HTMLElement {
     controlsSlot.name = 'controls';
     controlsSlot.addEventListener('slotchange', this._onControlsSlotChange);
     controlsWrap.appendChild(controlsSlot);
-    nav.appendChild(controlsWrap);
+    header.appendChild(controlsWrap);
 
-    // Right section: example switcher (prev / select / next) + GitHub View Source
-    const right = document.createElement('div');
-    right.className = 'shell-right';
+    // Navigation landmark: back link, example switcher (prev / form(select + Go) / next), and GitHub View Source
+    const nav = document.createElement('nav');
+    nav.className = 'shell-nav';
+    nav.setAttribute('aria-label', 'Example navigation');
+
+    const backLink = document.createElement('a');
+    backLink.id = 'back-link';
+    backLink.className = 'back-link';
+    backLink.href = '../index.html';
+    backLink.textContent = '← Examples';
+    nav.appendChild(backLink);
+
+    const divider = document.createElement('span');
+    divider.className = 'divider';
+    divider.setAttribute('aria-hidden', 'true');
+    nav.appendChild(divider);
 
     const switcher = document.createElement('div');
     switcher.className = 'switcher';
@@ -553,6 +666,10 @@ export class LitFlowExampleShell extends HTMLElement {
     prevLink.title = `Previous: ${prev.title}`;
     prevLink.textContent = '‹';
     switcher.appendChild(prevLink);
+
+    const switcherForm = document.createElement('form');
+    switcherForm.className = 'switcher-form';
+    switcherForm.addEventListener('submit', this._onSwitcherSubmit);
 
     const select = document.createElement('select');
     select.className = 'example-select';
@@ -566,8 +683,15 @@ export class LitFlowExampleShell extends HTMLElement {
       }
       select.appendChild(option);
     }
-    select.addEventListener('change', this._onSelectChange);
-    switcher.appendChild(select);
+    switcherForm.appendChild(select);
+
+    const goBtn = document.createElement('button');
+    goBtn.type = 'submit';
+    goBtn.className = 'go-btn';
+    goBtn.textContent = 'Go';
+    switcherForm.appendChild(goBtn);
+
+    switcher.appendChild(switcherForm);
 
     const nextLink = document.createElement('a');
     nextLink.className = 'nav-btn next-link';
@@ -577,7 +701,7 @@ export class LitFlowExampleShell extends HTMLElement {
     nextLink.textContent = '›';
     switcher.appendChild(nextLink);
 
-    right.appendChild(switcher);
+    nav.appendChild(switcher);
 
     const sourceLink = document.createElement('a');
     sourceLink.className = 'source-link';
@@ -589,10 +713,10 @@ export class LitFlowExampleShell extends HTMLElement {
       'aria-label',
       `View source code for ${current.title} on GitHub`,
     );
-    right.appendChild(sourceLink);
+    nav.appendChild(sourceLink);
 
-    nav.appendChild(right);
-    root.appendChild(nav);
+    header.appendChild(nav);
+    root.appendChild(header);
 
     this._onControlsSlotChange();
   }

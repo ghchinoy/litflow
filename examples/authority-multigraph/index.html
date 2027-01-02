@@ -39,7 +39,7 @@
     .btn {
       padding: 6px 12px;
       border-radius: 6px;
-      border: 1px solid #cbd5e1;
+      border: 1px solid #64748b;
       background: #f8fafc;
       color: #0f172a;
       font-size: 12px;
@@ -90,7 +90,7 @@
     .swatch.live { border-top-color: #15803d; }
     .swatch.role { border-top-color: #1d4ed8; }
     .swatch.attenuated { border-top-color: #d97706; border-top-style: dashed; }
-    .swatch.revoked { border-top-color: #94a3b8; border-top-style: dotted; opacity: 0.7; }
+    .swatch.revoked { border-top-color: #64748b; border-top-style: dotted; opacity: 1; }
     .swatch.self { border-top-color: #7c3aed; }
     .legend-credit {
       margin-top: 8px;
@@ -112,6 +112,7 @@
 <body>
   <div id="app">
     <litflow-example-shell></litflow-example-shell>
+    <main id="main-content" tabindex="-1">
     <div class="toolbar">
       <div class="title-block">
         <h2>Authority Multigraph — Parallel Edges, Self-Loops &amp; Semantic Styling</h2>
@@ -142,6 +143,7 @@
         </div>
       </div>
     </div>
+    </main>
   </div>
 
   <script type="module">

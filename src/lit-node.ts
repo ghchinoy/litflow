@@ -7,8 +7,8 @@ import './lit-node-resizer';
  * Base reactive Light DOM node component supporting inline label editing, optional resizing, and directional connection handles.
  *
  * @fires {CustomEvent<{nodeId: string}>} node-edit-start - Dispatched when inline label editing begins via double-click, F2, or `startEditing()`.
- * @fires {CustomEvent<{nodeId: string, label: string, previousLabel: string}>} node-label-commit - Dispatched when an edited node label is committed on Enter or blur.
- * @fires {CustomEvent<{nodeId: string}>} node-label-cancel - Dispatched when inline label editing is canceled via Escape.
+ * @fires {CustomEvent<{nodeId: string, label: string, previousLabel: string, restoreFocus?: boolean}>} node-label-commit - Dispatched when an edited node label is committed on Enter or blur.
+ * @fires {CustomEvent<{nodeId: string, restoreFocus?: boolean}>} node-label-cancel - Dispatched when inline label editing is canceled via Escape.
  * @cssprop [--lit-flow-node-text] - Text color of the node headline label.
  */
 @customElement('lit-node')
@@ -69,6 +69,7 @@ export class LitNode extends SignalLitElement {
   private _draftLabel = '';
 
   private _editHandled = false;
+  private _pendingFocusRestore = false;
 
   private _boundOnDblClick = (e: MouseEvent) => this._onHostDblClick(e);
   private _boundOnKeyDown = (e: KeyboardEvent) => this._onHostKeyDown(e);
@@ -93,13 +94,27 @@ export class LitNode extends SignalLitElement {
   }
 
   updated(changedProperties: Map<string, unknown>) {
-    if (changedProperties.has('editing') && this.editing) {
-      const input = this.querySelector<HTMLInputElement>('.node-label-input');
-      if (input) {
-        input.focus();
-        input.select();
+    if (changedProperties.has('editing')) {
+      if (this.editing) {
+        const input = this.querySelector<HTMLInputElement>('.node-label-input');
+        if (input) {
+          input.focus();
+          input.select();
+        }
+      } else if (this._pendingFocusRestore) {
+        this._pendingFocusRestore = false;
+        this._restoreNodeFocus();
       }
     }
+  }
+
+  private _restoreNodeFocus() {
+    if (!this.isConnected) return;
+    const focusTarget =
+      this.classList.contains('xyflow__node') || this.tabIndex >= 0
+        ? this
+        : this.closest<HTMLElement>('.xyflow__node') || this;
+    focusTarget.focus({preventScroll: true});
   }
 
   startEditing() {
@@ -154,11 +169,11 @@ export class LitNode extends SignalLitElement {
     if (e.key === 'Enter') {
       e.preventDefault();
       e.stopPropagation();
-      this._commitEdit();
+      this._commitEdit(true);
     } else if (e.key === 'Escape') {
       e.preventDefault();
       e.stopPropagation();
-      this._cancelEdit();
+      this._cancelEdit(true);
     } else {
       e.stopPropagation();
     }
@@ -166,12 +181,13 @@ export class LitNode extends SignalLitElement {
 
   private _onInputBlur() {
     if (this._editHandled || !this.editing) return;
-    this._commitEdit();
+    this._commitEdit(false);
   }
 
-  private _commitEdit() {
+  private _commitEdit(restoreFocus = false) {
     if (this._editHandled) return;
     this._editHandled = true;
+    this._pendingFocusRestore = restoreFocus;
     const previousLabel = this.label;
     const trimmed = this._draftLabel.trim();
     const nextLabel = trimmed || previousLabel;
@@ -183,6 +199,7 @@ export class LitNode extends SignalLitElement {
           nodeId: this.nodeId,
           label: nextLabel,
           previousLabel,
+          restoreFocus,
         },
         bubbles: true,
         composed: true,
@@ -190,14 +207,15 @@ export class LitNode extends SignalLitElement {
     );
   }
 
-  private _cancelEdit() {
+  private _cancelEdit(restoreFocus = true) {
     if (this._editHandled) return;
     this._editHandled = true;
+    this._pendingFocusRestore = restoreFocus;
     this._draftLabel = this.label;
     this.editing = false;
     this.dispatchEvent(
       new CustomEvent('node-label-cancel', {
-        detail: {nodeId: this.nodeId},
+        detail: {nodeId: this.nodeId, restoreFocus},
         bubbles: true,
         composed: true,
       }),
@@ -228,7 +246,7 @@ export class LitNode extends SignalLitElement {
                   class="node-label-input"
                   aria-label="Edit node label"
                   .value="${this._draftLabel}"
-                  style="pointer-events: all; width: 100%; min-width: 80px; box-sizing: border-box; font: inherit; color: inherit; background: var(--md-sys-color-surface, #ffffff); border: 1px solid var(--md-sys-color-primary, #005ac1); border-radius: 4px; padding: 2px 4px; text-align: center; outline: none;"
+                  style="pointer-events: all; width: 100%; min-width: 80px; box-sizing: border-box; font: inherit; color: inherit; background: var(--md-sys-color-surface, #ffffff); border: 1px solid var(--md-sys-color-primary, #005ac1); border-radius: 4px; padding: 2px 4px; text-align: center;"
                   @input="${(e: Event) => {
                     this._draftLabel = (e.target as HTMLInputElement).value;
                   }}"

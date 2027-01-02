@@ -17,14 +17,14 @@
         --chrome-link-text: #18181b;
         --chrome-button-bg: #f4f4f5;
         --chrome-button-text: #18181b;
-        --chrome-button-border: #d4d4d8;
+        --chrome-button-border: #71717a;
         --chrome-button-hover-bg: #e4e4e7;
         --chrome-button-active-bg: #18181b;
         --chrome-button-active-text: #ffffff;
         --chrome-button-active-border: #18181b;
         --chrome-select-bg: #ffffff;
         --chrome-select-text: #18181b;
-        --chrome-select-border: #d4d4d8;
+        --chrome-select-border: #71717a;
         --chrome-focus-ring: #005ac1;
       }
 
@@ -37,14 +37,14 @@
         --chrome-link-text: #e3e2e6;
         --chrome-button-bg: #2d2d34;
         --chrome-button-text: #e3e2e6;
-        --chrome-button-border: #5c606b;
+        --chrome-button-border: #8e9099;
         --chrome-button-hover-bg: #383840;
         --chrome-button-active-bg: #adc6ff;
         --chrome-button-active-text: #002e69;
         --chrome-button-active-border: #adc6ff;
         --chrome-select-bg: #232329;
         --chrome-select-text: #e3e2e6;
-        --chrome-select-border: #5c606b;
+        --chrome-select-border: #8e9099;
         --chrome-focus-ring: #adc6ff;
       }
 
@@ -58,14 +58,14 @@
           --chrome-link-text: #e3e2e6;
           --chrome-button-bg: #2d2d34;
           --chrome-button-text: #e3e2e6;
-          --chrome-button-border: #5c606b;
+          --chrome-button-border: #8e9099;
           --chrome-button-hover-bg: #383840;
           --chrome-button-active-bg: #adc6ff;
           --chrome-button-active-text: #002e69;
           --chrome-button-active-border: #adc6ff;
           --chrome-select-bg: #232329;
           --chrome-select-text: #e3e2e6;
-          --chrome-select-border: #5c606b;
+          --chrome-select-border: #8e9099;
           --chrome-focus-ring: #adc6ff;
         }
       }
@@ -233,6 +233,7 @@
   <body>
     <div id="app">
       <litflow-example-shell></litflow-example-shell>
+      <main id="main-content" tabindex="-1">
       <div class="toolbar">
         <span class="toolbar-label">Theme Preset:</span>
         <button type="button" id="preset-light" class="active">Material 3 Light</button>
@@ -252,6 +253,7 @@
           auto-fit
         ></lit-flow>
       </div>
+      </main>
     </div>
     <script type="module">
       import '../../src/index.ts';

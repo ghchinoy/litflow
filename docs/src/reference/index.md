@@ -94,7 +94,7 @@ Import only the optional custom elements your application uses:
 | `nodesDraggable` | `nodes-draggable` | `boolean` | `true` | Enable/disable dragging nodes on the canvas. |
 | `nodesConnectable` | `nodes-connectable` | `boolean` | `true` | Enable/disable creating new connections from handles. |
 | `edgesReconnectable` | `edges-reconnectable` | `boolean` | `true` | Enable/disable dragging existing edge endpoints to reconnect them to another handle. |
-| `reconnectRadius` | `reconnect-radius` | `number` | `10` | Hit-test radius (px) around edge endpoints when starting a reconnection drag. |
+| `reconnectRadius` | `reconnect-radius` | `number` | `12` | Hit-test radius (px) around edge endpoints when starting a reconnection drag. |
 | `panOnDrag` | `pan-on-drag` | `boolean` | `true` | Enable/disable canvas panning when dragging the background pane. |
 | `panOnScroll` | `pan-on-scroll` | `boolean` | `false` | Enable/disable panning the viewport with mouse wheel/trackpad scroll. |
 | `panOnScrollMode` | `pan-on-scroll-mode` | `PanOnScrollMode` | `'free'` | Axis constraint when `panOnScroll` is enabled (`free`, `vertical`, or `horizontal`). |
@@ -256,6 +256,7 @@ The `<lit-flow>` element exposes the following imperative methods:
 | `handle-activate` | `{ handleId, nodeId, type, handleDomNode }` | Fired by `<lit-handle>` on click/tap or `Enter`/`Space` for single-pointer/keyboard two-step connections. |
 | `node-drag-start` | `unknown` | Custom event `node-drag-start` dispatched from `src/lit-flow.ts`. |
 | `node-drag-stop` | `unknown` | Custom event `node-drag-stop` dispatched from `src/lit-flow.ts`. |
+| `node-resize-start` | `unknown` | Custom event `node-resize-start` dispatched from `src/lit-flow.ts`. |
 <!-- API-REF:EVENTS:END -->
 
 ## `<lit-node>` Properties
