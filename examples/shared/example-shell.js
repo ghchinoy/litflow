@@ -262,7 +262,7 @@ const SHELL_STYLES = `
   .divider {
     width: 1px;
     height: 18px;
-    background: var(--example-border-strong, #c4bdd0);
+    background: var(--example-border-strong, #766f85);
     flex-shrink: 0;
   }
 
@@ -287,7 +287,7 @@ const SHELL_STYLES = `
     justify-content: center;
     width: 28px;
     height: 28px;
-    border: 1px solid var(--example-border-strong, #c4bdd0);
+    border: 1px solid var(--example-border-strong, #766f85);
     border-radius: 6px;
     background: var(--example-surface-control, #ffffff);
     color: var(--example-text, #212121);
@@ -310,7 +310,7 @@ const SHELL_STYLES = `
     max-width: 200px;
     min-width: 0;
     padding: 0 24px 0 8px;
-    border: 1px solid var(--example-border-strong, #c4bdd0);
+    border: 1px solid var(--example-border-strong, #766f85);
     border-radius: 6px;
     background: var(--example-surface-control, #ffffff);
     color: var(--example-text, #212121);
@@ -355,7 +355,7 @@ const SHELL_STYLES = `
     gap: 4px;
     height: 28px;
     padding: 0 10px;
-    border: 1px solid var(--example-border-strong, #c4bdd0);
+    border: 1px solid var(--example-border-strong, #766f85);
     border-radius: 6px;
     background: var(--example-surface-control, #ffffff);
     color: var(--example-primary, #6750a4);
