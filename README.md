@@ -172,8 +172,10 @@ Explore our comprehensive documentation following the [Diataxis](https://diataxi
 - **[Reference](./docs/src/reference/index.md)**: Technical API documentation.
 - **[Usage & Interaction Conventions](./docs/USAGE_CONVENTIONS.md)**: Standardized selection, inline editing, undo/redo, and toolbar conventions.
 - **[Examples](./docs/src/examples/index.md)**: Live interactive showcases.
+- **[Agent Skills](./skills/)**: Modular consumer `SKILL.md` modules (setup, custom Light DOM nodes, layout/theming, diagnostics) with JSON Schemas and Claude/Cursor plugin manifests.
+- **[llms.txt](https://litflow.dev/llms.txt)** & **[llms-full.txt](https://litflow.dev/llms-full.txt)**: Machine-readable Diataxis index and full markdown reference for AI coding agents.
 
-- [AGENTS.md](./AGENTS.md): 🤖 Project conventions, architecture notes, and developer/agent workflows.
+- [AGENTS.md](./AGENTS.md): 🤖 Internal maintainer conventions, Beads/Lefthook setup, CI verification, and release workflows for repository contributors.
 
 ## 🔒 Privacy & Telemetry (Docs Site)
 
