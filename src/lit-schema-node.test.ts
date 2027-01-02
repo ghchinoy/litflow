@@ -224,4 +224,22 @@ describe('LitSchemaNode', () => {
     // Dark mode: #4ade80 on #2d2d34 (>= 7.84:1)
     expect(contrastRatio('#4ade80', '#2d2d34')).toBeGreaterThanOrEqual(7.84);
   });
+
+  test('uses --lit-flow-node-radius and renders 3px [selected] border with --lit-flow-node-selected-shadow', async () => {
+    const el = await fixture<LitSchemaNode>(html`
+      <lit-schema-node></lit-schema-node>
+    `);
+    el.selected = true;
+    await el.updateComplete;
+    expect(el.hasAttribute('selected')).toBe(true);
+
+    const cssText = el.querySelector('style')?.textContent || '';
+    expect(cssText).not.toContain(':host');
+    expect(cssText).toContain('--lit-flow-node-radius');
+    expect(cssText).toContain('--md-sys-shape-corner-small');
+    expect(cssText).not.toContain('--md-sys-shape-corner-medium');
+    expect(cssText).toMatch(
+      /lit-schema-node\[selected\]\s+\.node-container\s*\{[\s\S]*border:\s*3px solid[\s\S]*--lit-flow-node-selected-border[\s\S]*--lit-flow-node-selected-shadow/,
+    );
+  });
 });
