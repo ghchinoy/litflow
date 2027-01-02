@@ -224,9 +224,15 @@ const ALL_EXAMPLES: Array<{
     expectedNodes: 3,
     expectedEdges: 2,
   },
+  {
+    name: 'keyhive-inspector',
+    path: '/examples/keyhive-inspector/index.html',
+    expectedNodes: 7,
+    expectedEdges: 6,
+  },
 ];
 
-test.describe('All 20 LitFlow examples smoke & geometry invariants', () => {
+test.describe('All 21 LitFlow examples smoke & geometry invariants', () => {
   for (const example of ALL_EXAMPLES) {
     test(`${example.name} renders without errors or overlapping nodes`, async ({
       page,
@@ -1140,6 +1146,46 @@ test.describe('Deep behavioral & regression tests', () => {
     await frame.locator('#toggle-inspector').click();
     await expect(frame.locator('#palette-pane')).toBeVisible();
     await expect(frame.locator('#inspector-pane')).toBeVisible();
+
+    assertClean();
+  });
+
+  test('keyhive-inspector: hover BeeKEM path without selection, trace Keyline routes on click, and open custom context menu', async ({
+    page,
+  }) => {
+    const assertClean = attachInvariants(page);
+    await page.setViewportSize({width: 1280, height: 800});
+    await page.goto('/examples/keyhive-inspector/index.html');
+    await page.waitForTimeout(300);
+
+    // Explicit Ink & Switch Keyhive attribution is visible
+    await expect(page.locator('header.toolbar')).toContainText('Ink & Switch');
+    await expect(page.locator('header.toolbar')).toContainText('Keyhive');
+
+    // Hover over Leaf: Alice in BeeKEM mode -> updates hover preview without changing selection
+    const aliceNode = page.locator('lit-flow .xyflow__node[data-id="alice"]');
+    await aliceNode.hover();
+    await page.waitForTimeout(150);
+
+    await expect(page.locator('#hover-details')).toContainText('alice');
+    await expect(page.locator('#hover-details')).toContainText('root');
+    await expect(page.locator('#selection-indicator')).toContainText('none');
+
+    // Switch to Keyline mode and click Bob (Read) -> traces both LIVE and REVOKED routes
+    await page.click('#tab-keyline');
+    await page.waitForTimeout(200);
+    const bobNode = page.locator('lit-flow .xyflow__node[data-id="bob-cap"]');
+    await bobNode.click();
+    await page.waitForTimeout(150);
+
+    await expect(page.locator('#trace-details')).toContainText('LIVE');
+    await expect(page.locator('#trace-details')).toContainText('REVOKED');
+
+    // Right-click Bob opens the custom context menu
+    await bobNode.click({button: 'right'});
+    await page.waitForTimeout(100);
+    await expect(page.locator('#context-menu')).toBeVisible();
+    await expect(page.locator('#context-menu')).toContainText('Node: bob-cap');
 
     assertClean();
   });
