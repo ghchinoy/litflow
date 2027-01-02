@@ -78,6 +78,7 @@ import {
   type EdgeTypeEntry,
   type EdgeTypes,
 } from './lit-edge';
+import {getFloatingEdgeParams, type EdgeRoutingMode} from './floating-edges';
 import type {LitControls} from './lit-controls';
 import type {
   LayoutAdapterMap,
@@ -1213,6 +1214,9 @@ export class LitFlow extends (
 
   private _isolationHiddenNodeIds = new Set<string>();
   private _isolationHiddenEdgeIds = new Set<string>();
+
+  @property({type: String, attribute: 'edge-routing', reflect: true})
+  edgeRouting: EdgeRoutingMode = 'handles';
 
   @state()
   private _isMeasuring = false;
@@ -4549,6 +4553,16 @@ export class LitFlow extends (
     return [path, labelX, labelY];
   }
 
+  private _shouldUseFloatingRouting(edge: any): boolean {
+    if (edge?.sourceHandle && edge?.targetHandle) {
+      return false;
+    }
+    if (typeof edge?.floating === 'boolean') {
+      return edge.floating;
+    }
+    return this.edgeRouting === 'floating';
+  }
+
   private _computeEdgeGeometry(
     edge: any,
     bundle?: {index: number; count: number},
@@ -4589,113 +4603,128 @@ export class LitFlow extends (
     const targetNode = this._state.nodeLookup.get(resolvedTarget.nodeId);
     if (!sourceNode || !targetNode) return null;
 
-    const isHorizontal = this.layoutDirection === 'LR';
-    const sourceW =
-      sourceNode.measured.width ||
-      (typeof (sourceNode as any).width === 'number'
-        ? (sourceNode as any).width
-        : 0);
-    const sourceH =
-      sourceNode.measured.height ||
-      (typeof (sourceNode as any).height === 'number'
-        ? (sourceNode as any).height
-        : 0);
-    const targetW =
-      targetNode.measured.width ||
-      (typeof (targetNode as any).width === 'number'
-        ? (targetNode as any).width
-        : 0);
-    const targetH =
-      targetNode.measured.height ||
-      (typeof (targetNode as any).height === 'number'
-        ? (targetNode as any).height
-        : 0);
+    let sPos: XYPosition;
+    let tPos: XYPosition;
+    let sourcePosition: Position;
+    let targetPosition: Position;
 
-    const desiredSourceHandleId = resolvedSource.proxied
-      ? null
-      : edge.sourceHandle || null;
-    const desiredTargetHandleId = resolvedTarget.proxied
-      ? null
-      : edge.targetHandle || null;
+    if (this._shouldUseFloatingRouting(edge)) {
+      const floatingParams = getFloatingEdgeParams(sourceNode, targetNode);
+      sPos = {x: floatingParams.sx, y: floatingParams.sy};
+      tPos = {x: floatingParams.tx, y: floatingParams.ty};
+      sourcePosition = floatingParams.sourcePos;
+      targetPosition = floatingParams.targetPos;
+    } else {
+      const isHorizontal = this.layoutDirection === 'LR';
+      const sourceW =
+        sourceNode.measured.width ||
+        (typeof (sourceNode as any).width === 'number'
+          ? (sourceNode as any).width
+          : 0);
+      const sourceH =
+        sourceNode.measured.height ||
+        (typeof (sourceNode as any).height === 'number'
+          ? (sourceNode as any).height
+          : 0);
+      const targetW =
+        targetNode.measured.width ||
+        (typeof (targetNode as any).width === 'number'
+          ? (targetNode as any).width
+          : 0);
+      const targetH =
+        targetNode.measured.height ||
+        (typeof (targetNode as any).height === 'number'
+          ? (targetNode as any).height
+          : 0);
 
-    const sourceBounds = sourceNode.internals.handleBounds?.source;
-    const matchedSourceHandle = (sourceBounds || []).find(
-      (h: any) => h.id === desiredSourceHandleId,
-    );
-    if (
-      !resolvedSource.proxied &&
-      edge.sourceHandle &&
-      sourceNode.internals.handleBounds &&
-      !matchedSourceHandle
-    ) {
-      this._diagnostics.warn(
-        '008',
-        `${edge.id ?? ''}:source:${edge.sourceHandle}`,
-        {
-          edgeId: edge.id,
-          nodeId: edge.source,
-          handleType: 'source',
-          handleId: edge.sourceHandle,
-        },
+      const desiredSourceHandleId = resolvedSource.proxied
+        ? null
+        : edge.sourceHandle || null;
+      const desiredTargetHandleId = resolvedTarget.proxied
+        ? null
+        : edge.targetHandle || null;
+
+      const sourceBounds = sourceNode.internals.handleBounds?.source;
+      const matchedSourceHandle = (sourceBounds || []).find(
+        (h: any) => h.id === desiredSourceHandleId,
       );
-    }
-    const sourceHandle = matchedSourceHandle ||
-      sourceBounds?.[0] || {
-        id: null,
-        type: 'source',
-        nodeId: resolvedSource.nodeId,
-        position: isHorizontal ? Position.Right : Position.Bottom,
-        x: isHorizontal ? sourceW : sourceW / 2,
-        y: isHorizontal ? sourceH / 2 : sourceH,
-        width: 1,
-        height: 1,
-      };
+      if (
+        !resolvedSource.proxied &&
+        edge.sourceHandle &&
+        sourceNode.internals.handleBounds &&
+        !matchedSourceHandle
+      ) {
+        this._diagnostics.warn(
+          '008',
+          `${edge.id ?? ''}:source:${edge.sourceHandle}`,
+          {
+            edgeId: edge.id,
+            nodeId: edge.source,
+            handleType: 'source',
+            handleId: edge.sourceHandle,
+          },
+        );
+      }
+      const sourceHandle = matchedSourceHandle ||
+        sourceBounds?.[0] || {
+          id: null,
+          type: 'source',
+          nodeId: resolvedSource.nodeId,
+          position: isHorizontal ? Position.Right : Position.Bottom,
+          x: isHorizontal ? sourceW : sourceW / 2,
+          y: isHorizontal ? sourceH / 2 : sourceH,
+          width: 1,
+          height: 1,
+        };
 
-    const targetBounds = targetNode.internals.handleBounds?.target;
-    const matchedTargetHandle = (targetBounds || []).find(
-      (h: any) => h.id === desiredTargetHandleId,
-    );
-    if (
-      !resolvedTarget.proxied &&
-      edge.targetHandle &&
-      targetNode.internals.handleBounds &&
-      !matchedTargetHandle
-    ) {
-      this._diagnostics.warn(
-        '008',
-        `${edge.id ?? ''}:target:${edge.targetHandle}`,
-        {
-          edgeId: edge.id,
-          nodeId: edge.target,
-          handleType: 'target',
-          handleId: edge.targetHandle,
-        },
+      const targetBounds = targetNode.internals.handleBounds?.target;
+      const matchedTargetHandle = (targetBounds || []).find(
+        (h: any) => h.id === desiredTargetHandleId,
       );
-    }
-    const targetHandle = matchedTargetHandle ||
-      targetBounds?.[0] || {
-        id: null,
-        type: 'target',
-        nodeId: resolvedTarget.nodeId,
-        position: isHorizontal ? Position.Left : Position.Top,
-        x: isHorizontal ? 0 : targetW / 2,
-        y: isHorizontal ? targetH / 2 : 0,
-        width: 1,
-        height: 1,
-      };
+      if (
+        !resolvedTarget.proxied &&
+        edge.targetHandle &&
+        targetNode.internals.handleBounds &&
+        !matchedTargetHandle
+      ) {
+        this._diagnostics.warn(
+          '008',
+          `${edge.id ?? ''}:target:${edge.targetHandle}`,
+          {
+            edgeId: edge.id,
+            nodeId: edge.target,
+            handleType: 'target',
+            handleId: edge.targetHandle,
+          },
+        );
+      }
+      const targetHandle = matchedTargetHandle ||
+        targetBounds?.[0] || {
+          id: null,
+          type: 'target',
+          nodeId: resolvedTarget.nodeId,
+          position: isHorizontal ? Position.Left : Position.Top,
+          x: isHorizontal ? 0 : targetW / 2,
+          y: isHorizontal ? targetH / 2 : 0,
+          width: 1,
+          height: 1,
+        };
 
-    const sPos = getHandlePosition(
-      sourceNode,
-      sourceHandle,
-      sourceHandle.position,
-      true,
-    );
-    const tPos = getHandlePosition(
-      targetNode,
-      targetHandle,
-      targetHandle.position,
-      true,
-    );
+      sPos = getHandlePosition(
+        sourceNode,
+        sourceHandle,
+        sourceHandle.position,
+        true,
+      );
+      tPos = getHandlePosition(
+        targetNode,
+        targetHandle,
+        targetHandle.position,
+        true,
+      );
+      sourcePosition = sourceHandle.position;
+      targetPosition = targetHandle.position;
+    }
 
     let path = '';
     let labelX = 0;
@@ -4706,8 +4735,8 @@ export class LitFlow extends (
         sourceNode,
         sPos,
         tPos,
-        sourceHandle.position,
-        targetHandle.position,
+        sourcePosition,
+        targetPosition,
         bundle?.index ?? 0,
       );
     } else if (bundle && bundle.count >= 2) {
@@ -4722,10 +4751,10 @@ export class LitFlow extends (
       const pathParams = {
         sourceX: sPos.x,
         sourceY: sPos.y,
-        sourcePosition: sourceHandle.position,
+        sourcePosition,
         targetX: tPos.x,
         targetY: tPos.y,
-        targetPosition: targetHandle.position,
+        targetPosition,
       };
 
       switch (edge.type) {
@@ -4753,8 +4782,8 @@ export class LitFlow extends (
       sourceY: sPos.y,
       targetX: tPos.x,
       targetY: tPos.y,
-      sourcePosition: sourceHandle.position,
-      targetPosition: targetHandle.position,
+      sourcePosition,
+      targetPosition,
       path,
       labelX,
       labelY,

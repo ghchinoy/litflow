@@ -38,6 +38,7 @@ Explore the capabilities of LitFlow through these live interactive examples.
 - **[Dynamic Interactivity](dynamic-interactivity/)**: Adding and removing nodes and edges dynamically.
 - **[Connection Validation & Snap-to-Grid](validation/)**: Live `isValidConnection` rules with valid/invalid feedback and configurable grid snapping.
 - **[Authority Multigraph (Keyhive Keyline)](authority-multigraph/)**: Parallel bidirectional edges, self-loops, and sanitized live vs. revoked edge styles credited to Ink & Switch Keyhive Keyline.
+- **[Floating Edges (Radial & Organic Authority Graph)](floating-edges/)**: Declarative `edge-routing="floating"` perimeter attachment for circular and rectangular nodes, inspired by React Flow `FloatingEdges` and Ink & Switch Keyhive `keyline-granovetter.svg`.
 
 ## Tools & Editors
 

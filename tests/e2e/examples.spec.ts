@@ -250,9 +250,15 @@ const ALL_EXAMPLES: Array<{
     expectedNodes: 7,
     expectedEdges: 6,
   },
+  {
+    name: 'floating-edges',
+    path: '/examples/floating-edges/index.html',
+    expectedNodes: 8,
+    expectedEdges: 9,
+  },
 ];
 
-test.describe('All 24 LitFlow examples smoke & geometry invariants', () => {
+test.describe('All 25 LitFlow examples smoke & geometry invariants', () => {
   for (const example of ALL_EXAMPLES) {
     test(`${example.name} renders without errors or overlapping nodes`, async ({
       page,
@@ -2168,6 +2174,78 @@ test.describe('Deep behavioral & regression tests', () => {
           .shadowRoot!.querySelectorAll('[data-emphasis]').length,
     );
     expect(remainingEmphasis).toBe(0);
+
+    assertClean();
+  });
+
+  test('floating-edges: live perimeter updates on drag, edge-type switching, and organic layout', async ({
+    page,
+  }) => {
+    const assertClean = attachInvariants(page);
+    await page.goto('/examples/floating-edges/index.html');
+    await page.waitForSelector('lit-flow');
+    await page.waitForTimeout(450);
+
+    const initialPath = await page.evaluate(() => {
+      const flow = document.querySelector('lit-flow')!;
+      return (
+        flow.shadowRoot
+          ?.querySelector('g[data-edge-id="root-alice"] .xyflow__edge-path')
+          ?.getAttribute('d') || ''
+      );
+    });
+    expect(initialPath.length).toBeGreaterThan(5);
+    expect(initialPath).not.toContain('NaN');
+
+    // Drag Alice node to a new angle and verify floating edge path updates live
+    const aliceBox = await page.evaluate(() => {
+      const flow = document.querySelector('lit-flow')!;
+      const el = flow.shadowRoot!.querySelector<HTMLElement>(
+        '.xyflow__node[data-id="alice"]',
+      )!;
+      const r = el.getBoundingClientRect();
+      return {x: r.left + r.width / 2, y: r.top + r.height / 2};
+    });
+    await page.mouse.move(aliceBox.x, aliceBox.y);
+    await page.mouse.down();
+    await page.mouse.move(aliceBox.x + 140, aliceBox.y + 80, {steps: 8});
+    await page.mouse.up();
+    await page.waitForTimeout(150);
+
+    const afterDragPath = await page.evaluate(() => {
+      const flow = document.querySelector('lit-flow')!;
+      return (
+        flow.shadowRoot
+          ?.querySelector('g[data-edge-id="root-alice"] .xyflow__edge-path')
+          ?.getAttribute('d') || ''
+      );
+    });
+    expect(afterDragPath).not.toBe(initialPath);
+    expect(afterDragPath).not.toContain('NaN');
+
+    // Switch edge types and verify all 9 paths remain valid
+    for (const type of ['straight', 'smoothstep', 'step', 'bezier']) {
+      await page.selectOption('#edge-type', type);
+      await page.waitForTimeout(80);
+      const invalidCount = await page.evaluate(() => {
+        const flow = document.querySelector('lit-flow')!;
+        return Array.from(
+          flow.shadowRoot!.querySelectorAll<SVGPathElement>(
+            '.xyflow__edge-path',
+          ),
+        ).filter((p) => {
+          const d = p.getAttribute('d') || '';
+          return d.length <= 5 || d.includes('NaN');
+        }).length;
+      });
+      expect(invalidCount, `invalid paths for ${type}`).toBe(0);
+    }
+
+    // Switch to Organic (D3-Force) layout and verify valid rendering
+    await page.click('#layout-organic');
+    await page.waitForTimeout(600);
+    const organicEdges = await getRenderedEdgeCount(page);
+    expect(organicEdges).toBe(9);
 
     assertClean();
   });
