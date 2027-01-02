@@ -94,7 +94,7 @@ Import only the optional custom elements your application uses:
 | `nodesDraggable` | `nodes-draggable` | `boolean` | `true` | Enable/disable dragging nodes on the canvas. |
 | `nodesConnectable` | `nodes-connectable` | `boolean` | `true` | Enable/disable creating new connections from handles. |
 | `edgesReconnectable` | `edges-reconnectable` | `boolean` | `true` | Enable/disable dragging existing edge endpoints to reconnect them to another handle. |
-| `reconnectRadius` | `reconnect-radius` | `number` | `10` | Hit-test radius (px) around edge endpoints when starting a reconnection drag. |
+| `reconnectRadius` | `reconnect-radius` | `number` | `12` | Hit-test radius (px) around edge endpoints when starting a reconnection drag. |
 | `panOnDrag` | `pan-on-drag` | `boolean` | `true` | Enable/disable canvas panning when dragging the background pane. |
 | `panOnScroll` | `pan-on-scroll` | `boolean` | `false` | Enable/disable panning the viewport with mouse wheel/trackpad scroll. |
 | `panOnScrollMode` | `pan-on-scroll-mode` | `PanOnScrollMode` | `'free'` | Axis constraint when `panOnScroll` is enabled (`free`, `vertical`, or `horizontal`). |

@@ -1011,7 +1011,13 @@ export class LitFlow extends SignalLitElement {
           stroke var(--lit-flow-transition-fast, 0.15s) ease-in-out;
       }
 
-      .xyflow__edgeupdater:hover {
+      .xyflow__edgeupdater.reconnecting {
+        opacity: 0.25;
+      }
+
+      .xyflow__edgeupdater:hover,
+      .xyflow__edgeupdater:focus-visible,
+      .xyflow__edgeupdater.pending-reconnect {
         fill: var(
           --lit-flow-edge-updater-hover-fill,
           color-mix(
@@ -1024,7 +1030,37 @@ export class LitFlow extends SignalLitElement {
           --lit-flow-edge-selected-stroke,
           var(--md-sys-color-primary, #005ac1)
         );
-        stroke-width: 1.5;
+        stroke-width: 2;
+        vector-effect: non-scaling-stroke;
+      }
+
+      .xyflow__edgeupdater:focus-visible {
+        outline: none;
+        fill: var(
+          --lit-flow-edge-updater-focus-fill,
+          color-mix(
+            in srgb,
+            var(--md-sys-color-primary, #005ac1) 30%,
+            transparent
+          )
+        );
+        stroke: var(
+          --lit-flow-focus-ring-color,
+          var(--md-sys-color-primary, #005ac1)
+        );
+        stroke-width: 2.5;
+      }
+
+      .xyflow__edgeupdater.pending-reconnect {
+        fill: var(
+          --lit-flow-edge-updater-active-fill,
+          color-mix(
+            in srgb,
+            var(--md-sys-color-primary, #005ac1) 35%,
+            transparent
+          )
+        );
+        stroke-width: 2.5;
       }
 
       .xyflow__edge-path {
@@ -1116,10 +1152,17 @@ export class LitFlow extends SignalLitElement {
           color: CanvasText;
           border: 1px solid Highlight;
         }
+
+        .xyflow__edgeupdater:focus-visible,
+        .xyflow__edgeupdater.pending-reconnect {
+          stroke: Highlight;
+          fill: color-mix(in srgb, Highlight 25%, transparent);
+        }
       }
 
       @media (prefers-reduced-motion: reduce) {
-        .lit-flow__handle {
+        .lit-flow__handle,
+        .xyflow__edgeupdater {
           transition: none;
         }
 
@@ -1243,7 +1286,7 @@ export class LitFlow extends SignalLitElement {
 
   /** Hit-target radius in pixels around edge endpoints for initiating edge reconnection. */
   @property({type: Number, attribute: 'reconnect-radius'})
-  reconnectRadius = 10;
+  reconnectRadius = 12;
 
   /** Whether dragging on the empty canvas pane pans the viewport. */
   @property({
@@ -1582,6 +1625,17 @@ export class LitFlow extends SignalLitElement {
     type: 'source' | 'target';
     el: HTMLElement;
   } | null = null;
+  @state()
+  private _pendingReconnect: {
+    edgeId: string;
+    edge: EdgeBase;
+    handleType: HandleType;
+    fixedNodeId: string;
+    fixedHandleId: string | null;
+    fixedHandleType: HandleType;
+  } | null = null;
+  private _edgeUpdaterDownPos: {x: number; y: number} | null = null;
+  private _edgeUpdaterDragged = false;
   private _dragElements = new Map<string, HTMLElement>();
   private _userNodeMap = new Map<string, NodeBase>();
   private _edgesByNode = new Map<string, EdgeBase[]>();
@@ -2244,6 +2298,12 @@ export class LitFlow extends SignalLitElement {
         list.push(edge);
       }
     }
+    if (
+      this._pendingReconnect &&
+      !validEdges.some((edge) => edge.id === this._pendingReconnect?.edgeId)
+    ) {
+      this._clearPendingReconnect();
+    }
     this._edgeElementsDirty = true;
     this._notifyChange();
   }
@@ -2256,6 +2316,7 @@ export class LitFlow extends SignalLitElement {
   private _viewportState: Viewport = {x: 0, y: 0, zoom: 1};
 
   private _applyViewportState(val: Viewport) {
+    const prevZoom = this._viewportState.zoom;
     this._viewportState = val;
     this._state.transform.set([val.x, val.y, val.zoom]);
     if (this._viewport) {
@@ -2264,6 +2325,9 @@ export class LitFlow extends SignalLitElement {
         '--lit-flow-zoom',
         String(val.zoom || 1),
       );
+    }
+    if (val.zoom !== prevZoom) {
+      this._syncEdgeUpdaterRadii(val.zoom);
     }
     this._syncConnectionOverlay();
     this._updateNodeToolbars();
@@ -2332,6 +2396,7 @@ export class LitFlow extends SignalLitElement {
     this._teardownConnectionWatcher();
     this._cancelPendingLayout();
     this._clearPendingConnect();
+    this._clearPendingReconnect();
     this._clearConnectionErrorFeedback();
     if (this._selectionStart || this._selectionRect) {
       if (this._selectionPointerId !== null && this._renderer) {
@@ -4701,6 +4766,39 @@ export class LitFlow extends SignalLitElement {
     }
   }
 
+  private _getEdgeUpdaterRadius(zoom?: number): number {
+    const currentZoom =
+      zoom ?? (this._viewportState.zoom || this._state.transform.get()[2] || 1);
+    const safeZoom = currentZoom > 0 ? currentZoom : 1;
+    return Math.max(this.reconnectRadius, 12 / safeZoom);
+  }
+
+  private _syncEdgeUpdaterRadii(zoom: number) {
+    const radius = String(this._getEdgeUpdaterRadius(zoom));
+    if (this._edgeElementsDirty || this._edgeElements.size === 0) {
+      this.shadowRoot
+        ?.querySelectorAll<SVGCircleElement>('.xyflow__edgeupdater')
+        .forEach((el) => el.setAttribute('r', radius));
+      return;
+    }
+    for (const entry of this._edgeElements.values()) {
+      entry.sourceUpdater?.setAttribute('r', radius);
+      entry.targetUpdater?.setAttribute('r', radius);
+    }
+  }
+
+  private _getReconnectAnchorLabel(
+    edge: EdgeBase,
+    handleType: HandleType,
+  ): string {
+    const rawLabel = (edge as EdgeBase & {label?: unknown}).label;
+    const label =
+      typeof rawLabel === 'string' && rawLabel.trim().length > 0
+        ? `${rawLabel.trim()} (${edge.id})`
+        : `${edge.source} to ${edge.target} (${edge.id})`;
+    return `Reconnect ${handleType} of edge ${label}`;
+  }
+
   private _syncEdgeElementCache() {
     this._edgeElements.clear();
     const labelMap = new Map<string, HTMLElement>();
@@ -4711,6 +4809,26 @@ export class LitFlow extends SignalLitElement {
       const id = el.getAttribute('data-edge-id');
       if (id) labelMap.set(id, el);
     });
+
+    const sourceUpdaterMap = new Map<string, SVGCircleElement>();
+    this.shadowRoot
+      ?.querySelectorAll<SVGCircleElement>(
+        '.xyflow__edgeupdater-source[data-edge-id]',
+      )
+      .forEach((el) => {
+        const id = el.getAttribute('data-edge-id');
+        if (id) sourceUpdaterMap.set(id, el);
+      });
+
+    const targetUpdaterMap = new Map<string, SVGCircleElement>();
+    this.shadowRoot
+      ?.querySelectorAll<SVGCircleElement>(
+        '.xyflow__edgeupdater-target[data-edge-id]',
+      )
+      .forEach((el) => {
+        const id = el.getAttribute('data-edge-id');
+        if (id) targetUpdaterMap.set(id, el);
+      });
 
     const groups = this.shadowRoot?.querySelectorAll<SVGGElement>(
       'g.xyflow__edge[data-edge-id]',
@@ -4725,12 +4843,8 @@ export class LitFlow extends SignalLitElement {
           ),
           edgePath: g.querySelector<SVGPathElement>('.xyflow__edge-path'),
           labelEl: labelMap.get(id) ?? null,
-          sourceUpdater: g.querySelector<SVGCircleElement>(
-            '.xyflow__edgeupdater-source',
-          ),
-          targetUpdater: g.querySelector<SVGCircleElement>(
-            '.xyflow__edgeupdater-target',
-          ),
+          sourceUpdater: sourceUpdaterMap.get(id) ?? null,
+          targetUpdater: targetUpdaterMap.get(id) ?? null,
         });
       }
     });
@@ -5620,7 +5734,13 @@ export class LitFlow extends SignalLitElement {
       const isReconnecting = this._reconnectingEdgeId === edge.id;
       const canReconnectSource = this._isEndpointReconnectable(edge, 'source');
       const canReconnectTarget = this._isEndpointReconnectable(edge, 'target');
-      const updaterRadius = Math.max(0, this.reconnectRadius);
+      const updaterRadius = this._getEdgeUpdaterRadius();
+      const isPendingSource =
+        this._pendingReconnect?.edgeId === edge.id &&
+        this._pendingReconnect?.handleType === 'source';
+      const isPendingTarget =
+        this._pendingReconnect?.edgeId === edge.id &&
+        this._pendingReconnect?.handleType === 'target';
       const groupClasses = [
         'xyflow__edge',
         selected ? 'selected' : '',
@@ -5686,43 +5806,61 @@ export class LitFlow extends SignalLitElement {
           }}"
         >
           ${svgContent}
-          ${
-            canReconnectSource
-              ? svg`
-              <circle
-                class="xyflow__edgeupdater xyflow__edgeupdater-source"
-                cx="${geom.sourceX}"
-                cy="${geom.sourceY}"
-                r="${updaterRadius}"
-                stroke="transparent"
-                fill="transparent"
-                @mousedown="${(e: MouseEvent) =>
-                  this._onEdgeReconnectPointerDown(e, edge, 'source')}"
-                @touchstart="${(e: TouchEvent) =>
-                  this._onEdgeReconnectPointerDown(e, edge, 'source')}"
-              />
-            `
-              : ''
-          }
-          ${
-            canReconnectTarget
-              ? svg`
-              <circle
-                class="xyflow__edgeupdater xyflow__edgeupdater-target"
-                cx="${geom.targetX}"
-                cy="${geom.targetY}"
-                r="${updaterRadius}"
-                stroke="transparent"
-                fill="transparent"
-                @mousedown="${(e: MouseEvent) =>
-                  this._onEdgeReconnectPointerDown(e, edge, 'target')}"
-                @touchstart="${(e: TouchEvent) =>
-                  this._onEdgeReconnectPointerDown(e, edge, 'target')}"
-              />
-            `
-              : ''
-          }
         </g>
+        ${
+          canReconnectSource
+            ? svg`
+            <circle
+              class="xyflow__edgeupdater xyflow__edgeupdater-source${isPendingSource ? ' pending-reconnect' : ''}${isReconnecting ? ' reconnecting' : ''}"
+              data-edge-id="${edge.id}"
+              cx="${geom.sourceX}"
+              cy="${geom.sourceY}"
+              r="${updaterRadius}"
+              role="button"
+              tabindex="0"
+              aria-pressed="${isPendingSource ? 'true' : 'false'}"
+              aria-label="${this._getReconnectAnchorLabel(edge, 'source')}"
+              @mousedown="${(e: MouseEvent) => {
+                this._edgeUpdaterDownPos = {x: e.clientX, y: e.clientY};
+                this._onEdgeReconnectPointerDown(e, edge, 'source');
+              }}"
+              @touchstart="${(e: TouchEvent) =>
+                this._onEdgeReconnectPointerDown(e, edge, 'source')}"
+              @click="${(e: MouseEvent) =>
+                this._onEdgeReconnectClick(e, edge, 'source')}"
+              @keydown="${(e: KeyboardEvent) =>
+                this._onEdgeReconnectKeyDown(e, edge, 'source')}"
+            />
+          `
+            : ''
+        }
+        ${
+          canReconnectTarget
+            ? svg`
+            <circle
+              class="xyflow__edgeupdater xyflow__edgeupdater-target${isPendingTarget ? ' pending-reconnect' : ''}${isReconnecting ? ' reconnecting' : ''}"
+              data-edge-id="${edge.id}"
+              cx="${geom.targetX}"
+              cy="${geom.targetY}"
+              r="${updaterRadius}"
+              role="button"
+              tabindex="0"
+              aria-pressed="${isPendingTarget ? 'true' : 'false'}"
+              aria-label="${this._getReconnectAnchorLabel(edge, 'target')}"
+              @mousedown="${(e: MouseEvent) => {
+                this._edgeUpdaterDownPos = {x: e.clientX, y: e.clientY};
+                this._onEdgeReconnectPointerDown(e, edge, 'target');
+              }}"
+              @touchstart="${(e: TouchEvent) =>
+                this._onEdgeReconnectPointerDown(e, edge, 'target')}"
+              @click="${(e: MouseEvent) =>
+                this._onEdgeReconnectClick(e, edge, 'target')}"
+              @keydown="${(e: KeyboardEvent) =>
+                this._onEdgeReconnectKeyDown(e, edge, 'target')}"
+            />
+          `
+            : ''
+        }
       `;
 
       prepared.push({
@@ -6155,6 +6293,7 @@ export class LitFlow extends SignalLitElement {
       (event.currentTarget as Element | null) || this._renderer;
 
     let reconnected = false;
+    this._edgeUpdaterDragged = false;
 
     XYHandle.onPointerDown(event, {
       handleId: fixedHandleId,
@@ -6208,6 +6347,10 @@ export class LitFlow extends SignalLitElement {
       },
       onConnect: (connection) => {
         reconnected = this._completeReconnection(edge, connection, handleType);
+        if (reconnected) {
+          this._edgeUpdaterDragged = true;
+          this._clearPendingReconnect();
+        }
       },
       onConnectEnd: (evt, connectionState) => {
         this.dispatchEvent(
@@ -6220,6 +6363,17 @@ export class LitFlow extends SignalLitElement {
       },
       onReconnectEnd: (evt, connectionState) => {
         this._reconnectingEdgeId = null;
+        if (
+          this._edgeUpdaterDownPos &&
+          evt instanceof MouseEvent &&
+          Math.hypot(
+            evt.clientX - this._edgeUpdaterDownPos.x,
+            evt.clientY - this._edgeUpdaterDownPos.y,
+          ) > 5
+        ) {
+          this._edgeUpdaterDragged = true;
+          this._clearPendingReconnect();
+        }
         if (!reconnected) {
           if (connectionState.isValid === false && connectionState.toNode) {
             this._emitInvalidFromConnectionState(connectionState);
@@ -6426,6 +6580,136 @@ export class LitFlow extends SignalLitElement {
     this._clearConnectCandidates();
   }
 
+  private _clearPendingReconnect() {
+    if (this._pendingReconnect) {
+      this._pendingReconnect = null;
+    }
+    this._clearConnectCandidates();
+  }
+
+  private _cancelPendingReconnect(event?: Event) {
+    const pending = this._pendingReconnect;
+    if (!pending) return;
+    this._clearPendingReconnect();
+    this._announce('Reconnection cancelled');
+    this.dispatchEvent(
+      new CustomEvent('reconnect-end', {
+        detail: {
+          event: event ?? null,
+          edge: pending.edge,
+          handleType: pending.handleType,
+          connectionState: {
+            inProgress: false,
+            isValid: null,
+            from: null,
+            fromHandle: null,
+            fromPosition: null,
+            fromNode: this._state.nodeLookup.get(pending.fixedNodeId) ?? null,
+            to: null,
+            toHandle: null,
+            toPosition: null,
+            toNode: null,
+          },
+        },
+        bubbles: true,
+        composed: true,
+      }),
+    );
+  }
+
+  private _onEdgeReconnectClick(
+    event: MouseEvent,
+    edge: EdgeBase,
+    handleType: HandleType,
+  ) {
+    event.stopPropagation();
+    const moved =
+      this._edgeUpdaterDragged ||
+      (this._edgeUpdaterDownPos !== null &&
+        Math.hypot(
+          event.clientX - this._edgeUpdaterDownPos.x,
+          event.clientY - this._edgeUpdaterDownPos.y,
+        ) > 5);
+    this._edgeUpdaterDownPos = null;
+    this._edgeUpdaterDragged = false;
+    if (moved) {
+      return;
+    }
+    this._onEdgeReconnectActivate(edge, handleType, event);
+  }
+
+  private _onEdgeReconnectKeyDown(
+    event: KeyboardEvent,
+    edge: EdgeBase,
+    handleType: HandleType,
+  ) {
+    if (event.key === 'Enter' || event.key === ' ') {
+      event.preventDefault();
+      event.stopPropagation();
+      this._onEdgeReconnectActivate(edge, handleType, event);
+    }
+  }
+
+  private _onEdgeReconnectActivate(
+    edge: EdgeBase,
+    handleType: HandleType,
+    event: Event,
+  ) {
+    if (!this._isEndpointReconnectable(edge, handleType)) {
+      return;
+    }
+
+    if (
+      this._pendingReconnect &&
+      this._pendingReconnect.edgeId === edge.id &&
+      this._pendingReconnect.handleType === handleType
+    ) {
+      this._cancelPendingReconnect(event);
+      return;
+    }
+
+    if (this._pendingReconnect) {
+      this._cancelPendingReconnect(event);
+    }
+    if (this._pendingConnectHandle) {
+      this._clearPendingConnect();
+    }
+
+    const isSourceAnchor = handleType === 'source';
+    const fixedNodeId = isSourceAnchor ? edge.target : edge.source;
+    const fixedHandleId = isSourceAnchor
+      ? (edge.targetHandle ?? null)
+      : (edge.sourceHandle ?? null);
+    const fixedHandleType: HandleType = isSourceAnchor ? 'target' : 'source';
+
+    this._pendingReconnect = {
+      edgeId: edge.id,
+      edge,
+      handleType,
+      fixedNodeId,
+      fixedHandleId,
+      fixedHandleType,
+    };
+
+    this._markConnectCandidates({
+      nodeId: fixedNodeId,
+      handleId: fixedHandleId,
+      type: fixedHandleType,
+    });
+
+    this.dispatchEvent(
+      new CustomEvent('reconnect-start', {
+        detail: {event, edge, handleType},
+        bubbles: true,
+        composed: true,
+      }),
+    );
+
+    this._announce(
+      `Reconnecting ${handleType} of edge ${edge.id}. Activate a ${handleType} handle to reconnect, or press Escape to cancel.`,
+    );
+  }
+
   private _emitConnectInvalid(
     connection: {
       source: string;
@@ -6494,12 +6778,13 @@ export class LitFlow extends SignalLitElement {
     oldEdge: EdgeBase,
     newConnection: Connection,
     handleType: HandleType,
+    rejectedHandleEl?: HTMLElement | null,
   ): boolean {
     if (
       this.isValidConnection &&
       !this.isValidConnection(newConnection as any)
     ) {
-      this._emitConnectInvalid(newConnection);
+      this._emitConnectInvalid(newConnection, rejectedHandleEl);
       return false;
     }
 
@@ -6534,6 +6819,7 @@ export class LitFlow extends SignalLitElement {
       type: 'replace',
       item: updatedEdge,
     };
+    this._pushHistorySnapshot();
     this.edges = applyEdgeChanges([replaceChange], this.edges);
     this._emitChanges('edges-change', [replaceChange]);
     this.dispatchEvent(
@@ -6556,9 +6842,75 @@ export class LitFlow extends SignalLitElement {
   }
 
   private _onHandleActivate(e: CustomEvent) {
-    if (!this.nodesConnectable) return;
     const {handleId, nodeId, type, handleDomNode} = e.detail;
     if (!nodeId || !(handleDomNode instanceof HTMLElement)) return;
+
+    if (this._pendingReconnect) {
+      const pending = this._pendingReconnect;
+      if (type !== pending.handleType) {
+        this._announce('Invalid connection');
+        this._showConnectionError('Invalid connection', handleDomNode);
+        return;
+      }
+
+      const newConnection: Connection =
+        pending.handleType === 'target'
+          ? {
+              source: pending.fixedNodeId,
+              sourceHandle: pending.fixedHandleId,
+              target: nodeId,
+              targetHandle: handleId || null,
+            }
+          : {
+              source: nodeId,
+              sourceHandle: handleId || null,
+              target: pending.fixedNodeId,
+              targetHandle: pending.fixedHandleId,
+            };
+
+      const edge =
+        this.edges.find((item) => item.id === pending.edgeId) ?? pending.edge;
+      const isInvalid =
+        !!this.isValidConnection &&
+        !this.isValidConnection(newConnection as any);
+
+      this._clearPendingReconnect();
+      const reconnected = this._completeReconnection(
+        edge,
+        newConnection,
+        pending.handleType,
+        handleDomNode,
+      );
+      if (!reconnected && !isInvalid) {
+        this._announce('Reconnection cancelled');
+      }
+      this.dispatchEvent(
+        new CustomEvent('reconnect-end', {
+          detail: {
+            event: e,
+            edge,
+            handleType: pending.handleType,
+            connectionState: {
+              inProgress: false,
+              isValid: reconnected ? true : isInvalid ? false : null,
+              from: null,
+              fromHandle: null,
+              fromPosition: null,
+              fromNode: this._state.nodeLookup.get(pending.fixedNodeId) ?? null,
+              to: null,
+              toHandle: null,
+              toPosition: null,
+              toNode: this._state.nodeLookup.get(nodeId) ?? null,
+            },
+          },
+          bubbles: true,
+          composed: true,
+        }),
+      );
+      return;
+    }
+
+    if (!this.nodesConnectable) return;
 
     const current = this._pendingConnectHandle;
     if (!current) {
@@ -8055,6 +8407,9 @@ export class LitFlow extends SignalLitElement {
       if (this._pendingConnectHandle) {
         this._clearPendingConnect();
         this._announce('Connection cancelled');
+      }
+      if (this._pendingReconnect) {
+        this._cancelPendingReconnect(e);
       }
       const hadSelection =
         this.nodes.some((n) => n.selected) ||
