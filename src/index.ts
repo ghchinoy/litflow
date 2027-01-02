@@ -1,6 +1,7 @@
 export * from './lit-flow';
 export * from './layout';
 export * from './lit-node';
+export * from './lit-node-resizer';
 export * from './lit-node-toolbar';
 export * from './lit-edge';
 export * from './lit-handle';

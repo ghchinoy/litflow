@@ -1,6 +1,7 @@
 import {LitElement, html} from 'lit';
 import {customElement, property, state} from 'lit/decorators.js';
 import {SignalWatcher} from '@lit-labs/signals';
+import './lit-node-resizer';
 
 type Constructor<T> = new (...args: any[]) => T;
 
@@ -105,6 +106,7 @@ export class LitNode extends (
     if (
       target?.closest('lit-handle') ||
       target?.closest('.resize-handle') ||
+      target?.closest('lit-node-resizer') ||
       target?.closest('lit-node-toolbar')
     ) {
       return;
@@ -237,17 +239,11 @@ export class LitNode extends (
       </div>
       ${
         this.resizable && this.selected
-          ? html`<button
-              type="button"
-              class="resize-handle"
-              aria-label="Resize node ${this.label || this.nodeId}"
-              title="Drag to resize node, or use arrow keys"
-              @pointerdown="${this._onResizeStart}"
-              @click="${(e: Event) => e.stopPropagation()}"
-              @keydown="${this._onResizeKeyDown}"
-            >
-              <span class="resize-handle-grip" aria-hidden="true"></span>
-            </button>`
+          ? html`<lit-node-resizer
+              .nodeId="${this.nodeId}"
+              .nodeLabel="${this.label || this.nodeId}"
+              .isVisible="${true}"
+            ></lit-node-resizer>`
           : ''
       }
       ${
@@ -277,37 +273,5 @@ export class LitNode extends (
           : ''
       }
     `;
-  }
-
-  private _onResizeStart(e: PointerEvent) {
-    e.stopPropagation();
-    this.dispatchEvent(
-      new CustomEvent('node-resize-start', {
-        detail: {nodeId: this.nodeId, event: e},
-        bubbles: true,
-        composed: true,
-      }),
-    );
-  }
-
-  private _onResizeKeyDown(e: KeyboardEvent) {
-    const step = e.shiftKey ? 10 : 20;
-    let dw = 0;
-    let dh = 0;
-    if (e.key === 'ArrowRight') dw = step;
-    else if (e.key === 'ArrowLeft') dw = -step;
-    else if (e.key === 'ArrowDown') dh = step;
-    else if (e.key === 'ArrowUp') dh = -step;
-    else return;
-
-    e.preventDefault();
-    e.stopPropagation();
-    this.dispatchEvent(
-      new CustomEvent('node-resize-step', {
-        detail: {nodeId: this.nodeId, dw, dh},
-        bubbles: true,
-        composed: true,
-      }),
-    );
   }
 }
