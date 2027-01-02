@@ -154,6 +154,34 @@ const PX_NUMERIC_STYLE_PROPS = new Set([
   'padding',
 ]);
 
+const ALLOWED_EDGE_STYLE_PROPS = new Set([
+  'stroke',
+  'strokeWidth',
+  'strokeDasharray',
+  'strokeDashoffset',
+  'strokeLinecap',
+  'strokeLinejoin',
+  'strokeOpacity',
+  'opacity',
+]);
+
+const SAFE_CLASS_TOKEN_RE = /^[A-Za-z_-][A-Za-z0-9_-]*$/;
+
+const BUILT_IN_MARKER_TYPES = new Set(['arrow', 'arrowclosed']);
+
+const PARALLEL_EDGE_SPACING = 44;
+const SELF_LOOP_BASE_RADIUS = 44;
+const SELF_LOOP_RADIUS_STEP = 34;
+
+function hashMarkerColor(color: string): string {
+  let hash = 2166136261;
+  for (let i = 0; i < color.length; i++) {
+    hash ^= color.charCodeAt(i);
+    hash = Math.imul(hash, 16777619);
+  }
+  return (hash >>> 0).toString(16);
+}
+
 const UNSAFE_CSS_VALUE_RE =
   /url\s*\(|expression\s*\(|-moz-binding|@import|[;{}<>\\]/i;
 
@@ -388,6 +416,16 @@ export class LitFlow extends (
           var(--md-sys-color-primary, #005ac1)
         );
         stroke-width: 4;
+      }
+
+      .xyflow__edge.selected .xyflow__edge-path {
+        filter: drop-shadow(
+          0 0 3px
+            var(
+              --lit-flow-edge-selected-stroke,
+              var(--md-sys-color-primary, #005ac1)
+            )
+        );
       }
 
       .xyflow__node[type='input'] {
@@ -2700,6 +2738,7 @@ export class LitFlow extends (
     }
 
     const visitedEdges = new Set<string>();
+    const edgeBundles = this._computeEdgeBundles();
 
     for (const nodeId of nodeIds) {
       const incident = this._edgesByNode.get(nodeId);
@@ -2709,7 +2748,7 @@ export class LitFlow extends (
         if (visitedEdges.has(edge.id)) continue;
         visitedEdges.add(edge.id);
 
-        const geom = this._computeEdgeGeometry(edge);
+        const geom = this._computeEdgeGeometry(edge, edgeBundles.get(edge.id));
         if (!geom) continue;
 
         let entry = this._edgeElements.get(edge.id);
@@ -2767,7 +2806,159 @@ export class LitFlow extends (
     }
   }
 
-  private _computeEdgeGeometry(edge: any): {
+  private _computeEdgeBundles(): Map<string, {index: number; count: number}> {
+    const groups = new Map<string, any[]>();
+    for (const edge of this.edges as any[]) {
+      if (!edge || edge.hidden) continue;
+      if (
+        !this._state.nodeLookup.has(edge.source) ||
+        !this._state.nodeLookup.has(edge.target)
+      ) {
+        continue;
+      }
+      if (
+        this._hiddenNodeIds.has(edge.source) ||
+        this._hiddenNodeIds.has(edge.target)
+      ) {
+        continue;
+      }
+      const key =
+        edge.source <= edge.target
+          ? `${edge.source}\0${edge.target}`
+          : `${edge.target}\0${edge.source}`;
+      let list = groups.get(key);
+      if (!list) {
+        list = [];
+        groups.set(key, list);
+      }
+      list.push(edge);
+    }
+
+    const bundles = new Map<string, {index: number; count: number}>();
+    for (const list of groups.values()) {
+      const count = list.length;
+      for (let i = 0; i < count; i++) {
+        bundles.set(list[i].id, {index: i, count});
+      }
+    }
+    return bundles;
+  }
+
+  private _computeSelfLoopPath(
+    sourceNode: InternalNodeBase,
+    sPos: XYPosition,
+    tPos: XYPosition,
+    sourcePosition: Position,
+    targetPosition: Position,
+    loopIndex: number,
+  ): [string, number, number] {
+    const nodeX = sourceNode.internals.positionAbsolute.x;
+    const nodeY = sourceNode.internals.positionAbsolute.y;
+    const nodeW = sourceNode.measured.width || (sourceNode as any).width || 150;
+    const nodeH =
+      sourceNode.measured.height || (sourceNode as any).height || 50;
+    const loopRadius =
+      SELF_LOOP_BASE_RADIUS + loopIndex * SELF_LOOP_RADIUS_STEP;
+
+    const sX = sPos.x;
+    const sY = sPos.y;
+    const tX = tPos.x;
+    const tY = tPos.y;
+
+    let c1x: number;
+    let c1y: number;
+    let c2x: number;
+    let c2y: number;
+
+    const samePoint = Math.hypot(tX - sX, tY - sY) < 1;
+    if (samePoint) {
+      if (sourcePosition === Position.Left) {
+        c1x = nodeX - loopRadius * 1.4;
+        c1y = sY - loopRadius * 0.9;
+        c2x = nodeX - loopRadius * 1.4;
+        c2y = sY + loopRadius * 0.9;
+      } else if (sourcePosition === Position.Top) {
+        c1x = sX - loopRadius * 0.9;
+        c1y = nodeY - loopRadius * 1.4;
+        c2x = sX + loopRadius * 0.9;
+        c2y = nodeY - loopRadius * 1.4;
+      } else if (sourcePosition === Position.Bottom) {
+        c1x = sX - loopRadius * 0.9;
+        c1y = nodeY + nodeH + loopRadius * 1.4;
+        c2x = sX + loopRadius * 0.9;
+        c2y = nodeY + nodeH + loopRadius * 1.4;
+      } else {
+        c1x = nodeX + nodeW + loopRadius * 1.4;
+        c1y = sY - loopRadius * 0.9;
+        c2x = nodeX + nodeW + loopRadius * 1.4;
+        c2y = sY + loopRadius * 0.9;
+      }
+    } else if (
+      (sourcePosition === Position.Bottom && targetPosition === Position.Top) ||
+      (sourcePosition === Position.Top && targetPosition === Position.Bottom)
+    ) {
+      const desiredApexX = nodeX + nodeW + loopRadius;
+      const cx = (desiredApexX - 0.125 * (sX + tX)) / 0.75;
+      const dir = sourcePosition === Position.Bottom ? 1 : -1;
+      c1x = cx;
+      c1y = sY + dir * loopRadius * 0.65;
+      c2x = cx;
+      c2y = tY - dir * loopRadius * 0.65;
+    } else {
+      const desiredApexY = nodeY - loopRadius;
+      const cy = (desiredApexY - 0.125 * (sY + tY)) / 0.75;
+      const dir = sX >= tX ? 1 : -1;
+      c1x = sX + dir * loopRadius * 0.65;
+      c1y = cy;
+      c2x = tX - dir * loopRadius * 0.65;
+      c2y = cy;
+    }
+
+    const path = `M ${sX} ${sY} C ${c1x} ${c1y}, ${c2x} ${c2y}, ${tX} ${tY}`;
+    const labelX = 0.125 * sX + 0.375 * c1x + 0.375 * c2x + 0.125 * tX;
+    const labelY = 0.125 * sY + 0.375 * c1y + 0.375 * c2y + 0.125 * tY;
+    return [path, labelX, labelY];
+  }
+
+  private _computeParallelEdgePath(
+    edge: any,
+    sPos: XYPosition,
+    tPos: XYPosition,
+    bundle: {index: number; count: number},
+  ): [string, number, number] {
+    const sX = sPos.x;
+    const sY = sPos.y;
+    const tX = tPos.x;
+    const tY = tPos.y;
+    const dx = tX - sX;
+    const dy = tY - sY;
+    const len = Math.hypot(dx, dy);
+
+    // Orient normal consistently for the canonical undirected pair so
+    // bidirectional edges (A -> B and B -> A) bow to opposite sides.
+    const canonicalSign = edge.source <= edge.target ? 1 : -1;
+    const nx = len > 1e-6 ? (-dy / len) * canonicalSign : 0;
+    const ny = len > 1e-6 ? (dx / len) * canonicalSign : -1;
+
+    const centeredIndex = bundle.index - (bundle.count - 1) / 2;
+    const peakOffset = centeredIndex * PARALLEL_EDGE_SPACING;
+    const controlOffset = peakOffset * (4 / 3);
+
+    const c1x = sX + dx * 0.25 + nx * controlOffset;
+    const c1y = sY + dy * 0.25 + ny * controlOffset;
+    const c2x = sX + dx * 0.75 + nx * controlOffset;
+    const c2y = sY + dy * 0.75 + ny * controlOffset;
+
+    const path = `M ${sX} ${sY} C ${c1x} ${c1y}, ${c2x} ${c2y}, ${tX} ${tY}`;
+    const labelX = (sX + tX) / 2 + nx * peakOffset;
+    const labelY = (sY + tY) / 2 + ny * peakOffset;
+    return [path, labelX, labelY];
+  }
+
+  private _computeEdgeGeometry(
+    edge: any,
+    bundle?: {index: number; count: number},
+  ): {
     sourceX: number;
     sourceY: number;
     targetX: number;
@@ -2778,6 +2969,7 @@ export class LitFlow extends (
     labelX: number;
     labelY: number;
   } | null {
+    if (!edge || edge.hidden) return null;
     const sourceNode = this._state.nodeLookup.get(edge.source);
     const targetNode = this._state.nodeLookup.get(edge.target);
     if (!sourceNode || !targetNode) return null;
@@ -2834,32 +3026,50 @@ export class LitFlow extends (
     let labelX = 0;
     let labelY = 0;
 
-    const pathParams = {
-      sourceX: sPos.x,
-      sourceY: sPos.y,
-      sourcePosition: sourceHandle.position,
-      targetX: tPos.x,
-      targetY: tPos.y,
-      targetPosition: targetHandle.position,
-    };
+    if (edge.source === edge.target) {
+      [path, labelX, labelY] = this._computeSelfLoopPath(
+        sourceNode,
+        sPos,
+        tPos,
+        sourceHandle.position,
+        targetHandle.position,
+        bundle?.index ?? 0,
+      );
+    } else if (bundle && bundle.count >= 2) {
+      [path, labelX, labelY] = this._computeParallelEdgePath(
+        edge,
+        sPos,
+        tPos,
+        bundle,
+      );
+    } else {
+      const pathParams = {
+        sourceX: sPos.x,
+        sourceY: sPos.y,
+        sourcePosition: sourceHandle.position,
+        targetX: tPos.x,
+        targetY: tPos.y,
+        targetPosition: targetHandle.position,
+      };
 
-    switch (edge.type) {
-      case 'straight':
-        [path, labelX, labelY] = getStraightPath(pathParams);
-        break;
-      case 'smoothstep':
-        [path, labelX, labelY] = getSmoothStepPath(pathParams);
-        break;
-      case 'step':
-        [path, labelX, labelY] = getSmoothStepPath({
-          ...pathParams,
-          borderRadius: 0,
-        });
-        break;
-      case 'bezier':
-      default:
-        [path, labelX, labelY] = getBezierPath(pathParams);
-        break;
+      switch (edge.type) {
+        case 'straight':
+          [path, labelX, labelY] = getStraightPath(pathParams);
+          break;
+        case 'smoothstep':
+          [path, labelX, labelY] = getSmoothStepPath(pathParams);
+          break;
+        case 'step':
+          [path, labelX, labelY] = getSmoothStepPath({
+            ...pathParams,
+            borderRadius: 0,
+          });
+          break;
+        case 'bezier':
+        default:
+          [path, labelX, labelY] = getBezierPath(pathParams);
+          break;
+      }
     }
 
     return {
@@ -2902,11 +3112,86 @@ export class LitFlow extends (
     return null;
   }
 
-  private _resolveMarkerId(marker: any, selected: boolean): string | null {
+  private _sanitizeEdgeClassName(raw?: unknown): string {
+    if (typeof raw !== 'string') return '';
+    return raw
+      .trim()
+      .split(/\s+/)
+      .filter((token) => SAFE_CLASS_TOKEN_RE.test(token))
+      .join(' ');
+  }
+
+  private _sanitizeEdgeStyle(
+    edge: any,
+    selected: boolean,
+  ): {styleInfo: StyleInfo; strokeColor?: string} {
+    const styleInfo: StyleInfo = {};
+    let strokeColor: string | undefined;
+    const rawStyle = edge?.style;
+    if (!rawStyle || typeof rawStyle !== 'object') {
+      return {styleInfo};
+    }
+
+    for (const [k, v] of Object.entries(rawStyle as Record<string, unknown>)) {
+      if (!ALLOWED_EDGE_STYLE_PROPS.has(k) || v === null || v === undefined) {
+        continue;
+      }
+      const cssKey = k.replace(/([A-Z])/g, '-$1').toLowerCase();
+      if (typeof v === 'number' && Number.isFinite(v)) {
+        if (k === 'strokeWidth' && selected) {
+          styleInfo[cssKey] = String(Math.max(3, v));
+        } else {
+          styleInfo[cssKey] = String(v);
+        }
+      } else if (typeof v === 'string' && isSafeCssValue(v)) {
+        const trimmed = v.trim();
+        if (!trimmed) continue;
+        if (k === 'stroke') {
+          strokeColor = trimmed;
+          if (!selected) {
+            styleInfo[cssKey] = trimmed;
+          }
+        } else if (k === 'strokeWidth' && selected) {
+          const parsed = Number.parseFloat(trimmed);
+          styleInfo[cssKey] = Number.isFinite(parsed)
+            ? String(Math.max(3, parsed))
+            : '3';
+        } else {
+          styleInfo[cssKey] = trimmed;
+        }
+      }
+    }
+
+    return {styleInfo, strokeColor};
+  }
+
+  private _resolveMarkerId(
+    marker: any,
+    selected: boolean,
+    customStrokeColor?: string,
+    customMarkers?: Map<string, {id: string; type: string; color: string}>,
+  ): string | null {
     if (!marker) return null;
     const type = typeof marker === 'string' ? marker : marker.type;
     if (!type) return null;
-    return `lit-flow__${type}${selected ? '-selected' : ''}`;
+    if (selected) {
+      return `lit-flow__${type}-selected`;
+    }
+    const rawMarkerColor =
+      typeof marker === 'object' &&
+      typeof marker.color === 'string' &&
+      isSafeCssValue(marker.color)
+        ? marker.color.trim()
+        : undefined;
+    const effectiveColor = rawMarkerColor || customStrokeColor;
+    if (effectiveColor && customMarkers && BUILT_IN_MARKER_TYPES.has(type)) {
+      const id = `lit-flow__${type}-c-${hashMarkerColor(effectiveColor)}`;
+      if (!customMarkers.has(id)) {
+        customMarkers.set(id, {id, type, color: effectiveColor});
+      }
+      return id;
+    }
+    return `lit-flow__${type}`;
   }
 
   private _renderEdgeLabelTag(
@@ -2943,7 +3228,8 @@ export class LitFlow extends (
     if (label === undefined || label === null || label === '') {
       return null;
     }
-    return html`<div class="xyflow__edge-label">${label}</div>`;
+    // prettier-ignore
+    return html`<div class="xyflow__edge-label" part="edge-label">${label}</div>`;
   }
 
   private _resolveCustomEdgeLabel(
@@ -2996,16 +3282,19 @@ export class LitFlow extends (
     return null;
   }
 
-  private _prepareEdges(): Array<{
-    edge: any;
-    svgGroup: SVGTemplateResult;
-    label: {
-      x: number;
-      y: number;
-      content: TemplateResult | string | number;
-      className?: string;
-    } | null;
-  }> {
+  private _prepareEdges(): {
+    edges: Array<{
+      edge: any;
+      svgGroup: SVGTemplateResult;
+      label: {
+        x: number;
+        y: number;
+        content: TemplateResult | string | number;
+        className?: string;
+      } | null;
+    }>;
+    customMarkers: Array<{id: string; type: string; color: string}>;
+  } {
     const prepared: Array<{
       edge: any;
       svgGroup: SVGTemplateResult;
@@ -3016,15 +3305,33 @@ export class LitFlow extends (
         className?: string;
       } | null;
     }> = [];
+    const customMarkersMap = new Map<
+      string,
+      {id: string; type: string; color: string}
+    >();
+    const edgeBundles = this._computeEdgeBundles();
 
     for (const edge of this.edges as any[]) {
-      const geom = this._computeEdgeGeometry(edge);
+      const geom = this._computeEdgeGeometry(edge, edgeBundles.get(edge.id));
       if (!geom) continue;
 
       const selected = !!edge.selected;
       const animated = !!edge.animated;
-      const markerEndId = this._resolveMarkerId(edge.markerEnd, selected);
-      const markerStartId = this._resolveMarkerId(edge.markerStart, selected);
+      const {styleInfo, strokeColor} = this._sanitizeEdgeStyle(edge, selected);
+      const hasCustomStyle = Object.keys(styleInfo).length > 0;
+      const sanitizedClassName = this._sanitizeEdgeClassName(edge.className);
+      const markerEndId = this._resolveMarkerId(
+        edge.markerEnd,
+        selected,
+        strokeColor,
+        customMarkersMap,
+      );
+      const markerStartId = this._resolveMarkerId(
+        edge.markerStart,
+        selected,
+        strokeColor,
+        customMarkersMap,
+      );
       const markerEnd = markerEndId ? `url(#${markerEndId})` : undefined;
       const markerStart = markerStartId ? `url(#${markerStartId})` : undefined;
 
@@ -3090,6 +3397,7 @@ export class LitFlow extends (
             animated,
             markerStart,
             markerEnd,
+            style: hasCustomStyle ? styleInfo : undefined,
           });
         }
       } else if (typeof customEntry === 'string') {
@@ -3099,6 +3407,7 @@ export class LitFlow extends (
           animated,
           markerStart,
           markerEnd,
+          style: hasCustomStyle ? styleInfo : undefined,
         });
         const tagTpl = this._renderEdgeLabelTag(customEntry, edgeProps);
         if (tagTpl) {
@@ -3120,6 +3429,7 @@ export class LitFlow extends (
           animated,
           markerStart,
           markerEnd,
+          style: hasCustomStyle ? styleInfo : undefined,
         });
         const defaultContent = this._renderDefaultEdgeLabel(edge.label);
         if (defaultContent) {
@@ -3135,10 +3445,19 @@ export class LitFlow extends (
       const canReconnectSource = this._isEndpointReconnectable(edge, 'source');
       const canReconnectTarget = this._isEndpointReconnectable(edge, 'target');
       const updaterRadius = Math.max(0, this.reconnectRadius);
+      const groupClasses = [
+        'xyflow__edge',
+        selected ? 'selected' : '',
+        isReconnecting ? 'reconnecting' : '',
+        sanitizedClassName,
+      ]
+        .filter(Boolean)
+        .join(' ');
 
       const svgGroup = svg`
         <g
-          class="xyflow__edge ${selected ? 'selected' : ''} ${isReconnecting ? 'reconnecting' : ''}"
+          part="edge"
+          class="${groupClasses}"
           data-edge-id="${edge.id}"
           tabindex="0"
           role="button"
@@ -3203,7 +3522,10 @@ export class LitFlow extends (
       prepared.push({edge, svgGroup, label: labelEntry});
     }
 
-    return prepared;
+    return {
+      edges: prepared,
+      customMarkers: Array.from(customMarkersMap.values()),
+    };
   }
 
   private _isNestedInteractiveEvent(
@@ -3752,9 +4074,13 @@ export class LitFlow extends (
       this._emitConnectInvalid(connection);
       return;
     }
-    const id = `e-${connection.source}${connection.sourceHandle || ''}-${connection.target}${connection.targetHandle || ''}`;
-    if (this._hasDuplicateEdge(connection, id)) {
-      return;
+    const baseId = `e-${connection.source}${connection.sourceHandle || ''}-${connection.target}${connection.targetHandle || ''}`;
+    const existingIds = new Set(this.edges.map((e) => e.id));
+    let id = baseId;
+    let suffix = 2;
+    while (existingIds.has(id)) {
+      id = `${baseId}-${suffix}`;
+      suffix++;
     }
     this.dispatchEvent(
       new CustomEvent('connect', {
@@ -4234,7 +4560,7 @@ export class LitFlow extends (
   render() {
     const connectionInProgress = this._state.connectionInProgress.get();
     const visibleNodes = this.nodes.filter((n) => !n.hidden);
-    const preparedEdges = this._prepareEdges();
+    const {edges: preparedEdges, customMarkers} = this._prepareEdges();
     const labeledEdges = preparedEdges.filter((item) => item.label !== null);
 
     return html`
@@ -4410,6 +4736,45 @@ export class LitFlow extends (
                     fill="var(--lit-flow-edge-selected-stroke, var(--md-sys-color-primary))"
                   />
                 </marker>
+                ${customMarkers.map((marker) =>
+                  marker.type === 'arrow'
+                    ? svg`
+                      <marker
+                        id="${marker.id}"
+                        viewBox="0 0 10 10"
+                        refX="8"
+                        refY="5"
+                        markerWidth="6"
+                        markerHeight="6"
+                        orient="auto-start-reverse"
+                      >
+                        <path
+                          d="M 1.5 1.5 L 8.5 5 L 1.5 8.5"
+                          fill="none"
+                          stroke="${marker.color}"
+                          stroke-width="1.5"
+                          stroke-linecap="round"
+                          stroke-linejoin="round"
+                        />
+                      </marker>
+                    `
+                    : svg`
+                      <marker
+                        id="${marker.id}"
+                        viewBox="0 0 10 10"
+                        refX="9"
+                        refY="5"
+                        markerWidth="6"
+                        markerHeight="6"
+                        orient="auto-start-reverse"
+                      >
+                        <path
+                          d="M 0 0 L 10 5 L 0 10 z"
+                          fill="${marker.color}"
+                        />
+                      </marker>
+                    `,
+                )}
               </defs>
               ${repeat(
                 preparedEdges,

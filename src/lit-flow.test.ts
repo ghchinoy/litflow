@@ -2731,7 +2731,7 @@ describe('applyNodeChanges, applyEdgeChanges, snapToGrid, and selection', () => 
     ).toBeDefined();
   });
 
-  test('prevents duplicate edges on connect and reconnect', async () => {
+  test('creates unique IDs for parallel connections and prevents duplicate edges on reconnect', async () => {
     const flow = await fixture<LitFlow>(html`<lit-flow></lit-flow>`);
     flow.nodes = [
       {id: '1', position: {x: 0, y: 0}, data: {label: 'One'}},
@@ -2749,15 +2749,16 @@ describe('applyNodeChanges, applyEdgeChanges, snapToGrid, and selection', () => 
     flow.addEventListener('connect', onConnect);
     flow.addEventListener('reconnect', onReconnect);
 
-    // Attempt to connect 1 -> 2 again
+    // Connecting 1 -> 2 again creates a distinct parallel edge with a unique ID
     (flow as any)._completeConnection({
       source: '1',
       sourceHandle: null,
       target: '2',
       targetHandle: null,
     });
-    expect(flow.edges).toHaveLength(2);
-    expect(onConnect).not.toHaveBeenCalled();
+    expect(flow.edges).toHaveLength(3);
+    expect(flow.edges[2].id).toBe('e-1-2-2');
+    expect(onConnect).toHaveBeenCalledTimes(1);
 
     // Attempt to reconnect e-1-3 onto 1 -> 2 (already exists)
     const result = (flow as any)._completeReconnection(
@@ -2766,7 +2767,7 @@ describe('applyNodeChanges, applyEdgeChanges, snapToGrid, and selection', () => 
       'target',
     );
     expect(result).toBe(false);
-    expect(flow.edges).toHaveLength(2);
+    expect(flow.edges).toHaveLength(3);
     expect(onReconnect).not.toHaveBeenCalled();
   });
 
@@ -3150,8 +3151,9 @@ describe('edgeTypes, BaseEdge, and HTML EdgeLabelRenderer', () => {
     expect(getD('e-straight')).toBeTruthy();
     expect(getD('e-smooth')).toBeTruthy();
     expect(getD('e-step')).toBeTruthy();
-    // Unknown type falls back to default bezier path
-    expect(getD('e-unknown')).toBe(getD('e-bezier'));
+    expect(getD('e-unknown')).toBeTruthy();
+    // Parallel edges between the same nodes separate onto distinct paths
+    expect(getD('e-unknown')).not.toBe(getD('e-bezier'));
     // Built-in path helpers are re-exported from src/index.ts
     expect(typeof getBezierPath).toBe('function');
     expect(typeof getSmoothStepPath).toBe('function');
@@ -3172,6 +3174,17 @@ describe('edgeTypes, BaseEdge, and HTML EdgeLabelRenderer', () => {
         '.xyflow__edge[data-edge-id="e-straight"] .xyflow__edge-path.overridden-straight',
       ),
     ).not.toBeNull();
+
+    // Single unknown edge type falls back to the exact default bezier path
+    flow.edgeTypes = {};
+    flow.edges = [{id: 'single', source: '1', target: '2', type: 'bezier'}];
+    await flow.updateComplete;
+    const singleBezierD = getD('single');
+    flow.edges = [
+      {id: 'single', source: '1', target: '2', type: 'doesNotExist'},
+    ];
+    await flow.updateComplete;
+    expect(getD('single')).toBe(singleBezierD);
   });
 });
 
@@ -3646,5 +3659,352 @@ describe('Standardized selection, marquee, cursor cues, inline editing, undo/red
     expect(controlled.nodes).toHaveLength(0);
     expect(controlled.canUndo).toBe(false);
     expect(controlled.undo()).toBe(false);
+  });
+});
+
+describe('Multigraph routing, self-loops, sanitized edge styling, and unique connection IDs', () => {
+  afterEach(() => {
+    document.body.innerHTML = '';
+    vi.restoreAllMocks();
+  });
+
+  function parseLabelTranslate(el: HTMLElement | null): {x: number; y: number} {
+    const transform = el?.style.transform || '';
+    const match = transform.match(/translate\(([-\d.]+)px,\s*([-\d.]+)px\)/g);
+    const last = match?.[match.length - 1] || '';
+    const coords = last.match(/translate\(([-\d.]+)px,\s*([-\d.]+)px\)/);
+    return {
+      x: coords ? Number(coords[1]) : NaN,
+      y: coords ? Number(coords[2]) : NaN,
+    };
+  }
+
+  test('separates parallel same-direction edges symmetrically with matching interaction paths and distinct labels', async () => {
+    const flow = await fixture<LitFlow>(html`<lit-flow></lit-flow>`);
+    flow.nodes = [
+      {
+        id: 'dan',
+        position: {x: 0, y: 100},
+        measured: {width: 120, height: 40},
+        data: {label: 'Dan'},
+      },
+      {
+        id: 'members',
+        position: {x: 320, y: 100},
+        measured: {width: 120, height: 40},
+        data: {label: 'Members'},
+      },
+    ];
+    flow.edges = [
+      {id: 'e1', source: 'dan', target: 'members', label: 'Write'},
+      {id: 'e2', source: 'dan', target: 'members', label: 'Read'},
+      {id: 'e3', source: 'dan', target: 'members', label: 'Audit'},
+    ];
+    await flow.updateComplete;
+
+    const paths = ['e1', 'e2', 'e3'].map((id) => {
+      const group = flow.shadowRoot?.querySelector(
+        `.xyflow__edge[data-edge-id="${id}"]`,
+      );
+      return {
+        visible: group?.querySelector('.xyflow__edge-path')?.getAttribute('d'),
+        interaction: group
+          ?.querySelector('.xyflow__edge-interaction')
+          ?.getAttribute('d'),
+      };
+    });
+
+    // All three paths must be distinct cubic curves and match their hit-test paths
+    expect(new Set(paths.map((p) => p.visible)).size).toBe(3);
+    for (const p of paths) {
+      expect(p.visible).toBeTruthy();
+      expect(p.interaction).toBe(p.visible);
+    }
+
+    // Labels must be symmetrically separated along the perpendicular (Y) axis
+    const labels = ['e1', 'e2', 'e3'].map((id) =>
+      parseLabelTranslate(
+        flow.shadowRoot?.querySelector(
+          `.xyflow__edge-label-wrapper[data-edge-id="${id}"]`,
+        ) as HTMLElement | null,
+      ),
+    );
+    expect(labels[0].y).toBeLessThan(labels[1].y);
+    expect(labels[1].y).toBeLessThan(labels[2].y);
+    expect(Math.abs(labels[1].y - labels[0].y)).toBeGreaterThan(30);
+    expect(Math.abs(labels[2].y - labels[1].y)).toBeCloseTo(
+      Math.abs(labels[1].y - labels[0].y),
+      3,
+    );
+  });
+
+  test('separates bidirectional edges (A -> B and B -> A) to opposite sides of the chord', async () => {
+    const flow = await fixture<LitFlow>(html`<lit-flow></lit-flow>`);
+    flow.nodes = [
+      {
+        id: 'dan',
+        position: {x: 0, y: 100},
+        measured: {width: 120, height: 40},
+        data: {label: 'Dan'},
+      },
+      {
+        id: 'members',
+        position: {x: 320, y: 100},
+        measured: {width: 120, height: 40},
+        data: {label: 'Members'},
+      },
+    ];
+    flow.edges = [
+      {id: 'supply', source: 'dan', target: 'members', label: 'Supply'},
+      {id: 'create', source: 'members', target: 'dan', label: 'Created'},
+    ];
+    await flow.updateComplete;
+
+    const supplyPath = flow.shadowRoot
+      ?.querySelector('.xyflow__edge[data-edge-id="supply"] .xyflow__edge-path')
+      ?.getAttribute('d');
+    const createPath = flow.shadowRoot
+      ?.querySelector('.xyflow__edge[data-edge-id="create"] .xyflow__edge-path')
+      ?.getAttribute('d');
+    expect(supplyPath).toBeTruthy();
+    expect(createPath).toBeTruthy();
+    expect(supplyPath).not.toBe(createPath);
+
+    const supplyLabel = parseLabelTranslate(
+      flow.shadowRoot?.querySelector(
+        '.xyflow__edge-label-wrapper[data-edge-id="supply"]',
+      ) as HTMLElement | null,
+    );
+    const createLabel = parseLabelTranslate(
+      flow.shadowRoot?.querySelector(
+        '.xyflow__edge-label-wrapper[data-edge-id="create"]',
+      ) as HTMLElement | null,
+    );
+    // Labels must be on opposite sides of the horizontal chord with non-zero vertical separation
+    expect(Math.abs(supplyLabel.y - createLabel.y)).toBeGreaterThan(35);
+  });
+
+  test('renders self-loops outside node bounds and scales radius for multiple self-loops', async () => {
+    const flow = await fixture<LitFlow>(html`<lit-flow></lit-flow>`);
+    flow.nodes = [
+      {
+        id: 'caretaker',
+        position: {x: 100, y: 200},
+        measured: {width: 140, height: 48},
+        data: {label: 'Caretaker'},
+      },
+    ];
+    flow.edges = [
+      {
+        id: 'self-1',
+        source: 'caretaker',
+        target: 'caretaker',
+        label: 'Rotate Key',
+      },
+      {
+        id: 'self-2',
+        source: 'caretaker',
+        target: 'caretaker',
+        label: 'Audit Self',
+      },
+    ];
+    await flow.updateComplete;
+
+    const self1Group = flow.shadowRoot?.querySelector(
+      '.xyflow__edge[data-edge-id="self-1"]',
+    );
+    const self2Group = flow.shadowRoot?.querySelector(
+      '.xyflow__edge[data-edge-id="self-2"]',
+    );
+    const self1Path = self1Group
+      ?.querySelector('.xyflow__edge-path')
+      ?.getAttribute('d');
+    const self1Interaction = self1Group
+      ?.querySelector('.xyflow__edge-interaction')
+      ?.getAttribute('d');
+    const self2Path = self2Group
+      ?.querySelector('.xyflow__edge-path')
+      ?.getAttribute('d');
+
+    expect(self1Path).toMatch(/^M .+ C .+/);
+    expect(self1Interaction).toBe(self1Path);
+    expect(self2Path).toMatch(/^M .+ C .+/);
+    expect(self2Path).not.toBe(self1Path);
+
+    const label1 = parseLabelTranslate(
+      flow.shadowRoot?.querySelector(
+        '.xyflow__edge-label-wrapper[data-edge-id="self-1"]',
+      ) as HTMLElement | null,
+    );
+    const label2 = parseLabelTranslate(
+      flow.shadowRoot?.querySelector(
+        '.xyflow__edge-label-wrapper[data-edge-id="self-2"]',
+      ) as HTMLElement | null,
+    );
+
+    // Self-loop labels must lie outside the node bounding box (100..240, 200..248)
+    const outsideNode = (pt: {x: number; y: number}) =>
+      pt.x < 100 || pt.x > 240 || pt.y < 200 || pt.y > 248;
+    expect(outsideNode(label1)).toBe(true);
+    expect(outsideNode(label2)).toBe(true);
+    // Second self-loop must scale further outward than the first
+    const dist1 = Math.hypot(label1.x - 170, label1.y - 224);
+    const dist2 = Math.hypot(label2.x - 170, label2.y - 224);
+    expect(dist2).toBeGreaterThan(dist1 + 20);
+  });
+
+  test('sanitizes edge.style and edge.className, exposes Shadow DOM parts, matches marker colors, and preserves selection feedback', async () => {
+    const flow = await fixture<LitFlow>(html`<lit-flow></lit-flow>`);
+    flow.nodes = [
+      {id: '1', position: {x: 0, y: 0}, data: {label: 'A'}},
+      {id: '2', position: {x: 240, y: 0}, data: {label: 'B'}},
+    ];
+    flow.edges = [
+      {
+        id: 'styled',
+        source: '1',
+        target: '2',
+        label: 'Revoked',
+        markerEnd: 'arrowclosed',
+        markerStart: 'arrow',
+        className: 'revoked capability-edge 123bad bad;token <xss>',
+        style: {
+          stroke: '#dc2626',
+          strokeWidth: 3,
+          strokeDasharray: '6 4',
+          opacity: 0.65,
+          // Disallowed & unsafe entries that must be stripped:
+          backgroundImage: 'url(javascript:alert(1))',
+          strokeLinecap: 'round; fill: red',
+          strokeLinejoin: 'expression(alert(1))',
+          strokeDashoffset: '@import evil',
+          strokeOpacity: '0.8\u0007',
+        },
+      } as any,
+    ];
+    await flow.updateComplete;
+
+    const group = flow.shadowRoot?.querySelector(
+      '.xyflow__edge[data-edge-id="styled"]',
+    ) as SVGGElement | null;
+    const pathEl = group?.querySelector(
+      '.xyflow__edge-path',
+    ) as SVGPathElement | null;
+    const labelEl = flow.shadowRoot?.querySelector(
+      '.xyflow__edge-label-wrapper[data-edge-id="styled"] .xyflow__edge-label',
+    ) as HTMLElement | null;
+
+    // Shadow DOM parts
+    expect(group?.getAttribute('part')).toBe('edge');
+    expect(pathEl?.getAttribute('part')).toBe('edge-path');
+    expect(labelEl?.getAttribute('part')).toBe('edge-label');
+
+    // Validated className tokens only
+    expect(group?.classList.contains('revoked')).toBe(true);
+    expect(group?.classList.contains('capability-edge')).toBe(true);
+    expect(group?.classList.contains('123bad')).toBe(false);
+    expect(group?.getAttribute('class')).not.toContain(';');
+    expect(group?.getAttribute('class')).not.toContain('<xss>');
+
+    // Safe styles applied, unsafe styles stripped
+    const inlineStyle = pathEl?.getAttribute('style') || '';
+    expect(inlineStyle).toContain('stroke:#dc2626');
+    expect(inlineStyle).toContain('stroke-width:3');
+    expect(inlineStyle).toContain('stroke-dasharray:6 4');
+    expect(inlineStyle).toContain('opacity:0.65');
+    expect(inlineStyle).not.toContain('url(');
+    expect(inlineStyle).not.toContain('expression(');
+    expect(inlineStyle).not.toContain('@import');
+    expect(inlineStyle).not.toContain('fill: red');
+    expect(inlineStyle).not.toContain('stroke-opacity');
+
+    // Custom-color markers generated in <defs> matching #dc2626
+    const markerEndAttr = pathEl?.getAttribute('marker-end') || '';
+    const markerStartAttr = pathEl?.getAttribute('marker-start') || '';
+    expect(markerEndAttr).toMatch(
+      /^url\(#lit-flow__arrowclosed-c-[0-9a-f]+\)$/,
+    );
+    expect(markerStartAttr).toMatch(/^url\(#lit-flow__arrow-c-[0-9a-f]+\)$/);
+
+    const endMarkerId = markerEndAttr.slice(5, -1);
+    const startMarkerId = markerStartAttr.slice(5, -1);
+    const endMarkerPath = flow.shadowRoot?.querySelector(
+      `marker#${endMarkerId} path`,
+    );
+    const startMarkerPath = flow.shadowRoot?.querySelector(
+      `marker#${startMarkerId} path`,
+    );
+    expect(endMarkerPath?.getAttribute('fill')).toBe('#dc2626');
+    expect(startMarkerPath?.getAttribute('stroke')).toBe('#dc2626');
+
+    // Selecting the custom-styled edge preserves clear visual selection feedback
+    flow.edges = [{...flow.edges[0], selected: true}];
+    await flow.updateComplete;
+
+    const selectedGroup = flow.shadowRoot?.querySelector(
+      '.xyflow__edge[data-edge-id="styled"]',
+    );
+    const selectedPath = selectedGroup?.querySelector(
+      '.xyflow__edge-path',
+    ) as SVGPathElement | null;
+    expect(selectedGroup?.classList.contains('selected')).toBe(true);
+    expect(selectedPath?.getAttribute('marker-end')).toBe(
+      'url(#lit-flow__arrowclosed-selected)',
+    );
+    expect(selectedPath?.getAttribute('marker-start')).toBe(
+      'url(#lit-flow__arrow-selected)',
+    );
+    // Custom stroke should not mask selected stroke color
+    expect(selectedPath?.getAttribute('style') || '').not.toContain('#dc2626');
+    // Non-conflicting style like dasharray is preserved
+    expect(selectedPath?.getAttribute('style') || '').toMatch(
+      /stroke-dasharray:\s*6 4/,
+    );
+  });
+
+  test('generates collision-free unique edge IDs when connecting parallel edges and self-loops interactively', async () => {
+    const flow = await fixture<LitFlow>(html`<lit-flow></lit-flow>`);
+    flow.nodes = [
+      {id: '1', position: {x: 0, y: 0}, data: {label: 'One'}},
+      {id: '2', position: {x: 200, y: 0}, data: {label: 'Two'}},
+    ];
+    flow.edges = [];
+    await flow.updateComplete;
+
+    (flow as any)._completeConnection({
+      source: '1',
+      sourceHandle: null,
+      target: '2',
+      targetHandle: null,
+    });
+    (flow as any)._completeConnection({
+      source: '1',
+      sourceHandle: null,
+      target: '2',
+      targetHandle: null,
+    });
+    (flow as any)._completeConnection({
+      source: '1',
+      sourceHandle: null,
+      target: '2',
+      targetHandle: null,
+    });
+    // Self-loop interactive connections
+    (flow as any)._completeConnection({
+      source: '1',
+      sourceHandle: null,
+      target: '1',
+      targetHandle: null,
+    });
+    (flow as any)._completeConnection({
+      source: '1',
+      sourceHandle: null,
+      target: '1',
+      targetHandle: null,
+    });
+
+    const ids = flow.edges.map((e) => e.id);
+    expect(ids).toEqual(['e-1-2', 'e-1-2-2', 'e-1-2-3', 'e-1-1', 'e-1-1-2']);
+    expect(new Set(ids).size).toBe(5);
   });
 });

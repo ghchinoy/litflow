@@ -35,6 +35,7 @@ Explore the capabilities of LitFlow through these live interactive examples.
 - **[Drag & Drop](drag-and-drop/)**: Dragging new nodes from a palette onto the canvas.
 - **[Dynamic Interactivity](dynamic-interactivity/)**: Adding and removing nodes and edges dynamically.
 - **[Connection Validation & Snap-to-Grid](validation/)**: Live `isValidConnection` rules with valid/invalid feedback and configurable grid snapping.
+- **[Authority Multigraph (Keyhive Keyline)](authority-multigraph/)**: Parallel bidirectional edges, self-loops, and sanitized live vs. revoked edge styles credited to Ink & Switch Keyhive Keyline.
 
 ## Tools & Editors
 
