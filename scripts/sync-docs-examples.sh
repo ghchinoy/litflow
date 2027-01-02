@@ -42,10 +42,15 @@ function buildTelemetryTag(htmlPath) {
 
 function rewriteImports(code) {
   return code
-    .replace(/(["\x27])\.\.\/\.\.\/\.\.\/src\/index\.ts\1/g, "$1../../../public/litflow.js$1")
-    .replace(/(["\x27])\.\.\/\.\.\/src\/index\.ts\1/g, "$1../../public/litflow.js$1")
-    .replace(/(["\x27])\.\.\/src\/index\.ts\1/g, "$1../public/litflow.js$1")
-    .replace(/(["\x27])\.\.\/\.\.\/src\/lit-handle(?:\.(?:ts|js))?\1/g, "$1../../public/litflow.js$1")
+    .replace(/(["\x27])((?:\.\.\/)+)src\/index\.ts\1/g, "$1$2public/litflow.js$1")
+    .replace(/(["\x27])((?:\.\.\/)+)src\/all(?:\.(?:ts|js))?\1/g, "$1$2public/all.js$1")
+    .replace(/(["\x27])((?:\.\.\/)+)src\/lit-handle(?:\.(?:ts|js))?\1/g, "$1$2public/litflow.js$1")
+    .replace(/(["\x27])((?:\.\.\/)+)src\/lit-sidebar(?:\.(?:ts|js))?\1/g, "$1$2public/sidebar.js$1")
+    .replace(/(["\x27])((?:\.\.\/)+)src\/lit-node-toolbar(?:\.(?:ts|js))?\1/g, "$1$2public/node-toolbar.js$1")
+    .replace(/(["\x27])((?:\.\.\/)+)src\/lit-schema-node(?:\.(?:ts|js))?\1/g, "$1$2public/nodes/schema.js$1")
+    .replace(/(["\x27])((?:\.\.\/)+)src\/nodes\/gemini(?:\.(?:ts|js))?\1/g, "$1$2public/nodes/gemini.js$1")
+    .replace(/(["\x27])((?:\.\.\/)+)src\/lit-chiclet(?:\.(?:ts|js))?\1/g, "$1$2public/chiclet.js$1")
+    .replace(/(["\x27])((?:\.\.\/)+)src\/lit-edge(?:\.(?:ts|js))?\1/g, "$1$2public/edge.js$1")
     .replace(/(from\s+|import\s+)(["\x27])(\.\.?\/[^"\x27]+)\.ts\2/g, "$1$2$3.js$2");
 }
 

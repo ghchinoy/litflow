@@ -5,10 +5,9 @@ node_modules/
 # Build output
 dist/
 # Docs generated assets
-docs/src/public/litflow.js
-docs/src/public/theme.js
-docs/src/public/dagre-*.js
-docs/src/public/rolldown-runtime-*.js
+docs/src/public/*.js
+!docs/src/public/telemetry.js
+docs/src/public/nodes/
 docs/src/public/breadboard/
 docs/_site/
 
