@@ -1510,6 +1510,15 @@
             },
             {
               "kind": "field",
+              "name": "_cachedRendererEl",
+              "type": {
+                "text": "HTMLElement | null"
+              },
+              "privacy": "private",
+              "default": "null"
+            },
+            {
+              "kind": "field",
               "name": "_connectionPathEl",
               "type": {
                 "text": "SVGPathElement | null"
@@ -1629,15 +1638,6 @@
               "name": "_portalDimensions",
               "privacy": "private",
               "default": "new Map< HTMLElement, {width: number; height: number} >()"
-            },
-            {
-              "kind": "field",
-              "name": "_selectedNodeCount",
-              "type": {
-                "text": "number"
-              },
-              "privacy": "private",
-              "default": "0"
             },
             {
               "kind": "field",
@@ -2271,6 +2271,11 @@
             },
             {
               "kind": "field",
+              "name": "_liveRegionRef",
+              "privacy": "private"
+            },
+            {
+              "kind": "field",
               "name": "_connectionErrorMessage",
               "type": {
                 "text": "string"
@@ -2505,6 +2510,80 @@
               "name": "_userNodeMap",
               "privacy": "private",
               "default": "new Map<string, NodeBase>()"
+            },
+            {
+              "kind": "field",
+              "name": "_nodeIndexMap",
+              "privacy": "private",
+              "default": "new Map<string, number>()"
+            },
+            {
+              "kind": "field",
+              "name": "_edgeMap",
+              "privacy": "private",
+              "default": "new Map<string, EdgeBase>()"
+            },
+            {
+              "kind": "field",
+              "name": "_edgeIndexMap",
+              "privacy": "private",
+              "default": "new Map<string, number>()"
+            },
+            {
+              "kind": "field",
+              "name": "_selectedNodeIds",
+              "privacy": "private",
+              "default": "new Set<string>()"
+            },
+            {
+              "kind": "field",
+              "name": "_selectedEdgeIds",
+              "privacy": "private",
+              "default": "new Set<string>()"
+            },
+            {
+              "kind": "field",
+              "name": "_imperativelyPatchedNodeIds",
+              "privacy": "private",
+              "default": "new Set<string>()"
+            },
+            {
+              "kind": "field",
+              "name": "_imperativelyPatchedEdgeIds",
+              "privacy": "private",
+              "default": "new Set<string>()"
+            },
+            {
+              "kind": "field",
+              "name": "_selectionToolbarHostRef",
+              "privacy": "private"
+            },
+            {
+              "kind": "field",
+              "name": "_selectionToolbarKey",
+              "type": {
+                "text": "string"
+              },
+              "privacy": "private",
+              "default": "''"
+            },
+            {
+              "kind": "field",
+              "name": "_primarySelectedNodeId",
+              "type": {
+                "text": "string | null"
+              },
+              "privacy": "private",
+              "default": "null"
+            },
+            {
+              "kind": "field",
+              "name": "_resizableSelectedNodeId",
+              "type": {
+                "text": "string | null"
+              },
+              "privacy": "private",
+              "default": "null"
             },
             {
               "kind": "field",
@@ -3085,6 +3164,63 @@
             {
               "kind": "method",
               "name": "redo",
+              "return": {
+                "type": {
+                  "text": "boolean"
+                }
+              }
+            },
+            {
+              "kind": "method",
+              "name": "_patchEdgeSelectionDom",
+              "privacy": "private",
+              "return": {
+                "type": {
+                  "text": "boolean"
+                }
+              },
+              "parameters": [
+                {
+                  "name": "edge",
+                  "type": {
+                    "text": "any"
+                  }
+                },
+                {
+                  "name": "selected",
+                  "type": {
+                    "text": "boolean"
+                  }
+                }
+              ]
+            },
+            {
+              "kind": "method",
+              "name": "_syncSelectionToolbar",
+              "privacy": "private"
+            },
+            {
+              "kind": "method",
+              "name": "_applySelectionChanges",
+              "privacy": "private",
+              "return": {
+                "type": {
+                  "text": "boolean"
+                }
+              },
+              "parameters": [
+                {
+                  "name": "options",
+                  "type": {
+                    "text": "{\n    nodeChanges?: Array<{id: string; type: 'select'; selected: boolean}>;\n    edgeChanges?: Array<{id: string; type: 'select'; selected: boolean}>;\n    emitItemChanges?: boolean;\n    notifySelection?: boolean;\n    order?: 'nodes-first' | 'edges-first';\n  }"
+                  }
+                }
+              ]
+            },
+            {
+              "kind": "method",
+              "name": "_clearSelection",
+              "privacy": "private",
               "return": {
                 "type": {
                   "text": "boolean"
@@ -4705,15 +4841,15 @@
               "privacy": "private",
               "parameters": [
                 {
-                  "name": "nextNodes",
+                  "name": "nodeChanges",
                   "type": {
-                    "text": "NodeBase[] | null"
+                    "text": "Array<{id: string; type: 'select'; selected: boolean}>"
                   }
                 },
                 {
-                  "name": "nextEdges",
+                  "name": "edgeChanges",
                   "type": {
-                    "text": "EdgeBase[] | null"
+                    "text": "Array<{id: string; type: 'select'; selected: boolean}>"
                   }
                 }
               ]
@@ -6412,7 +6548,24 @@
         },
         {
           "kind": "variable",
-          "name": "edge"
+          "name": "edge",
+          "default": "validEdges[i]"
+        },
+        {
+          "kind": "variable",
+          "name": "markerEndId"
+        },
+        {
+          "kind": "variable",
+          "name": "markerStartId"
+        },
+        {
+          "kind": "variable",
+          "name": "selected",
+          "type": {
+            "text": "boolean"
+          },
+          "default": "!!userNode.selected"
         },
         {
           "kind": "variable",
@@ -6434,27 +6587,11 @@
         },
         {
           "kind": "variable",
-          "name": "selected",
-          "type": {
-            "text": "boolean"
-          },
-          "default": "!!edge.selected"
-        },
-        {
-          "kind": "variable",
           "name": "animated",
           "type": {
             "text": "boolean"
           },
           "default": "!!edge.animated"
-        },
-        {
-          "kind": "variable",
-          "name": "markerEndId"
-        },
-        {
-          "kind": "variable",
-          "name": "markerStartId"
         },
         {
           "kind": "variable",

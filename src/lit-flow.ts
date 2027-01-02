@@ -1,6 +1,7 @@
 import {
   css,
   nothing,
+  render as litRender,
   svg,
   type SVGTemplateResult,
   type TemplateResult,
@@ -8,7 +9,7 @@ import {
 import {html, unsafeStatic} from 'lit/static-html.js';
 import {styleMap, type StyleInfo} from 'lit/directives/style-map.js';
 import {repeat} from 'lit/directives/repeat.js';
-import {ref} from 'lit/directives/ref.js';
+import {createRef, ref} from 'lit/directives/ref.js';
 import {customElement, property, query, state} from 'lit/decorators.js';
 import {Signal} from '@lit-labs/signals';
 import {
@@ -1201,6 +1202,8 @@ export class LitFlow extends SignalLitElement {
   @query('.xyflow__selection-layer')
   private _selectionEl?: HTMLElement;
 
+  private _cachedRendererEl: HTMLElement | null = null;
+
   private _connectionPathEl: SVGPathElement | null = null;
   private _connectionBadgeEl: SVGGElement | null = null;
   private _connectionBadgeCircleEl: SVGCircleElement | null = null;
@@ -1225,7 +1228,6 @@ export class LitFlow extends SignalLitElement {
     HTMLElement,
     {width: number; height: number}
   >();
-  private _selectedNodeCount = 0;
   private _resizerSnapshot: {nodes: NodeBase[]; edges: EdgeBase[]} | null =
     null;
 
@@ -1595,8 +1597,8 @@ export class LitFlow extends SignalLitElement {
     height: number;
   } | null = null;
 
-  @state()
   private _liveAnnouncement = '';
+  private _liveRegionRef = createRef<HTMLDivElement>();
 
   @state()
   private _connectionErrorMessage = '';
@@ -1664,6 +1666,17 @@ export class LitFlow extends SignalLitElement {
   private _edgeUpdaterDragged = false;
   private _dragElements = new Map<string, HTMLElement>();
   private _userNodeMap = new Map<string, NodeBase>();
+  private _nodeIndexMap = new Map<string, number>();
+  private _edgeMap = new Map<string, EdgeBase>();
+  private _edgeIndexMap = new Map<string, number>();
+  private _selectedNodeIds = new Set<string>();
+  private _selectedEdgeIds = new Set<string>();
+  private _imperativelyPatchedNodeIds = new Set<string>();
+  private _imperativelyPatchedEdgeIds = new Set<string>();
+  private _selectionToolbarHostRef = createRef<HTMLDivElement>();
+  private _selectionToolbarKey = '';
+  private _primarySelectedNodeId: string | null = null;
+  private _resizableSelectedNodeId: string | null = null;
   private _edgesByNode = new Map<string, EdgeBase[]>();
   private _edgeElements = new Map<
     string,
@@ -1816,17 +1829,19 @@ export class LitFlow extends SignalLitElement {
 
     this._graphVersion++;
     this._userNodeMap.clear();
-    let selectedCount = 0;
-    for (const node of nodesWithPosition) {
+    this._nodeIndexMap.clear();
+    this._selectedNodeIds.clear();
+    for (let i = 0; i < nodesWithPosition.length; i++) {
+      const node = nodesWithPosition[i];
       this._userNodeMap.set(node.id, node);
-      if (!node.hidden && node.selected) {
-        selectedCount++;
+      this._nodeIndexMap.set(node.id, i);
+      if (node.selected) {
+        this._selectedNodeIds.add(node.id);
       }
     }
     if (bundleTopologyChanged || this._userNodeMap.size !== prevUserNodeSize) {
       this._edgeBundlesDirty = true;
     }
-    this._selectedNodeCount = selectedCount;
     this._state.nodes.set(nodesWithPosition);
     adoptUserNodes(
       nodesWithPosition,
@@ -2329,7 +2344,18 @@ export class LitFlow extends SignalLitElement {
       : [];
     this._state.edges.set(validEdges);
     this._edgesByNode.clear();
-    for (const edge of validEdges) {
+    this._edgeMap.clear();
+    this._edgeIndexMap.clear();
+    this._selectedEdgeIds.clear();
+    for (let i = 0; i < validEdges.length; i++) {
+      const edge = validEdges[i];
+      if (edge.id !== undefined) {
+        this._edgeMap.set(edge.id, edge);
+        this._edgeIndexMap.set(edge.id, i);
+        if (edge.selected) {
+          this._selectedEdgeIds.add(edge.id);
+        }
+      }
       if (edge.source) {
         let list = this._edgesByNode.get(edge.source);
         if (!list) {
@@ -2498,6 +2524,9 @@ export class LitFlow extends SignalLitElement {
     this._drags.clear();
     this._dragElements.clear();
     this._edgeElements.clear();
+    this._imperativelyPatchedNodeIds.clear();
+    this._imperativelyPatchedEdgeIds.clear();
+    this._selectionToolbarKey = '';
     this._nodeToolbars.clear();
     this._toolbarPortals.clear();
     this._portalDimensions.clear();
@@ -2618,6 +2647,10 @@ export class LitFlow extends SignalLitElement {
 
   private _announce(message: string) {
     this._liveAnnouncement = message;
+    const liveEl = this._liveRegionRef.value;
+    if (liveEl && liveEl.textContent !== message) {
+      liveEl.textContent = message;
+    }
   }
 
   private _updateConnectionInProgress(conn: any) {
@@ -2646,8 +2679,28 @@ export class LitFlow extends SignalLitElement {
   }
 
   private _notifySelectionChange() {
-    const selectedNodes = this.nodes.filter((n) => n.selected);
-    const selectedEdges = this.edges.filter((e) => e.selected);
+    let selectedNodes: LitFlowNode[];
+    if (this._selectedNodeIds.size === 0) {
+      selectedNodes = [];
+    } else if (this._selectedNodeIds.size === 1) {
+      const [onlyId] = this._selectedNodeIds;
+      const node = this._userNodeMap.get(onlyId) as LitFlowNode | undefined;
+      selectedNodes = node ? [node] : [];
+    } else {
+      selectedNodes = this.nodes.filter((n) => n.selected);
+    }
+
+    let selectedEdges: any[];
+    if (this._selectedEdgeIds.size === 0) {
+      selectedEdges = [];
+    } else if (this._selectedEdgeIds.size === 1) {
+      const [onlyId] = this._selectedEdgeIds;
+      const edge = this._edgeMap.get(onlyId);
+      selectedEdges = edge ? [edge] : [];
+    } else {
+      selectedEdges = this.edges.filter((e) => e.selected);
+    }
+
     if (selectedNodes.length > 0 || selectedEdges.length > 0) {
       this._announce(
         `Selected ${selectedNodes.length} node${selectedNodes.length === 1 ? '' : 's'}, ${selectedEdges.length} edge${selectedEdges.length === 1 ? '' : 's'}`,
@@ -2672,31 +2725,28 @@ export class LitFlow extends SignalLitElement {
    * `edges-change`, and `selection-change` events and announcing the selection.
    */
   selectAll() {
-    const nodeChanges: NodeChange[] = [];
+    const nodeChanges: Array<{id: string; type: 'select'; selected: boolean}> =
+      [];
     for (const node of this.nodes) {
       if (!node.hidden && !node.selected) {
         nodeChanges.push({id: node.id, type: 'select', selected: true});
       }
     }
 
-    const edgeChanges: EdgeChange[] = [];
+    const edgeChanges: Array<{id: string; type: 'select'; selected: boolean}> =
+      [];
     for (const edge of this.edges) {
       if (!edge.hidden && !edge.selected) {
         edgeChanges.push({id: edge.id, type: 'select', selected: true});
       }
     }
 
-    if (nodeChanges.length > 0) {
-      this.nodes = applyNodeChanges(nodeChanges, this.nodes);
-      this._emitChanges('nodes-change', nodeChanges);
-    }
-
-    if (edgeChanges.length > 0) {
-      this.edges = applyEdgeChanges(edgeChanges, this.edges);
-      this._emitChanges('edges-change', edgeChanges);
-    }
-
-    this._notifySelectionChange();
+    this._applySelectionChanges({
+      nodeChanges,
+      edgeChanges,
+      emitItemChanges: true,
+      order: 'nodes-first',
+    });
   }
 
   private _emitChanges(eventName: 'nodes-change', changes: NodeChange[]): void;
@@ -2858,58 +2908,508 @@ export class LitFlow extends SignalLitElement {
     return true;
   }
 
+  private _patchEdgeSelectionDom(edge: any, selected: boolean): boolean {
+    const entry = this._edgeElements.get(edge.id);
+    if (!entry) return false;
+
+    const {styleInfo, strokeColor} = this._sanitizeEdgeStyle(edge, selected);
+    const customMarkersNeeded = new Map<
+      string,
+      {id: string; type: string; color: string}
+    >();
+    const markerEndId = this._resolveMarkerId(
+      edge.markerEnd,
+      selected,
+      strokeColor,
+      customMarkersNeeded,
+    );
+    const markerStartId = this._resolveMarkerId(
+      edge.markerStart,
+      selected,
+      strokeColor,
+      customMarkersNeeded,
+    );
+
+    if (customMarkersNeeded.size > 0) {
+      for (const markerId of customMarkersNeeded.keys()) {
+        if (!this.shadowRoot?.getElementById(markerId)) {
+          return false;
+        }
+      }
+    }
+
+    entry.g.classList.toggle('selected', selected);
+    entry.g.setAttribute('aria-pressed', selected ? 'true' : 'false');
+
+    if (entry.edgePath) {
+      const resolvedStroke = selected
+        ? 'var(--lit-flow-edge-selected-stroke, var(--md-sys-color-primary, #005ac1))'
+        : 'var(--lit-flow-edge-stroke, var(--md-sys-color-outline, #74777f))';
+      entry.edgePath.setAttribute('stroke', resolvedStroke);
+      entry.edgePath.setAttribute('stroke-width', selected ? '3' : '2');
+
+      if (styleInfo.stroke !== undefined) {
+        entry.edgePath.style.setProperty('stroke', String(styleInfo.stroke));
+      } else {
+        entry.edgePath.style.removeProperty('stroke');
+      }
+
+      if (styleInfo['stroke-width'] !== undefined) {
+        entry.edgePath.style.setProperty(
+          'stroke-width',
+          String(styleInfo['stroke-width']),
+        );
+      } else {
+        entry.edgePath.style.removeProperty('stroke-width');
+      }
+
+      entry.edgePath.setAttribute(
+        'marker-end',
+        markerEndId ? `url(#${markerEndId})` : '',
+      );
+      entry.edgePath.setAttribute(
+        'marker-start',
+        markerStartId ? `url(#${markerStartId})` : '',
+      );
+    }
+
+    return true;
+  }
+
+  private _syncSelectionToolbar() {
+    const host = this._selectionToolbarHostRef.value;
+    if (!host) return;
+
+    let primarySelectedNode: LitFlowNode | undefined;
+    let resizableSelectedNode: LitFlowNode | undefined;
+
+    for (const id of this._selectedNodeIds) {
+      if (this._hiddenNodeIds.has(id)) continue;
+      const node = this._userNodeMap.get(id) as LitFlowNode | undefined;
+      if (!node || !node.selected) continue;
+      if (!primarySelectedNode) {
+        primarySelectedNode = node;
+      }
+      if (!resizableSelectedNode && (node as any).resizable) {
+        resizableSelectedNode = node;
+      }
+      if (primarySelectedNode && resizableSelectedNode) {
+        break;
+      }
+    }
+
+    this._primarySelectedNodeId = primarySelectedNode?.id ?? null;
+    this._resizableSelectedNodeId = resizableSelectedNode?.id ?? null;
+
+    const showSelectionToolbar =
+      !!primarySelectedNode && (this.nodesDraggable || !!resizableSelectedNode);
+
+    const moveStepX = this.snapToGrid ? this.snapGrid[0] : 20;
+    const moveStepY = this.snapToGrid ? this.snapGrid[1] : 20;
+    const nextKey = showSelectionToolbar
+      ? `${this.nodesDraggable ? 1 : 0}:${resizableSelectedNode ? 1 : 0}:${this._pendingMoveNodeId ? 1 : 0}:${moveStepX}:${moveStepY}`
+      : 'hidden';
+    if (nextKey === this._selectionToolbarKey) {
+      return;
+    }
+    this._selectionToolbarKey = nextKey;
+
+    if (!showSelectionToolbar) {
+      litRender(nothing, host);
+      return;
+    }
+
+    litRender(
+      html`<div
+        class="lit-flow__selection-toolbar nopan"
+        role="toolbar"
+        aria-label="Selected node actions"
+        @click="${(e: Event) => e.stopPropagation()}"
+        @pointerdown="${(e: Event) => e.stopPropagation()}"
+      >
+        ${
+          this.nodesDraggable && primarySelectedNode
+            ? html`
+                <button
+                  type="button"
+                  class="move-mode-toggle"
+                  aria-pressed="${this._pendingMoveNodeId ? 'true' : 'false'}"
+                  aria-label="Move node"
+                  title="Click to activate Move mode, then click destination on canvas"
+                  @click="${() => {
+                    if (this._pendingMoveNodeId) {
+                      this._pendingMoveNodeId = null;
+                      this._announce('Move mode cancelled');
+                    } else if (this._primarySelectedNodeId) {
+                      this._pendingMoveNodeId = this._primarySelectedNodeId;
+                      this._announce(
+                        'Move mode active. Click on the canvas to place the selected node, or press Escape to cancel.',
+                      );
+                    }
+                  }}"
+                >
+                  Move
+                </button>
+                <button
+                  type="button"
+                  class="move-left"
+                  aria-label="Move Left"
+                  title="Move Left"
+                  @click="${() => this._moveSelectedNodesBy(-moveStepX, 0)}"
+                >
+                  ←
+                </button>
+                <button
+                  type="button"
+                  class="move-up"
+                  aria-label="Move Up"
+                  title="Move Up"
+                  @click="${() => this._moveSelectedNodesBy(0, -moveStepY)}"
+                >
+                  ↑
+                </button>
+                <button
+                  type="button"
+                  class="move-down"
+                  aria-label="Move Down"
+                  title="Move Down"
+                  @click="${() => this._moveSelectedNodesBy(0, moveStepY)}"
+                >
+                  ↓
+                </button>
+                <button
+                  type="button"
+                  class="move-right"
+                  aria-label="Move Right"
+                  title="Move Right"
+                  @click="${() => this._moveSelectedNodesBy(moveStepX, 0)}"
+                >
+                  →
+                </button>
+              `
+            : ''
+        }
+        ${
+          this.nodesDraggable && resizableSelectedNode
+            ? html`<div class="toolbar-divider" role="separator"></div>`
+            : ''
+        }
+        ${
+          resizableSelectedNode
+            ? html`
+                <button
+                  type="button"
+                  class="resize-w-minus"
+                  aria-label="W-, decrease width"
+                  title="Decrease Width"
+                  @click="${() => {
+                    if (this._resizableSelectedNodeId) {
+                      this._resizeNodeBy(this._resizableSelectedNodeId, -20, 0);
+                    }
+                  }}"
+                >
+                  W-
+                </button>
+                <button
+                  type="button"
+                  class="resize-w-plus"
+                  aria-label="W+, increase width"
+                  title="Increase Width"
+                  @click="${() => {
+                    if (this._resizableSelectedNodeId) {
+                      this._resizeNodeBy(this._resizableSelectedNodeId, 20, 0);
+                    }
+                  }}"
+                >
+                  W+
+                </button>
+                <button
+                  type="button"
+                  class="resize-h-minus"
+                  aria-label="H-, decrease height"
+                  title="Decrease Height"
+                  @click="${() => {
+                    if (this._resizableSelectedNodeId) {
+                      this._resizeNodeBy(this._resizableSelectedNodeId, 0, -20);
+                    }
+                  }}"
+                >
+                  H-
+                </button>
+                <button
+                  type="button"
+                  class="resize-h-plus"
+                  aria-label="H+, increase height"
+                  title="Increase Height"
+                  @click="${() => {
+                    if (this._resizableSelectedNodeId) {
+                      this._resizeNodeBy(this._resizableSelectedNodeId, 0, 20);
+                    }
+                  }}"
+                >
+                  H+
+                </button>
+              `
+            : ''
+        }
+      </div>`,
+      host,
+    );
+  }
+
+  private _applySelectionChanges(options: {
+    nodeChanges?: Array<{id: string; type: 'select'; selected: boolean}>;
+    edgeChanges?: Array<{id: string; type: 'select'; selected: boolean}>;
+    emitItemChanges?: boolean;
+    notifySelection?: boolean;
+    order?: 'nodes-first' | 'edges-first';
+  }): boolean {
+    const nodeChanges = options.nodeChanges ?? [];
+    const edgeChanges = options.edgeChanges ?? [];
+    if (nodeChanges.length === 0 && edgeChanges.length === 0) {
+      return false;
+    }
+
+    if (nodeChanges.length > 1) {
+      nodeChanges.sort(
+        (a, b) =>
+          (this._nodeIndexMap.get(a.id) ?? 0) -
+          (this._nodeIndexMap.get(b.id) ?? 0),
+      );
+    }
+    if (edgeChanges.length > 1) {
+      edgeChanges.sort(
+        (a, b) =>
+          (this._edgeIndexMap.get(a.id) ?? 0) -
+          (this._edgeIndexMap.get(b.id) ?? 0),
+      );
+    }
+
+    let needsFullRender = false;
+
+    for (const change of nodeChanges) {
+      const userNode = this._userNodeMap.get(change.id);
+      if (userNode) {
+        userNode.selected = change.selected;
+      }
+      const internalNode = this._state.nodeLookup.get(change.id);
+      if (internalNode) {
+        internalNode.selected = change.selected;
+      }
+      if (change.selected) {
+        this._selectedNodeIds.add(change.id);
+      } else {
+        this._selectedNodeIds.delete(change.id);
+      }
+
+      const nodeEl = this._dragElements.get(change.id);
+      if (nodeEl) {
+        nodeEl.toggleAttribute('selected', change.selected);
+        nodeEl.setAttribute(
+          'aria-describedby',
+          change.selected
+            ? 'lit-flow-state-selected'
+            : 'lit-flow-state-unselected',
+        );
+        this._imperativelyPatchedNodeIds.add(change.id);
+      } else if (
+        this.hasUpdated &&
+        userNode &&
+        !userNode.hidden &&
+        !this._hiddenNodeIds.has(change.id)
+      ) {
+        needsFullRender = true;
+      }
+    }
+
+    for (const change of edgeChanges) {
+      let edge = this._edgeMap.get(change.id);
+      if (edge) {
+        if (Object.isFrozen(edge)) {
+          const cloned = {...edge, selected: change.selected};
+          const edgesArr = this._state.edges.get();
+          const idx = edgesArr.indexOf(edge);
+          if (idx !== -1) {
+            edgesArr[idx] = cloned;
+          }
+          this._edgeMap.set(change.id, cloned);
+          const sourceList = this._edgesByNode.get(edge.source);
+          if (sourceList) {
+            const sIdx = sourceList.indexOf(edge);
+            if (sIdx !== -1) sourceList[sIdx] = cloned;
+          }
+          if (edge.target && edge.target !== edge.source) {
+            const targetList = this._edgesByNode.get(edge.target);
+            if (targetList) {
+              const tIdx = targetList.indexOf(edge);
+              if (tIdx !== -1) targetList[tIdx] = cloned;
+            }
+          }
+          edge = cloned;
+        } else {
+          edge.selected = change.selected;
+        }
+      }
+
+      if (change.selected) {
+        this._selectedEdgeIds.add(change.id);
+      } else {
+        this._selectedEdgeIds.delete(change.id);
+      }
+
+      if (edge) {
+        const customEntry = this._resolveEdgeEntry(edge.type);
+        if (customEntry !== null) {
+          needsFullRender = true;
+        } else if (this._patchEdgeSelectionDom(edge, change.selected)) {
+          this._imperativelyPatchedEdgeIds.add(change.id);
+        } else if (this.hasUpdated && !edge.hidden) {
+          needsFullRender = true;
+        }
+      }
+    }
+
+    this._syncSelectionToolbar();
+    this._updateNodeToolbars();
+
+    if (needsFullRender) {
+      this.requestUpdate();
+    }
+
+    if (options.emitItemChanges) {
+      const emitNode = () => {
+        if (nodeChanges.length > 0) {
+          this._notifyChange();
+          this._emitChanges('nodes-change', nodeChanges);
+        }
+      };
+      const emitEdge = () => {
+        if (edgeChanges.length > 0) {
+          this._notifyChange();
+          this._emitChanges('edges-change', edgeChanges);
+        }
+      };
+      if (options.order === 'edges-first') {
+        emitEdge();
+        emitNode();
+      } else {
+        emitNode();
+        emitEdge();
+      }
+    } else {
+      this._notifyChange();
+    }
+
+    if (options.notifySelection !== false) {
+      this._notifySelectionChange();
+    }
+    return true;
+  }
+
+  private _clearSelection(): boolean {
+    if (this._selectedNodeIds.size === 0 && this._selectedEdgeIds.size === 0) {
+      return false;
+    }
+
+    const nodeChanges: Array<{id: string; type: 'select'; selected: boolean}> =
+      [];
+    for (const id of this._selectedNodeIds) {
+      nodeChanges.push({id, type: 'select', selected: false});
+    }
+
+    const edgeChanges: Array<{id: string; type: 'select'; selected: boolean}> =
+      [];
+    for (const id of this._selectedEdgeIds) {
+      edgeChanges.push({id, type: 'select', selected: false});
+    }
+
+    return this._applySelectionChanges({
+      nodeChanges,
+      edgeChanges,
+      emitItemChanges: false,
+    });
+  }
+
   private _selectItem(kind: 'node' | 'edge', id: string, multi: boolean) {
     type SelectChange = {id: string; type: 'select'; selected: boolean};
-    const getItems = (
-      target: 'node' | 'edge',
-    ): ReadonlyArray<{id: string; selected?: boolean}> =>
-      target === 'node' ? this.nodes : this.edges;
-    const applyAndEmit = (target: 'node' | 'edge', changes: SelectChange[]) => {
-      if (target === 'node') {
-        this.nodes = applyNodeChanges(changes, this.nodes);
-        this._emitChanges('nodes-change', changes);
-      } else {
-        this.edges = applyEdgeChanges(changes, this.edges);
-        this._emitChanges('edges-change', changes);
-      }
-    };
-
     const primaryChanges: SelectChange[] = [];
-    for (const item of getItems(kind)) {
-      const nextSelected =
-        item.id === id
-          ? multi
-            ? !item.selected
-            : true
-          : multi
-            ? !!item.selected
-            : false;
-      if (nextSelected !== !!item.selected) {
-        primaryChanges.push({
-          id: item.id,
+
+    if (kind === 'node') {
+      const target = this._userNodeMap.get(id);
+      if (multi) {
+        if (target) {
+          primaryChanges.push({id, type: 'select', selected: !target.selected});
+        }
+      } else {
+        for (const selectedId of this._selectedNodeIds) {
+          if (selectedId !== id) {
+            primaryChanges.push({
+              id: selectedId,
+              type: 'select',
+              selected: false,
+            });
+          }
+        }
+        if (target && !target.selected) {
+          primaryChanges.push({id, type: 'select', selected: true});
+        }
+      }
+    } else {
+      const target = this._edgeMap.get(id);
+      if (multi) {
+        if (target) {
+          primaryChanges.push({id, type: 'select', selected: !target.selected});
+        }
+      } else {
+        for (const selectedId of this._selectedEdgeIds) {
+          if (selectedId !== id) {
+            primaryChanges.push({
+              id: selectedId,
+              type: 'select',
+              selected: false,
+            });
+          }
+        }
+        if (target && !target.selected) {
+          primaryChanges.push({id, type: 'select', selected: true});
+        }
+      }
+    }
+
+    const primaryChanged =
+      primaryChanges.length > 0 &&
+      this._applySelectionChanges({
+        nodeChanges: kind === 'node' ? primaryChanges : undefined,
+        edgeChanges: kind === 'edge' ? primaryChanges : undefined,
+        emitItemChanges: true,
+        notifySelection: false,
+      });
+
+    // Read secondary collection after emitting the primary change event so
+    // synchronous listeners that mutate the opposite collection are observed.
+    let secondaryChanged = false;
+    if (!multi) {
+      const secondaryChanges: SelectChange[] = [];
+      const secondarySelected =
+        kind === 'node' ? this._selectedEdgeIds : this._selectedNodeIds;
+      for (const selectedId of secondarySelected) {
+        secondaryChanges.push({
+          id: selectedId,
           type: 'select',
-          selected: nextSelected,
+          selected: false,
+        });
+      }
+      if (secondaryChanges.length > 0) {
+        secondaryChanged = this._applySelectionChanges({
+          nodeChanges: kind === 'edge' ? secondaryChanges : undefined,
+          edgeChanges: kind === 'node' ? secondaryChanges : undefined,
+          emitItemChanges: true,
+          notifySelection: false,
         });
       }
     }
-    if (primaryChanges.length > 0) {
-      applyAndEmit(kind, primaryChanges);
-    }
 
-    const secondaryKind = kind === 'node' ? 'edge' : 'node';
-    const secondaryChanges: SelectChange[] = [];
-    if (!multi) {
-      for (const item of getItems(secondaryKind)) {
-        if (item.selected) {
-          secondaryChanges.push({id: item.id, type: 'select', selected: false});
-        }
-      }
-      if (secondaryChanges.length > 0) {
-        applyAndEmit(secondaryKind, secondaryChanges);
-      }
-    }
-
-    if (primaryChanges.length > 0 || secondaryChanges.length > 0) {
+    if (primaryChanged || secondaryChanged) {
       this._notifySelectionChange();
     }
   }
@@ -3516,7 +4016,11 @@ export class LitFlow extends SignalLitElement {
     clientPosition: XYPosition,
     options?: {snapToGrid?: boolean},
   ): XYPosition {
-    const rect = (this._renderer ?? this).getBoundingClientRect();
+    const rect = (
+      this._cachedRendererEl ??
+      this._renderer ??
+      this
+    ).getBoundingClientRect();
     return pointToRendererPoint(
       {
         x: clientPosition.x - rect.left,
@@ -4660,7 +5164,43 @@ export class LitFlow extends SignalLitElement {
       setTimeout(() => this.fitView(), 100);
     }
 
+    // Reconcile any elements previously patched by the imperative selection fast path
+    // so Lit's cached attribute/class part values never leave stale DOM state after a full render.
+    if (this._imperativelyPatchedNodeIds.size > 0) {
+      for (const id of this._imperativelyPatchedNodeIds) {
+        const nodeEl = this._dragElements.get(id);
+        const userNode = this._userNodeMap.get(id);
+        if (nodeEl && userNode) {
+          const selected = !!userNode.selected;
+          nodeEl.toggleAttribute('selected', selected);
+          nodeEl.setAttribute(
+            'aria-describedby',
+            selected ? 'lit-flow-state-selected' : 'lit-flow-state-unselected',
+          );
+        }
+      }
+      this._imperativelyPatchedNodeIds.clear();
+    }
+
+    if (this._imperativelyPatchedEdgeIds.size > 0) {
+      for (const id of this._imperativelyPatchedEdgeIds) {
+        const edge = this._edgeMap.get(id);
+        if (edge && this._resolveEdgeEntry(edge.type) === null) {
+          this._patchEdgeSelectionDom(edge, !!edge.selected);
+        }
+      }
+      this._imperativelyPatchedEdgeIds.clear();
+    }
+
+    this._syncSelectionToolbar();
     this._updateNodeToolbars();
+    if (!this._cachedRendererEl) {
+      this._cachedRendererEl = this._renderer ?? null;
+    }
+    const liveEl = this._liveRegionRef.value;
+    if (liveEl && liveEl.textContent !== this._liveAnnouncement) {
+      liveEl.textContent = this._liveAnnouncement;
+    }
   }
 
   private _setupDrags() {
@@ -6024,7 +6564,7 @@ export class LitFlow extends SignalLitElement {
     }
 
     // If it's the renderer itself, it's a pane click
-    if (target === this._renderer) return true;
+    if (target === (this._cachedRendererEl ?? this._renderer)) return true;
 
     // If it's the viewport, reveal container, or the edges/nodes/edgelabel layers, it's a pane click
     if (
@@ -6144,26 +6684,14 @@ export class LitFlow extends SignalLitElement {
   }
 
   private _commitMarqueeSelection(
-    nextNodes: NodeBase[] | null,
-    nextEdges: EdgeBase[] | null,
+    nodeChanges: Array<{id: string; type: 'select'; selected: boolean}>,
+    edgeChanges: Array<{id: string; type: 'select'; selected: boolean}>,
   ) {
-    if (nextNodes) {
-      this._state.nodes.set(nextNodes);
-    }
-    if (nextEdges) {
-      this._state.edges.set(nextEdges);
-    }
-    this._notifyChange();
-    this.dispatchEvent(
-      new CustomEvent('selection-change', {
-        detail: {
-          nodes: this.nodes.filter((n) => n.selected),
-          edges: this.edges.filter((e) => e.selected),
-        },
-        bubbles: true,
-        composed: true,
-      }),
-    );
+    this._applySelectionChanges({
+      nodeChanges,
+      edgeChanges,
+      emitItemChanges: false,
+    });
   }
 
   private _performSelection(multi: boolean) {
@@ -6183,7 +6711,9 @@ export class LitFlow extends SignalLitElement {
     const isFull = this.marqueeMode === 'full';
 
     const nodes = this._state.nodes.get();
-    let nextNodes: NodeBase[] | null = null;
+    const nodeChanges: Array<{id: string; type: 'select'; selected: boolean}> =
+      [];
+    const nextNodeSelectedMap = new Map<string, boolean>();
     for (let i = 0; i < nodes.length; i++) {
       const node = nodes[i];
       const internalNode = this._state.nodeLookup.get(node.id);
@@ -6204,41 +6734,35 @@ export class LitFlow extends SignalLitElement {
           pos.y + height >= boxMinY;
 
       const nextSelected = isInside || (multi && !!node.selected);
+      nextNodeSelectedMap.set(node.id, nextSelected);
 
       if (nextSelected !== !!node.selected) {
-        if (!nextNodes) {
-          nextNodes = nodes.slice();
-        }
-        const updatedNode = {...node, selected: nextSelected};
-        nextNodes[i] = updatedNode;
-        this._userNodeMap.set(node.id, updatedNode);
-        internalNode.selected = nextSelected;
-        if (!node.hidden) {
-          this._selectedNodeCount += nextSelected ? 1 : -1;
-        }
+        nodeChanges.push({id: node.id, type: 'select', selected: nextSelected});
       }
     }
 
     const edges = this._state.edges.get();
-    let nextEdges: EdgeBase[] | null = null;
+    const edgeChanges: Array<{id: string; type: 'select'; selected: boolean}> =
+      [];
     for (let i = 0; i < edges.length; i++) {
       const edge = edges[i];
-      const sourceSelected = !!this._userNodeMap.get(edge.source)?.selected;
-      const targetSelected = !!this._userNodeMap.get(edge.target)?.selected;
+      const sourceSelected =
+        nextNodeSelectedMap.get(edge.source) ??
+        !!this._userNodeMap.get(edge.source)?.selected;
+      const targetSelected =
+        nextNodeSelectedMap.get(edge.target) ??
+        !!this._userNodeMap.get(edge.target)?.selected;
 
       const isInside = sourceSelected && targetSelected;
       const nextSelected = isInside || (multi && !!edge.selected);
 
       if (nextSelected !== !!edge.selected) {
-        if (!nextEdges) {
-          nextEdges = edges.slice();
-        }
-        nextEdges[i] = {...edge, selected: nextSelected};
+        edgeChanges.push({id: edge.id, type: 'select', selected: nextSelected});
       }
     }
 
-    if (nextNodes || nextEdges) {
-      this._commitMarqueeSelection(nextNodes, nextEdges);
+    if (nodeChanges.length > 0 || edgeChanges.length > 0) {
+      this._commitMarqueeSelection(nodeChanges, edgeChanges);
     }
   }
 
@@ -7296,7 +7820,13 @@ export class LitFlow extends SignalLitElement {
     // Phase 1: Read geometry & compute layout without mutating portal styles.
     const [tx, ty, zoom] = this._state.transform.get();
     const viewport: Viewport = {x: tx, y: ty, zoom: zoom || 1};
-    const selectedCount = this._selectedNodeCount;
+    let selectedCount = 0;
+    for (const id of this._selectedNodeIds) {
+      const node = this._userNodeMap.get(id);
+      if (node && !node.hidden && node.selected) {
+        selectedCount++;
+      }
+    }
     const containerWidth =
       this._width || this.offsetWidth || this._renderer?.clientWidth || 0;
     const containerHeight =
@@ -8796,14 +9326,7 @@ export class LitFlow extends SignalLitElement {
       if (this._pendingReconnect) {
         this._cancelPendingReconnect(e);
       }
-      const hadSelection =
-        this.nodes.some((n) => n.selected) ||
-        this.edges.some((edge) => edge.selected);
-      if (hadSelection) {
-        this.nodes = this.nodes.map((n) => ({...n, selected: false}));
-        this.edges = this.edges.map((edge) => ({...edge, selected: false}));
-        this._notifySelectionChange();
-      }
+      this._clearSelection();
       return;
     }
 
@@ -8940,16 +9463,6 @@ export class LitFlow extends SignalLitElement {
     const visibleNodes = this.nodes.filter(
       (n) => !this._hiddenNodeIds.has(n.id),
     );
-    const selectedNodes = visibleNodes.filter((n) => n.selected);
-    const primarySelectedNode = selectedNodes[0];
-    const resizableSelectedNode = selectedNodes.find(
-      (n) => (n as any).resizable,
-    );
-    const showSelectionToolbar =
-      selectedNodes.length > 0 &&
-      (this.nodesDraggable || !!resizableSelectedNode);
-    const moveStepX = this.snapToGrid ? this.snapGrid[0] : 20;
-    const moveStepY = this.snapToGrid ? this.snapGrid[1] : 20;
     const highlightedNodeSet = this._toEmphasisIdSet(this.highlightedNodeIds);
     const highlightedEdgeSet = this._toEmphasisIdSet(this.highlightedEdgeIds);
     const hasEmphasis =
@@ -8996,14 +9509,7 @@ export class LitFlow extends SignalLitElement {
           }
           if (this._isPaneClick(e.target)) {
             this._pendingMoveNodeId = null;
-            const hadSelection =
-              this.nodes.some((n) => n.selected) ||
-              this.edges.some((edge) => edge.selected);
-            this.nodes = this.nodes.map((n) => ({...n, selected: false}));
-            this.edges = this.edges.map((edge) => ({...edge, selected: false}));
-            if (hadSelection) {
-              this._notifySelectionChange();
-            }
+            this._clearSelection();
             this._emitPaneEvent('pane-click', e);
           }
         }}"
@@ -9340,153 +9846,11 @@ export class LitFlow extends SignalLitElement {
             style="display: none; pointer-events: none;"
           ></div>
         </div>
-        ${
-          showSelectionToolbar
-            ? html`<div
-                class="lit-flow__selection-toolbar nopan"
-                role="toolbar"
-                aria-label="Selected node actions"
-                @click="${(e: Event) => e.stopPropagation()}"
-                @pointerdown="${(e: Event) => e.stopPropagation()}"
-              >
-                ${
-                  this.nodesDraggable && primarySelectedNode
-                    ? html`
-                        <button
-                          type="button"
-                          class="move-mode-toggle"
-                          aria-pressed="${
-                            this._pendingMoveNodeId ? 'true' : 'false'
-                          }"
-                          aria-label="Move node"
-                          title="Click to activate Move mode, then click destination on canvas"
-                          @click="${() => {
-                            if (this._pendingMoveNodeId) {
-                              this._pendingMoveNodeId = null;
-                              this._announce('Move mode cancelled');
-                            } else {
-                              this._pendingMoveNodeId = primarySelectedNode.id;
-                              this._announce(
-                                'Move mode active. Click on the canvas to place the selected node, or press Escape to cancel.',
-                              );
-                            }
-                          }}"
-                        >
-                          Move
-                        </button>
-                        <button
-                          type="button"
-                          class="move-left"
-                          aria-label="Move Left"
-                          title="Move Left"
-                          @click="${() =>
-                            this._moveSelectedNodesBy(-moveStepX, 0)}"
-                        >
-                          ←
-                        </button>
-                        <button
-                          type="button"
-                          class="move-up"
-                          aria-label="Move Up"
-                          title="Move Up"
-                          @click="${() =>
-                            this._moveSelectedNodesBy(0, -moveStepY)}"
-                        >
-                          ↑
-                        </button>
-                        <button
-                          type="button"
-                          class="move-down"
-                          aria-label="Move Down"
-                          title="Move Down"
-                          @click="${() =>
-                            this._moveSelectedNodesBy(0, moveStepY)}"
-                        >
-                          ↓
-                        </button>
-                        <button
-                          type="button"
-                          class="move-right"
-                          aria-label="Move Right"
-                          title="Move Right"
-                          @click="${() =>
-                            this._moveSelectedNodesBy(moveStepX, 0)}"
-                        >
-                          →
-                        </button>
-                      `
-                    : ''
-                }
-                ${
-                  this.nodesDraggable && resizableSelectedNode
-                    ? html`<div class="toolbar-divider" role="separator"></div>`
-                    : ''
-                }
-                ${
-                  resizableSelectedNode
-                    ? html`
-                        <button
-                          type="button"
-                          class="resize-w-minus"
-                          aria-label="W-, decrease width"
-                          title="Decrease Width"
-                          @click="${() =>
-                            this._resizeNodeBy(
-                              resizableSelectedNode.id,
-                              -20,
-                              0,
-                            )}"
-                        >
-                          W-
-                        </button>
-                        <button
-                          type="button"
-                          class="resize-w-plus"
-                          aria-label="W+, increase width"
-                          title="Increase Width"
-                          @click="${() =>
-                            this._resizeNodeBy(
-                              resizableSelectedNode.id,
-                              20,
-                              0,
-                            )}"
-                        >
-                          W+
-                        </button>
-                        <button
-                          type="button"
-                          class="resize-h-minus"
-                          aria-label="H-, decrease height"
-                          title="Decrease Height"
-                          @click="${() =>
-                            this._resizeNodeBy(
-                              resizableSelectedNode.id,
-                              0,
-                              -20,
-                            )}"
-                        >
-                          H-
-                        </button>
-                        <button
-                          type="button"
-                          class="resize-h-plus"
-                          aria-label="H+, increase height"
-                          title="Increase Height"
-                          @click="${() =>
-                            this._resizeNodeBy(
-                              resizableSelectedNode.id,
-                              0,
-                              20,
-                            )}"
-                        >
-                          H+
-                        </button>
-                      `
-                    : ''
-                }
-              </div>`
-            : ''
-        }
+        <div
+          class="lit-flow__selection-toolbar-host"
+          style="display: contents;"
+          ${ref(this._selectionToolbarHostRef)}
+        ></div>
         <div class="xyflow__panels">
           <slot name="panel"></slot>
         </div>
@@ -9576,9 +9940,12 @@ export class LitFlow extends SignalLitElement {
         </div>
         <span id="lit-flow-state-selected" class="sr-only">Selected</span>
         <span id="lit-flow-state-unselected" class="sr-only">Not selected</span>
-        <div class="sr-only" aria-live="polite" aria-atomic="true">
-          ${this._liveAnnouncement}
-        </div>
+        <div
+          class="sr-only"
+          aria-live="polite"
+          aria-atomic="true"
+          ${ref(this._liveRegionRef)}
+        ></div>
       </div>
     `;
   }
