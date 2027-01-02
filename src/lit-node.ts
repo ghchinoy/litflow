@@ -1,14 +1,10 @@
-import {LitElement, html} from 'lit';
+import {html} from 'lit';
 import {customElement, property, state} from 'lit/decorators.js';
-import {SignalWatcher} from '@lit-labs/signals';
+import {SignalLitElement} from './signal-lit-element';
 import './lit-node-resizer';
 
-type Constructor<T> = new (...args: any[]) => T;
-
 @customElement('lit-node')
-export class LitNode extends (
-  SignalWatcher as <T extends Constructor<LitElement>>(base: T) => T
-)(LitElement) {
+export class LitNode extends SignalLitElement {
   createRenderRoot() {
     return this;
   }

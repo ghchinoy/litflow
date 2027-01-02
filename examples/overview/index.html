@@ -51,6 +51,7 @@
         color: var(--md-sys-color-primary);
       }
     </style>
+    <link rel="stylesheet" href="../shared/responsive.css" />
   </head>
   <body>
     <div id="app">
@@ -172,9 +173,19 @@
       flow.edges = edges;
 
       // UI Toggles
+      const toggleMinimap = document.getElementById('toggle-minimap');
       document.getElementById('toggle-controls').onchange = (e) => flow.showControls = e.target.checked;
-      document.getElementById('toggle-minimap').onchange = (e) => flow.showMinimap = e.target.checked;
+      toggleMinimap.onchange = (e) => flow.showMinimap = e.target.checked;
       document.getElementById('toggle-grid').onchange = (e) => flow.showGrid = e.target.checked;
+
+      const narrowViewport = window.matchMedia('(max-width: 420px)');
+      const syncMinimapForViewport = () => {
+        const show = !narrowViewport.matches;
+        flow.showMinimap = show;
+        toggleMinimap.checked = show;
+      };
+      syncMinimapForViewport();
+      narrowViewport.addEventListener('change', syncMinimapForViewport);
 
       // Handle data changes from custom nodes
       flow.addEventListener('node-data-change', (e) => {
