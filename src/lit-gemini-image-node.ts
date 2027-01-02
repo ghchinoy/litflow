@@ -1,5 +1,5 @@
-import {LitElement, html} from 'lit';
-import {customElement, property} from 'lit/decorators.js';
+import {LitElement, html, type PropertyValues} from 'lit';
+import {customElement, property, state} from 'lit/decorators.js';
 import {Position} from '@xyflow/system';
 import './lit-handle';
 
@@ -14,9 +14,32 @@ export class LitGeminiImageNode extends LitElement {
 
   @property({type: Object})
   set data(val: any) {
+    const oldVal = this._data;
+    if (val === null || val === undefined || typeof val !== 'object') {
+      this._data = {};
+      this.imageUrl = '';
+      this.status = 'idle';
+      this.errorMessage = '';
+      this._imageLoadFailed = false;
+      this.requestUpdate('data', oldVal);
+      return;
+    }
     this._data = val;
-    if (val.imageUrl) this.imageUrl = val.imageUrl;
-    if (val.status) this.status = val.status;
+    if ('imageUrl' in val) {
+      this.imageUrl = typeof val.imageUrl === 'string' ? val.imageUrl : '';
+      this._imageLoadFailed = false;
+    }
+    if ('status' in val) {
+      this.status = val.status || 'idle';
+      if (this.status !== 'error') {
+        this._imageLoadFailed = false;
+      }
+    }
+    if ('errorMessage' in val) {
+      this.errorMessage =
+        typeof val.errorMessage === 'string' ? val.errorMessage : '';
+    }
+    this.requestUpdate('data', oldVal);
   }
   get data() {
     return this._data;
@@ -29,7 +52,42 @@ export class LitGeminiImageNode extends LitElement {
   @property({type: String})
   status: 'idle' | 'loading' | 'success' | 'error' = 'idle';
 
+  @property({type: String})
+  errorMessage = '';
+
+  @state()
+  private _imageLoadFailed = false;
+
+  protected willUpdate(changedProperties: PropertyValues) {
+    if (changedProperties.has('imageUrl')) {
+      if (this._imageLoadFailed) {
+        this._imageLoadFailed = false;
+        if (
+          this.status === 'error' &&
+          this.errorMessage === 'Failed to load image'
+        ) {
+          this.status = 'idle';
+          this.errorMessage = '';
+        }
+      }
+    }
+    if (changedProperties.has('status') && this.status !== 'error') {
+      this._imageLoadFailed = false;
+    }
+  }
+
+  private _onImageError() {
+    this._imageLoadFailed = true;
+    this.status = 'error';
+    if (!this.errorMessage) {
+      this.errorMessage = 'Failed to load image';
+    }
+  }
+
   render() {
+    const isError = this.status === 'error' || this._imageLoadFailed;
+    const errorText = this.errorMessage || 'Image generation failed';
+
     return html`
       <div
         class="gemini-node image-node"
@@ -42,7 +100,11 @@ export class LitGeminiImageNode extends LitElement {
         display: flex;
         flex-direction: column;
         gap: 8px;
-        border: 1px solid var(--md-sys-color-outline-variant);
+        border: 1px solid ${
+          isError
+            ? 'var(--md-sys-color-error, #ba1a1a)'
+            : 'var(--md-sys-color-outline-variant)'
+        };
         text-align: left;
       "
       >
@@ -57,8 +119,8 @@ export class LitGeminiImageNode extends LitElement {
         </div>
 
         <div
-          role="status"
-          aria-live="polite"
+          role="${isError ? 'alert' : 'status'}"
+          aria-live="${isError ? 'assertive' : 'polite'}"
           aria-atomic="true"
           style="
           width: 100%;
@@ -69,7 +131,11 @@ export class LitGeminiImageNode extends LitElement {
           align-items: center;
           justify-content: center;
           overflow: hidden;
-          border: 1px dashed var(--md-sys-color-outline);
+          border: ${
+            isError
+              ? '1px solid var(--md-sys-color-error, #ba1a1a)'
+              : '1px dashed var(--md-sys-color-outline)'
+          };
         "
         >
           ${
@@ -79,17 +145,41 @@ export class LitGeminiImageNode extends LitElement {
                 >
                   Generating...
                 </div>`
-              : this.imageUrl
-                ? html`<img
-                    src="${this.imageUrl}"
-                    alt="Generated image"
-                    style="width: 100%; height: 100%; object-fit: cover;"
-                  />`
-                : html`<div
-                    style="font-size: 12px; color: var(--md-sys-color-outline);"
+              : isError
+                ? html`<div
+                    class="image-error"
+                    style="
+                      padding: 12px;
+                      text-align: center;
+                      display: flex;
+                      flex-direction: column;
+                      align-items: center;
+                      gap: 4px;
+                    "
                   >
-                    No image generated
+                    <span
+                      aria-hidden="true"
+                      style="font-size: 18px; color: var(--md-sys-color-error, #ba1a1a);"
+                      >⚠</span
+                    >
+                    <div
+                      style="font-size: 12px; font-weight: 600; color: var(--md-sys-color-error, #ba1a1a); word-break: break-word;"
+                    >
+                      ${errorText}
+                    </div>
                   </div>`
+                : this.imageUrl
+                  ? html`<img
+                      src="${this.imageUrl}"
+                      alt="Generated image"
+                      style="width: 100%; height: 100%; object-fit: cover;"
+                      @error="${this._onImageError}"
+                    />`
+                  : html`<div
+                      style="font-size: 12px; color: var(--md-sys-color-outline);"
+                    >
+                      No image generated
+                    </div>`
           }
         </div>
 

@@ -22,6 +22,9 @@ import {
   getSmoothStepPath,
   getStraightPath,
   type EdgeProps,
+  type NodePointerEventDetail,
+  type EdgePointerEventDetail,
+  type PanePointerEventDetail,
 } from './index';
 import {LitFlow} from './lit-flow';
 import {LitNode} from './lit-node';
@@ -3659,6 +3662,608 @@ describe('Standardized selection, marquee, cursor cues, inline editing, undo/red
     expect(controlled.nodes).toHaveLength(0);
     expect(controlled.canUndo).toBe(false);
     expect(controlled.undo()).toBe(false);
+  });
+
+  describe('pointer and hover events', () => {
+    function makeMouseEvent(type: string, x: number, y: number): MouseEvent {
+      const ev = new MouseEvent(type, {
+        bubbles: type !== 'mouseenter' && type !== 'mouseleave',
+        cancelable: true,
+        clientX: x,
+        clientY: y,
+        button: 0,
+      });
+      Object.defineProperty(ev, 'view', {value: window});
+      Object.defineProperty(ev, 'pageX', {value: x});
+      Object.defineProperty(ev, 'pageY', {value: y});
+      return ev;
+    }
+
+    test('emits composed bubbling node pointer and hover events with {node, event}', async () => {
+      const flow = await fixture<LitFlow>(html`<lit-flow></lit-flow>`);
+      flow.nodes = [
+        {id: 'n1', position: {x: 10, y: 20}, data: {label: 'Alpha'}},
+        {id: 'n2', position: {x: 200, y: 40}, data: {label: 'Beta'}},
+      ];
+      await flow.updateComplete;
+
+      const host = document.body;
+      const received: Array<{
+        type: string;
+        bubbles: boolean;
+        composed: boolean;
+        detail: NodePointerEventDetail;
+      }> = [];
+      const paneEvents: string[] = [];
+
+      for (const name of [
+        'node-click',
+        'node-dblclick',
+        'node-mouseenter',
+        'node-mouseleave',
+        'node-contextmenu',
+      ] as const) {
+        host.addEventListener(name, (e) => {
+          received.push({
+            type: e.type,
+            bubbles: e.bubbles,
+            composed: e.composed,
+            detail: e.detail,
+          });
+        });
+      }
+      for (const name of [
+        'pane-click',
+        'pane-dblclick',
+        'pane-contextmenu',
+      ] as const) {
+        host.addEventListener(name, (e) => paneEvents.push(e.type));
+      }
+
+      const nodeEl = flow.shadowRoot?.querySelector(
+        '.xyflow__node[data-id="n1"]',
+      ) as HTMLElement;
+      expect(nodeEl).toBeTruthy();
+
+      const enterEv = makeMouseEvent('mouseenter', 15, 25);
+      const clickEv = makeMouseEvent('click', 15, 25);
+      const dblClickEv = makeMouseEvent('dblclick', 15, 25);
+      const contextEv = makeMouseEvent('contextmenu', 15, 25);
+      const leaveEv = makeMouseEvent('mouseleave', 15, 25);
+
+      nodeEl.dispatchEvent(enterEv);
+      nodeEl.dispatchEvent(clickEv);
+      nodeEl.dispatchEvent(dblClickEv);
+      nodeEl.dispatchEvent(contextEv);
+      nodeEl.dispatchEvent(leaveEv);
+
+      expect(received.map((r) => r.type)).toEqual([
+        'node-mouseenter',
+        'node-click',
+        'node-dblclick',
+        'node-contextmenu',
+        'node-mouseleave',
+      ]);
+      for (const item of received) {
+        expect(item.bubbles).toBe(true);
+        expect(item.composed).toBe(true);
+        expect(item.detail.node.id).toBe('n1');
+      }
+      expect(received[0].detail.event).toBe(enterEv);
+      expect(received[1].detail.event).toBe(clickEv);
+      expect(received[2].detail.event).toBe(dblClickEv);
+      expect(received[3].detail.event).toBe(contextEv);
+      expect(received[4].detail.event).toBe(leaveEv);
+      expect(paneEvents).toEqual([]);
+    });
+
+    test('emits composed bubbling edge pointer and hover events with {edge, event}', async () => {
+      const flow = await fixture<LitFlow>(html`<lit-flow></lit-flow>`);
+      flow.nodes = [
+        {id: 'n1', position: {x: 0, y: 0}, data: {label: 'One'}},
+        {id: 'n2', position: {x: 200, y: 0}, data: {label: 'Two'}},
+      ];
+      flow.edges = [{id: 'e1-2', source: 'n1', target: 'n2', label: 'Link'}];
+      await flow.updateComplete;
+
+      const host = document.body;
+      const received: Array<{
+        type: string;
+        bubbles: boolean;
+        composed: boolean;
+        detail: EdgePointerEventDetail;
+      }> = [];
+      const paneEvents: string[] = [];
+
+      for (const name of [
+        'edge-click',
+        'edge-dblclick',
+        'edge-mouseenter',
+        'edge-mouseleave',
+        'edge-contextmenu',
+      ] as const) {
+        host.addEventListener(name, (e) => {
+          received.push({
+            type: e.type,
+            bubbles: e.bubbles,
+            composed: e.composed,
+            detail: e.detail,
+          });
+        });
+      }
+      for (const name of [
+        'pane-click',
+        'pane-dblclick',
+        'pane-contextmenu',
+      ] as const) {
+        host.addEventListener(name, (e) => paneEvents.push(e.type));
+      }
+
+      const edgeGroup = flow.shadowRoot?.querySelector(
+        'g.xyflow__edge[data-edge-id="e1-2"]',
+      ) as SVGGElement;
+      const interactionPath = edgeGroup?.querySelector(
+        '.xyflow__edge-interaction',
+      ) as SVGPathElement;
+      expect(edgeGroup).toBeTruthy();
+      expect(interactionPath).toBeTruthy();
+
+      const enterEv = makeMouseEvent('mouseenter', 100, 10);
+      const clickEv = makeMouseEvent('click', 100, 10);
+      const dblClickEv = makeMouseEvent('dblclick', 100, 10);
+      const contextEv = makeMouseEvent('contextmenu', 100, 10);
+      const leaveEv = makeMouseEvent('mouseleave', 100, 10);
+
+      edgeGroup.dispatchEvent(enterEv);
+      interactionPath.dispatchEvent(clickEv);
+      interactionPath.dispatchEvent(dblClickEv);
+      interactionPath.dispatchEvent(contextEv);
+      edgeGroup.dispatchEvent(leaveEv);
+
+      expect(received.map((r) => r.type)).toEqual([
+        'edge-mouseenter',
+        'edge-click',
+        'edge-dblclick',
+        'edge-contextmenu',
+        'edge-mouseleave',
+      ]);
+      for (const item of received) {
+        expect(item.bubbles).toBe(true);
+        expect(item.composed).toBe(true);
+        expect(item.detail.edge.id).toBe('e1-2');
+      }
+      expect(received[0].detail.event).toBe(enterEv);
+      expect(received[1].detail.event).toBe(clickEv);
+      expect(received[2].detail.event).toBe(dblClickEv);
+      expect(received[3].detail.event).toBe(contextEv);
+      expect(received[4].detail.event).toBe(leaveEv);
+      expect(paneEvents).toEqual([]);
+    });
+
+    test('emits composed bubbling pane pointer events with flow coordinates', async () => {
+      const flow = await fixture<LitFlow>(html`<lit-flow></lit-flow>`);
+      await flow.updateComplete;
+
+      const renderer = flow.shadowRoot?.querySelector(
+        '.xyflow__renderer',
+      ) as HTMLElement;
+      vi.spyOn(renderer, 'getBoundingClientRect').mockReturnValue({
+        left: 20,
+        top: 10,
+        right: 820,
+        bottom: 610,
+        width: 800,
+        height: 600,
+        x: 20,
+        y: 10,
+        toJSON: () => ({}),
+      });
+
+      flow.viewport = {x: 40, y: 20, zoom: 2};
+
+      const host = document.body;
+      const received: Array<{
+        type: string;
+        bubbles: boolean;
+        composed: boolean;
+        detail: PanePointerEventDetail;
+      }> = [];
+
+      for (const name of [
+        'pane-click',
+        'pane-dblclick',
+        'pane-contextmenu',
+      ] as const) {
+        host.addEventListener(name, (e) => {
+          received.push({
+            type: e.type,
+            bubbles: e.bubbles,
+            composed: e.composed,
+            detail: e.detail,
+          });
+        });
+      }
+
+      // client (160, 110) -> relative (140, 100) -> flow ((140-40)/2, (100-20)/2) = (50, 40)
+      const clickEv = makeMouseEvent('click', 160, 110);
+      const dblClickEv = makeMouseEvent('dblclick', 160, 110);
+      const contextEv = makeMouseEvent('contextmenu', 160, 110);
+
+      renderer.dispatchEvent(clickEv);
+      renderer.dispatchEvent(dblClickEv);
+      renderer.dispatchEvent(contextEv);
+
+      expect(received.map((r) => r.type)).toEqual([
+        'pane-click',
+        'pane-dblclick',
+        'pane-contextmenu',
+      ]);
+      for (const item of received) {
+        expect(item.bubbles).toBe(true);
+        expect(item.composed).toBe(true);
+        expect(item.detail.position).toEqual({x: 50, y: 40});
+      }
+      expect(received[0].detail.event).toBe(clickEv);
+      expect(received[1].detail.event).toBe(dblClickEv);
+      expect(received[2].detail.event).toBe(contextEv);
+    });
+
+    test('hovering nodes and edges does not mutate selection or emit selection-change', async () => {
+      const flow = await fixture<LitFlow>(html`<lit-flow></lit-flow>`);
+      flow.nodes = [
+        {
+          id: 'n1',
+          position: {x: 0, y: 0},
+          selected: true,
+          data: {label: 'Selected'},
+        },
+        {
+          id: 'n2',
+          position: {x: 200, y: 0},
+          selected: false,
+          data: {label: 'Unselected'},
+        },
+      ];
+      flow.edges = [{id: 'e1-2', source: 'n1', target: 'n2', selected: false}];
+      await flow.updateComplete;
+
+      const onSelectionChange = vi.fn();
+      flow.addEventListener('selection-change', onSelectionChange);
+
+      const node2 = flow.shadowRoot?.querySelector(
+        '.xyflow__node[data-id="n2"]',
+      ) as HTMLElement;
+      const edgeGroup = flow.shadowRoot?.querySelector(
+        'g.xyflow__edge[data-edge-id="e1-2"]',
+      ) as SVGGElement;
+
+      node2.dispatchEvent(makeMouseEvent('mouseenter', 210, 10));
+      node2.dispatchEvent(makeMouseEvent('mouseleave', 210, 10));
+      edgeGroup.dispatchEvent(makeMouseEvent('mouseenter', 100, 10));
+      edgeGroup.dispatchEvent(makeMouseEvent('mouseleave', 100, 10));
+
+      expect(onSelectionChange).not.toHaveBeenCalled();
+      expect(flow.getNode('n1')?.selected).toBe(true);
+      expect(flow.getNode('n2')?.selected).toBe(false);
+      expect(flow.getEdge('e1-2')?.selected).toBe(false);
+    });
+
+    test('suppresses node-click after node drag and pane-click after marquee selection', async () => {
+      const flow = await fixture<LitFlow>(html`<lit-flow></lit-flow>`);
+      flow.nodes = [
+        {id: '1', position: {x: 10, y: 20}, data: {label: 'Draggable'}},
+      ];
+      await flow.updateComplete;
+
+      const renderer = flow.shadowRoot?.querySelector(
+        '.xyflow__renderer',
+      ) as HTMLElement;
+      vi.spyOn(renderer, 'getBoundingClientRect').mockReturnValue({
+        x: 0,
+        y: 0,
+        left: 0,
+        top: 0,
+        right: 800,
+        bottom: 600,
+        width: 800,
+        height: 600,
+        toJSON: () => ({}),
+      });
+      renderer.setPointerCapture = vi.fn();
+      renderer.releasePointerCapture = vi.fn();
+
+      const onNodeClick = vi.fn();
+      const onPaneClick = vi.fn();
+      flow.addEventListener('node-click', onNodeClick);
+      flow.addEventListener('pane-click', onPaneClick);
+
+      const nodeEl = flow.shadowRoot?.querySelector(
+        '.xyflow__node[data-id="1"]',
+      ) as HTMLElement;
+
+      // Simulate a node drag followed immediately by a click
+      nodeEl.dispatchEvent(makeMouseEvent('mousedown', 50, 50));
+      window.dispatchEvent(makeMouseEvent('mousemove', 90, 80));
+      window.dispatchEvent(makeMouseEvent('mouseup', 90, 80));
+      nodeEl.dispatchEvent(makeMouseEvent('click', 90, 80));
+      await flow.updateComplete;
+
+      expect(onNodeClick).not.toHaveBeenCalled();
+      expect(onPaneClick).not.toHaveBeenCalled();
+
+      // Wait for suppression flag reset, then confirm normal click still works
+      await new Promise((r) => setTimeout(r, 10));
+      nodeEl.dispatchEvent(makeMouseEvent('click', 90, 80));
+      expect(onNodeClick).toHaveBeenCalledTimes(1);
+
+      // Simulate a marquee selection drag on the pane followed immediately by a click
+      flow.selectionMode = 'select';
+      await flow.updateComplete;
+
+      const mkPointer = (type: string, x: number, y: number) => {
+        const ev = new MouseEvent(type, {
+          bubbles: true,
+          cancelable: true,
+          clientX: x,
+          clientY: y,
+        });
+        Object.defineProperty(ev, 'pointerId', {value: 1});
+        return ev;
+      };
+
+      renderer.dispatchEvent(mkPointer('pointerdown', 10, 10));
+      renderer.dispatchEvent(mkPointer('pointermove', 200, 200));
+      renderer.dispatchEvent(mkPointer('pointerup', 200, 200));
+      renderer.dispatchEvent(makeMouseEvent('click', 200, 200));
+
+      expect(onPaneClick).not.toHaveBeenCalled();
+
+      // After suppression resets, normal pane click emits pane-click
+      await new Promise((r) => setTimeout(r, 10));
+      renderer.dispatchEvent(makeMouseEvent('click', 300, 300));
+      expect(onPaneClick).toHaveBeenCalledTimes(1);
+    });
+
+    test('propagates preventDefault() on contextmenu events to underlying DOM event', async () => {
+      const flow = await fixture<LitFlow>(html`<lit-flow></lit-flow>`);
+      flow.nodes = [
+        {id: 'n1', position: {x: 0, y: 0}, data: {label: 'One'}},
+        {id: 'n2', position: {x: 200, y: 0}, data: {label: 'Two'}},
+      ];
+      flow.edges = [{id: 'e1-2', source: 'n1', target: 'n2'}];
+      await flow.updateComplete;
+
+      const nodeEl = flow.shadowRoot?.querySelector(
+        '.xyflow__node[data-id="n1"]',
+      ) as HTMLElement;
+      const edgePath = flow.shadowRoot?.querySelector(
+        'g.xyflow__edge[data-edge-id="e1-2"] .xyflow__edge-interaction',
+      ) as SVGPathElement;
+      const renderer = flow.shadowRoot?.querySelector(
+        '.xyflow__renderer',
+      ) as HTMLElement;
+
+      // Without preventDefault(), native events remain un-canceled
+      const rawNodeEv1 = makeMouseEvent('contextmenu', 10, 10);
+      const rawEdgeEv1 = makeMouseEvent('contextmenu', 100, 10);
+      const rawPaneEv1 = makeMouseEvent('contextmenu', 300, 300);
+      nodeEl.dispatchEvent(rawNodeEv1);
+      edgePath.dispatchEvent(rawEdgeEv1);
+      renderer.dispatchEvent(rawPaneEv1);
+      expect(rawNodeEv1.defaultPrevented).toBe(false);
+      expect(rawEdgeEv1.defaultPrevented).toBe(false);
+      expect(rawPaneEv1.defaultPrevented).toBe(false);
+
+      // With preventDefault(), all three cancelable contextmenu events cancel the native DOM event
+      flow.addEventListener('node-contextmenu', (e) => {
+        expect(e.cancelable).toBe(true);
+        e.preventDefault();
+      });
+      flow.addEventListener('edge-contextmenu', (e) => {
+        expect(e.cancelable).toBe(true);
+        e.preventDefault();
+      });
+      flow.addEventListener('pane-contextmenu', (e) => {
+        expect(e.cancelable).toBe(true);
+        e.preventDefault();
+      });
+
+      const rawNodeEv2 = makeMouseEvent('contextmenu', 10, 10);
+      const rawEdgeEv2 = makeMouseEvent('contextmenu', 100, 10);
+      const rawPaneEv2 = makeMouseEvent('contextmenu', 300, 300);
+      nodeEl.dispatchEvent(rawNodeEv2);
+      edgePath.dispatchEvent(rawEdgeEv2);
+      renderer.dispatchEvent(rawPaneEv2);
+      expect(rawNodeEv2.defaultPrevented).toBe(true);
+      expect(rawEdgeEv2.defaultPrevented).toBe(true);
+      expect(rawPaneEv2.defaultPrevented).toBe(true);
+    });
+  });
+
+  test('set nodes defaults missing/nullish data, filters non-object entries, and renders safely', async () => {
+    const flow = await fixture<LitFlow>(html`<lit-flow></lit-flow>`);
+    flow.nodes = [
+      null,
+      undefined,
+      42,
+      'invalid',
+      ['nested'],
+      {id: 'no-data', position: {x: 10, y: 20}},
+      {id: 'null-data', position: {x: 30, y: 40}, data: null},
+      {id: 'with-label', position: {x: 50, y: 60}, data: {label: 'Hello'}},
+    ] as any;
+    await flow.updateComplete;
+
+    expect(flow.nodes).toHaveLength(3);
+    expect(flow.nodes[0].data).toEqual({});
+    expect(flow.nodes[1].data).toEqual({});
+    expect(flow.nodes[2].data).toEqual({label: 'Hello'});
+
+    const renderedNodes = flow.shadowRoot?.querySelectorAll('.xyflow__node');
+    expect(renderedNodes?.length).toBe(3);
+    expect(renderedNodes?.[0].getAttribute('aria-label')).toBe('Node no-data');
+    expect(renderedNodes?.[2].getAttribute('aria-label')).toBe('Node Hello');
+  });
+
+  test('set edges guards non-array and nullish/non-object entries and always returns an array', async () => {
+    const flow = await fixture<LitFlow>(html`<lit-flow></lit-flow>`);
+    flow.nodes = [
+      {id: '1', position: {x: 0, y: 0}, data: {label: 'One'}},
+      {id: '2', position: {x: 100, y: 0}, data: {label: 'Two'}},
+    ];
+
+    flow.edges = null as any;
+    await flow.updateComplete;
+    expect(Array.isArray(flow.edges)).toBe(true);
+    expect(flow.edges).toEqual([]);
+
+    flow.edges = 'not-an-array' as any;
+    await flow.updateComplete;
+    expect(Array.isArray(flow.edges)).toBe(true);
+    expect(flow.edges).toEqual([]);
+
+    flow.edges = [
+      null,
+      undefined,
+      123,
+      'bad-edge',
+      ['arr'],
+      {id: 'e1-2', source: '1', target: '2'},
+    ] as any;
+    await flow.updateComplete;
+    expect(flow.edges).toHaveLength(1);
+    expect(flow.edges[0].id).toBe('e1-2');
+  });
+
+  test('LitGeminiImageNode handles nullish data, clearing imageUrl, error status, and broken image @error', async () => {
+    const imageNode = await fixture<
+      HTMLElement & {
+        data: any;
+        imageUrl: string;
+        status: string;
+        errorMessage: string;
+        updateComplete: Promise<boolean>;
+      }
+    >(html`<lit-gemini-image-node></lit-gemini-image-node>`);
+
+    imageNode.data = {
+      imageUrl: 'https://example.com/pic.png',
+      status: 'success',
+    };
+    await imageNode.updateComplete;
+    expect(imageNode.imageUrl).toBe('https://example.com/pic.png');
+    expect(imageNode.querySelector('img')?.getAttribute('src')).toBe(
+      'https://example.com/pic.png',
+    );
+
+    // Clearing imageUrl to empty string clears prior value
+    imageNode.data = {imageUrl: ''};
+    await imageNode.updateComplete;
+    expect(imageNode.imageUrl).toBe('');
+    expect(imageNode.querySelector('img')).toBeNull();
+    expect(imageNode.textContent).toContain('No image generated');
+
+    // Setting data = null does not throw and resets state
+    imageNode.data = {
+      imageUrl: 'https://example.com/stale.png',
+      status: 'error',
+      errorMessage: 'API quota exceeded',
+    };
+    await imageNode.updateComplete;
+    expect(imageNode.querySelector('.image-error')?.textContent).toContain(
+      'API quota exceeded',
+    );
+    expect(imageNode.querySelector('img')).toBeNull();
+    expect(imageNode.querySelector('[role="alert"]')).not.toBeNull();
+
+    imageNode.data = null;
+    await imageNode.updateComplete;
+    expect(imageNode.imageUrl).toBe('');
+    expect(imageNode.status).toBe('idle');
+    expect(imageNode.errorMessage).toBe('');
+    expect(imageNode.textContent).toContain('No image generated');
+
+    // Broken image triggers @error and displays error state
+    imageNode.data = {
+      imageUrl: 'https://example.com/broken.png',
+      status: 'success',
+    };
+    await imageNode.updateComplete;
+    const img = imageNode.querySelector('img') as HTMLImageElement;
+    expect(img).not.toBeNull();
+    img.dispatchEvent(new Event('error'));
+    await imageNode.updateComplete;
+    expect(imageNode.status).toBe('error');
+    expect(imageNode.querySelector('.image-error')?.textContent).toContain(
+      'Failed to load image',
+    );
+    expect(imageNode.querySelector('img')).toBeNull();
+  });
+
+  test('LitGeminiPromptNode handles nullish data, clearing prompt, empty submit guard, and loading state', async () => {
+    const promptNode = await fixture<
+      HTMLElement & {
+        nodeId: string;
+        data: any;
+        prompt: string;
+        loading: boolean;
+        updateComplete: Promise<boolean>;
+      }
+    >(html`<lit-gemini-prompt-node></lit-gemini-prompt-node>`);
+    promptNode.nodeId = 'p1';
+
+    const events: CustomEvent[] = [];
+    promptNode.addEventListener('gemini-generate', (e) => {
+      events.push(e as CustomEvent);
+    });
+
+    // Empty prompt disables Generate and blocks dispatch
+    const button = promptNode.querySelector('button') as HTMLButtonElement;
+    expect(button.disabled).toBe(true);
+    button.click();
+    expect(events).toHaveLength(0);
+
+    // Whitespace-only prompt stays disabled and blocks dispatch
+    promptNode.data = {prompt: '   '};
+    await promptNode.updateComplete;
+    expect(button.disabled).toBe(true);
+    button.click();
+    expect(events).toHaveLength(0);
+
+    // Valid prompt enables Generate and dispatches gemini-generate
+    promptNode.data = {prompt: 'A sunset over mountains'};
+    await promptNode.updateComplete;
+    expect(button.disabled).toBe(false);
+    expect(button.textContent?.trim()).toBe('Generate');
+    button.click();
+    expect(events).toHaveLength(1);
+    expect(events[0].detail).toEqual({
+      id: 'p1',
+      prompt: 'A sunset over mountains',
+    });
+
+    // Loading state disables Generate, shows loading label, and blocks duplicate clicks
+    promptNode.loading = true;
+    await promptNode.updateComplete;
+    expect(button.disabled).toBe(true);
+    expect(button.textContent?.trim()).toBe('Generating...');
+    button.click();
+    expect(events).toHaveLength(1);
+
+    // Clearing prompt to empty string clears prior value
+    promptNode.loading = false;
+    promptNode.data = {prompt: ''};
+    await promptNode.updateComplete;
+    expect(promptNode.prompt).toBe('');
+    expect(button.disabled).toBe(true);
+
+    // Setting data = null does not throw and clears prior values
+    promptNode.data = {prompt: 'Temp', loading: true};
+    await promptNode.updateComplete;
+    promptNode.data = null;
+    await promptNode.updateComplete;
+    expect(promptNode.prompt).toBe('');
+    expect(promptNode.loading).toBe(false);
   });
 });
 

@@ -1328,21 +1328,65 @@
       syncSelectionUI();
     });
 
+    function validateGraph(graph) {
+      if (!graph || typeof graph !== 'object' || Array.isArray(graph)) {
+        throw new Error('Root JSON value must be an object.');
+      }
+      if (graph.nodes !== undefined) {
+        if (!Array.isArray(graph.nodes)) {
+          throw new Error('"nodes" must be an array.');
+        }
+        for (let i = 0; i < graph.nodes.length; i++) {
+          const node = graph.nodes[i];
+          if (!node || typeof node !== 'object' || Array.isArray(node)) {
+            throw new Error(`nodes[${i}] must be an object.`);
+          }
+          if (typeof node.id !== 'string' || node.id.trim() === '') {
+            throw new Error(`nodes[${i}] must have a non-empty string "id".`);
+          }
+        }
+      }
+      if (graph.edges !== undefined) {
+        if (!Array.isArray(graph.edges)) {
+          throw new Error('"edges" must be an array.');
+        }
+        for (let i = 0; i < graph.edges.length; i++) {
+          const edge = graph.edges[i];
+          if (!edge || typeof edge !== 'object' || Array.isArray(edge)) {
+            throw new Error(`edges[${i}] must be an object.`);
+          }
+          if (typeof edge.id !== 'string' || edge.id.trim() === '') {
+            throw new Error(`edges[${i}] must have a non-empty string "id".`);
+          }
+          if (
+            edge.source !== undefined &&
+            (typeof edge.source !== 'string' || edge.source.trim() === '')
+          ) {
+            throw new Error(`edges[${i}].source must be a non-empty string.`);
+          }
+          if (
+            edge.target !== undefined &&
+            (typeof edge.target !== 'string' || edge.target.trim() === '')
+          ) {
+            throw new Error(`edges[${i}].target must be a non-empty string.`);
+          }
+        }
+      }
+    }
+
     function applyChanges() {
       const errorBanner = document.getElementById('json-error');
       try {
         const graph = JSON.parse(editor.value);
-        if (!graph || typeof graph !== 'object') {
-          throw new Error('Root JSON value must be an object.');
-        }
+        validateGraph(graph);
         if (errorBanner) {
           errorBanner.textContent = '';
           errorBanner.classList.remove('visible');
         }
         hasJsonError = false;
         updateSyncIndicator();
-        if (graph.nodes) flow.nodes = graph.nodes;
-        if (graph.edges) flow.edges = graph.edges;
+        if (graph.nodes !== undefined) flow.nodes = graph.nodes;
+        if (graph.edges !== undefined) flow.edges = graph.edges;
       } catch (err) {
         hasJsonError = true;
         updateSyncIndicator();
@@ -1384,9 +1428,31 @@
     });
 
     copyBtn.addEventListener('click', () => {
-      navigator.clipboard.writeText(editor.value).then(() => {
-        showToast('Copied to clipboard!');
-      });
+      const errorBanner = document.getElementById('json-error');
+      const showCopyError = (message) => {
+        if (errorBanner) {
+          errorBanner.textContent = message;
+          errorBanner.classList.add('visible');
+        }
+        showToast(message);
+      };
+      if (
+        !navigator.clipboard ||
+        typeof navigator.clipboard.writeText !== 'function'
+      ) {
+        showCopyError('Clipboard unavailable. Please copy the JSON manually.');
+        return;
+      }
+      navigator.clipboard
+        .writeText(editor.value)
+        .then(() => {
+          showToast('Copied to clipboard!');
+        })
+        .catch(() => {
+          showCopyError(
+            'Failed to copy to clipboard. Please copy the JSON manually.',
+          );
+        });
     });
 
     let typingTimer;
@@ -1394,9 +1460,7 @@
       const errorBanner = document.getElementById('json-error');
       try {
         const parsed = JSON.parse(editor.value);
-        if (!parsed || typeof parsed !== 'object') {
-          throw new Error('Root JSON value must be an object.');
-        }
+        validateGraph(parsed);
         hasJsonError = false;
         if (errorBanner) {
           errorBanner.textContent = '';

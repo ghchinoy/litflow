@@ -71,10 +71,10 @@
     "build:types": "tsc --project tsconfig.types.json",
     "prepublishOnly": "pnpm run build",
     "preview": "vite preview",
-    "lint": "gts lint",
+    "lint": "eslint . --max-warnings=0",
     "clean": "rm -rf dist",
     "compile": "tsc",
-    "fix": "gts fix",
+    "fix": "eslint . --fix",
     "prepare": "pnpm run compile",
     "pretest": "pnpm run compile",
     "posttest": "pnpm run lint"
