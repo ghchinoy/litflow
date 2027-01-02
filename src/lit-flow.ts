@@ -1338,6 +1338,7 @@ export class LitFlow extends (
   private _edgeElementsDirty = false;
   private _minimapEl: LitMinimap | null = null;
   private _resizingNodeId: string | null = null;
+  private _activeResizeCleanup: (() => void) | null = null;
   private _diagnostics = new FlowDiagnostics(this);
 
   @state()
@@ -2049,6 +2050,7 @@ export class LitFlow extends (
 
   disconnectedCallback() {
     super.disconnectedCallback();
+    this._activeResizeCleanup?.();
     this._cancelPendingLayout();
     this.removeEventListener('palette-add-node', this._boundOnPaletteAddNode);
     window.removeEventListener('keydown', this._boundOnWindowKeyDown);
@@ -6062,7 +6064,7 @@ export class LitFlow extends (
 
     const userNode = this._userNodeMap.get(nodeId) as any;
     const domEl = this._dragElements.get(nodeId);
-    const newWidth = Math.max(50, rawWidth);
+    const newWidth = Math.max(120, rawWidth);
     const newHeight = Math.max(30, rawHeight);
     const zoom = this._state.transform.get()[2] || 1;
 
@@ -6157,16 +6159,110 @@ export class LitFlow extends (
         nodeOrigin: this._state.nodeOrigin,
       });
 
+      portal.hidden = false;
+      portal.style.display = 'flex';
+
+      const requestedPosition = toolbar.position || Position.Top;
+      const resolvedAlign = toolbar.align || 'center';
+      const baseOffset =
+        typeof toolbar.offset === 'number' ? toolbar.offset : 10;
+
+      const hasHandleOnEdge = (pos: Position): boolean =>
+        targetNodes.some((n) => {
+          const hb = n.internals.handleBounds;
+          if (
+            hb?.source?.some((h) => h.position === pos) ||
+            hb?.target?.some((h) => h.position === pos)
+          ) {
+            return true;
+          }
+          const domEl = this._dragElements.get(n.id);
+          return !!domEl?.querySelector(`lit-handle[data-handlepos="${pos}"]`);
+        });
+
+      const getEffectiveOffset = (pos: Position): number => {
+        const handleClearance = hasHandleOnEdge(pos)
+          ? Math.ceil(5 * viewport.zoom + 3)
+          : 0;
+        return Math.max(baseOffset, handleClearance);
+      };
+
+      const containerWidth =
+        this._width || this.offsetWidth || this._renderer?.clientWidth || 0;
+      const containerHeight =
+        this._height || this.offsetHeight || this._renderer?.clientHeight || 0;
+
+      let resolvedPosition = requestedPosition;
+      if (containerWidth > 0 && containerHeight > 0) {
+        const toolbarWidth = portal.offsetWidth || 120;
+        const toolbarHeight = portal.offsetHeight || 36;
+        const screenLeft = nodeRect.x * viewport.zoom + viewport.x;
+        const screenTop = nodeRect.y * viewport.zoom + viewport.y;
+        const screenRight =
+          (nodeRect.x + nodeRect.width) * viewport.zoom + viewport.x;
+        const screenBottom =
+          (nodeRect.y + nodeRect.height) * viewport.zoom + viewport.y;
+
+        if (requestedPosition === Position.Top) {
+          const neededTop = toolbarHeight + getEffectiveOffset(Position.Top);
+          const neededBottom =
+            toolbarHeight + getEffectiveOffset(Position.Bottom);
+          const fitsTop = screenTop - neededTop >= 0;
+          const fitsBottom = screenBottom + neededBottom <= containerHeight;
+          if (
+            !fitsTop &&
+            (fitsBottom || containerHeight - screenBottom > screenTop)
+          ) {
+            resolvedPosition = Position.Bottom;
+          }
+        } else if (requestedPosition === Position.Bottom) {
+          const neededBottom =
+            toolbarHeight + getEffectiveOffset(Position.Bottom);
+          const neededTop = toolbarHeight + getEffectiveOffset(Position.Top);
+          const fitsBottom = screenBottom + neededBottom <= containerHeight;
+          const fitsTop = screenTop - neededTop >= 0;
+          if (
+            !fitsBottom &&
+            (fitsTop || screenTop > containerHeight - screenBottom)
+          ) {
+            resolvedPosition = Position.Top;
+          }
+        } else if (requestedPosition === Position.Left) {
+          const neededLeft = toolbarWidth + getEffectiveOffset(Position.Left);
+          const neededRight = toolbarWidth + getEffectiveOffset(Position.Right);
+          const fitsLeft = screenLeft - neededLeft >= 0;
+          const fitsRight = screenRight + neededRight <= containerWidth;
+          if (
+            !fitsLeft &&
+            (fitsRight || containerWidth - screenRight > screenLeft)
+          ) {
+            resolvedPosition = Position.Right;
+          }
+        } else if (requestedPosition === Position.Right) {
+          const neededRight = toolbarWidth + getEffectiveOffset(Position.Right);
+          const neededLeft = toolbarWidth + getEffectiveOffset(Position.Left);
+          const fitsRight = screenRight + neededRight <= containerWidth;
+          const fitsLeft = screenLeft - neededLeft >= 0;
+          if (
+            !fitsRight &&
+            (fitsLeft || screenLeft > containerWidth - screenRight)
+          ) {
+            resolvedPosition = Position.Left;
+          }
+        }
+      }
+
+      const effectiveOffset = getEffectiveOffset(resolvedPosition);
       const transform = getNodeToolbarTransform(
         nodeRect,
         viewport,
-        toolbar.position || Position.Top,
-        typeof toolbar.offset === 'number' ? toolbar.offset : 10,
-        toolbar.align || 'center',
+        resolvedPosition,
+        effectiveOffset,
+        resolvedAlign,
       );
 
-      portal.hidden = false;
-      portal.style.display = 'flex';
+      portal.dataset.position = resolvedPosition;
+      portal.dataset.align = resolvedAlign;
       portal.style.transform = transform;
     }
   }
@@ -6387,12 +6483,21 @@ export class LitFlow extends (
     const startHeight = node.measured.height || 50;
     const zoom = this._state.transform.get()[2] || 1;
 
+    this._activeResizeCleanup?.();
     this._resizingNodeId = nodeId;
+
+    let ended = false;
+    const removeListeners = () => {
+      window.removeEventListener('pointermove', onPointerMove);
+      window.removeEventListener('pointerup', onPointerEnd);
+      window.removeEventListener('pointercancel', onPointerEnd);
+      this._activeResizeCleanup = null;
+    };
 
     const onPointerMove = (moveEvent: PointerEvent) => {
       const deltaX = (moveEvent.clientX - startX) / zoom;
       const deltaY = (moveEvent.clientY - startY) / zoom;
-      this._applyNodeResizeDimensions(
+      const applied = this._applyNodeResizeDimensions(
         nodeId,
         startWidth + deltaX,
         startHeight + deltaY,
@@ -6406,11 +6511,22 @@ export class LitFlow extends (
         this._updateMinimapNodes(affectedIds);
       }
       this._updateNodeToolbars();
+      if (applied) {
+        this._emitNodeChanges([
+          {
+            id: nodeId,
+            type: 'dimensions',
+            dimensions: {width: applied.width, height: applied.height},
+            resizing: true,
+          },
+        ]);
+      }
     };
 
-    const onPointerUp = () => {
-      window.removeEventListener('pointermove', onPointerMove);
-      window.removeEventListener('pointerup', onPointerUp);
+    const onPointerEnd = () => {
+      if (ended) return;
+      ended = true;
+      removeListeners();
       this._resizingNodeId = null;
 
       if (domEl) {
@@ -6458,8 +6574,16 @@ export class LitFlow extends (
       );
     };
 
+    this._activeResizeCleanup = () => {
+      if (ended) return;
+      ended = true;
+      removeListeners();
+      this._resizingNodeId = null;
+    };
+
     window.addEventListener('pointermove', onPointerMove);
-    window.addEventListener('pointerup', onPointerUp);
+    window.addEventListener('pointerup', onPointerEnd);
+    window.addEventListener('pointercancel', onPointerEnd);
   }
 
   private _moveSelectedNodesBy(dx: number, dy: number, targetNodeId?: string) {
@@ -7099,12 +7223,14 @@ export class LitFlow extends (
         el instanceof HTMLElement && el.classList.contains('xyflow__node'),
     );
     let portalToolbarEl: HTMLElement | null = null;
+    let focusedToolbar: LitNodeToolbar | null = null;
 
     if (!path.includes(this._viewport)) {
       for (const toolbar of this._nodeToolbars) {
         const portal = toolbar._getPortalElement();
         if (portal && path.includes(portal)) {
           portalToolbarEl = portal;
+          focusedToolbar = toolbar;
           const targetId = toolbar._getResolvedNodeIds()[0];
           if (targetId && this.shadowRoot) {
             nodeEl = Array.from(
@@ -7149,6 +7275,18 @@ export class LitFlow extends (
 
     if (portalToolbarEl) {
       includeRect(portalToolbarEl.getBoundingClientRect());
+      if (
+        focusedToolbar &&
+        (focusedToolbar.position || Position.Top) === Position.Top &&
+        portalToolbarEl.dataset.position === Position.Bottom
+      ) {
+        const toolbarHeight = portalToolbarEl.offsetHeight || 36;
+        const toolbarOffset =
+          typeof focusedToolbar.offset === 'number'
+            ? focusedToolbar.offset
+            : 10;
+        top = Math.min(top, nodeRect.top - (toolbarHeight + toolbarOffset));
+      }
     } else {
       const toolbarEl = nodeEl.querySelector<HTMLElement>(
         "lit-node-toolbar[slot='toolbar']",

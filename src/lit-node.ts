@@ -243,6 +243,8 @@ export class LitNode extends (
               .nodeId="${this.nodeId}"
               .nodeLabel="${this.label || this.nodeId}"
               .isVisible="${true}"
+              .minWidth="${120}"
+              .minHeight="${30}"
             ></lit-node-resizer>`
           : ''
       }

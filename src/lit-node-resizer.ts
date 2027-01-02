@@ -395,6 +395,8 @@ export class LitNodeResizer extends LitElement {
           data-variant="line"
           style="${this._getLineStyle(position)}"
           @pointerdown="${this._stopControlEvent}"
+          @mousedown="${this._stopControlEvent}"
+          @touchstart="${this._stopControlEvent}"
           @click="${this._stopControlEvent}"
         ></div>`;
       })}
@@ -424,6 +426,8 @@ export class LitNodeResizer extends LitElement {
           title="Drag to resize node, or use arrow keys"
           style="${this._getHandleStyle(position)}"
           @pointerdown="${this._stopControlEvent}"
+          @mousedown="${this._stopControlEvent}"
+          @touchstart="${this._stopControlEvent}"
           @click="${this._stopControlEvent}"
           @keydown="${(e: KeyboardEvent) => this._onHandleKeyDown(e, position)}"
         >

@@ -6395,7 +6395,7 @@ describe('pan-on-scroll, prevent-scrolling, and extent properties', () => {
 });
 
 describe('Direct keyboard handlers for resizing, panning, and focus rings', () => {
-  test('keyboard resizing on .resize-handle supports Shift larger steps, clamps to 50x30, dispatches node-resize-end, announces, and does not nudge node position', async () => {
+  test('keyboard resizing on .resize-handle supports Shift larger steps, clamps to 120x30, dispatches node-resize-end, announces, and does not nudge node position', async () => {
     const flow = await fixture<LitFlow>(html`<lit-flow></lit-flow>`);
     flow.nodes = [
       {
@@ -6460,7 +6460,7 @@ describe('Direct keyboard handlers for resizing, panning, and focus rings', () =
     expect(flow.nodes[0].position).toEqual({x: 100, y: 120});
     expect(stepEvents[1].detail.deltaHeight).toBe(40);
 
-    // Repeated Shift+ArrowLeft and Shift+ArrowUp clamp to 50x30 minimum bounds
+    // Repeated Shift+ArrowLeft and Shift+ArrowUp clamp to 120x30 minimum bounds
     for (let i = 0; i < 4; i++) {
       resizeBtn.dispatchEvent(
         new KeyboardEvent('keydown', {
@@ -6480,13 +6480,13 @@ describe('Direct keyboard handlers for resizing, panning, and focus rings', () =
       );
     }
     await flow.updateComplete;
-    expect((flow.nodes[0] as any).width).toBe(50);
+    expect((flow.nodes[0] as any).width).toBe(120);
     expect((flow.nodes[0] as any).height).toBe(30);
     expect(flow.nodes[0].position).toEqual({x: 100, y: 120});
     expect(endEvents.length).toBeGreaterThanOrEqual(2);
     expect(endEvents[endEvents.length - 1].detail).toEqual({
       nodeId: 'r1',
-      width: 50,
+      width: 120,
       height: 30,
     });
 
@@ -6494,7 +6494,7 @@ describe('Direct keyboard handlers for resizing, panning, and focus rings', () =
       '[aria-live="polite"]',
     ) as HTMLElement;
     expect(liveRegion.textContent).toContain(
-      'Resized Resizable Box to 50 by 30',
+      'Resized Resizable Box to 120 by 30',
     );
   });
 
@@ -8583,5 +8583,286 @@ describe('Declarative Emphasis Sets and Non-Destructive Focus Modes', () => {
     expect(flow.nodes[0].position).toEqual({x: 40, y: 60});
     expect(flow.nodes[1].id).toBe('decl-2');
     expect(flow.nodes[1].data.label).toBe('Declarative Two');
+  });
+
+  test('LitNodeResizer stops mousedown and touchstart propagation and default LitNode clamps width to 120px', async () => {
+    const flow = await fixture<LitFlow>(html`<lit-flow></lit-flow>`);
+    flow.nodes = [
+      {
+        id: '1',
+        position: {x: 100, y: 100},
+        width: 200,
+        height: 100,
+        measured: {width: 200, height: 100},
+        selected: true,
+        resizable: true,
+        data: {label: 'Default Resizable'},
+      } as any,
+    ];
+    await flow.updateComplete;
+
+    const nodeEl = flow.shadowRoot?.querySelector(
+      '.xyflow__node[data-id="1"]',
+    ) as LitNode;
+    await nodeEl.updateComplete;
+    const resizer = nodeEl.querySelector('lit-node-resizer') as LitNodeResizer;
+    await resizer.updateComplete;
+    expect(resizer.minWidth).toBe(120);
+
+    const brHandle = resizer.querySelector(
+      '.xyflow__resize-control.handle.bottom-right',
+    ) as HTMLElement;
+    const rightLine = resizer.querySelector(
+      '.xyflow__resize-control.line.right',
+    ) as HTMLElement;
+
+    const nodeMouseDown = vi.fn();
+    const nodeTouchStart = vi.fn();
+    nodeEl.addEventListener('mousedown', nodeMouseDown);
+    nodeEl.addEventListener('touchstart', nodeTouchStart);
+
+    const makeMouseEvent = (type: string, x: number, y: number) => {
+      const evt = new MouseEvent(type, {
+        bubbles: true,
+        cancelable: true,
+        clientX: x,
+        clientY: y,
+      });
+      Object.defineProperty(evt, 'view', {value: window});
+      return evt;
+    };
+    const makeTouchStart = () => {
+      const evt = new Event('touchstart', {bubbles: true, cancelable: true});
+      Object.defineProperty(evt, 'changedTouches', {value: []});
+      return evt;
+    };
+
+    brHandle.dispatchEvent(makeMouseEvent('mousedown', 300, 200));
+    window.dispatchEvent(makeMouseEvent('mouseup', 300, 200));
+    brHandle.dispatchEvent(makeTouchStart());
+    rightLine.dispatchEvent(makeMouseEvent('mousedown', 300, 150));
+    window.dispatchEvent(makeMouseEvent('mouseup', 300, 150));
+    rightLine.dispatchEvent(makeTouchStart());
+
+    expect(nodeMouseDown).not.toHaveBeenCalled();
+    expect(nodeTouchStart).not.toHaveBeenCalled();
+
+    // Shrinking default node stops at 120px width and never changes position
+    brHandle.dispatchEvent(makeMouseEvent('mousedown', 300, 200));
+    window.dispatchEvent(makeMouseEvent('mousemove', 50, 120));
+    window.dispatchEvent(makeMouseEvent('mouseup', 50, 120));
+    await flow.updateComplete;
+
+    expect(flow.nodes[0].measured?.width).toBe(120);
+    expect(flow.nodes[0].position).toEqual({x: 100, y: 100});
+  });
+
+  test('_onNodeResizeStart emits NodeDimensionChange during drag, cleans up on pointercancel, and cleans up on disconnect', async () => {
+    const flow = await fixture<LitFlow>(html`<lit-flow></lit-flow>`);
+    flow.nodes = [
+      {
+        id: 'n1',
+        position: {x: 80, y: 80},
+        width: 160,
+        height: 60,
+        measured: {width: 160, height: 60},
+        selected: true,
+        resizable: true,
+        data: {label: 'Node 1'},
+      } as any,
+    ];
+    await flow.updateComplete;
+
+    const receivedChanges: NodeChange[] = [];
+    flow.addEventListener('nodes-change', (e: Event) => {
+      receivedChanges.push(
+        ...(e as CustomEvent<{changes: NodeChange[]}>).detail.changes,
+      );
+    });
+
+    const nodesLayer = flow.shadowRoot?.querySelector(
+      '.xyflow__nodes',
+    ) as HTMLElement;
+    nodesLayer.dispatchEvent(
+      new CustomEvent('node-resize-start', {
+        detail: {nodeId: 'n1', event: {clientX: 200, clientY: 100}},
+        bubbles: true,
+        composed: true,
+      }),
+    );
+
+    // Move smaller than 120px -> clamps to 120px and emits resizing: true
+    window.dispatchEvent(
+      new MouseEvent('pointermove', {
+        bubbles: true,
+        clientX: 100,
+        clientY: 140,
+      }),
+    );
+    const midDimChanges = receivedChanges.filter(
+      (c) => c.type === 'dimensions',
+    );
+    expect(midDimChanges).toHaveLength(1);
+    expect(midDimChanges[0]).toEqual({
+      id: 'n1',
+      type: 'dimensions',
+      dimensions: {width: 120, height: 100},
+      resizing: true,
+    });
+
+    // pointercancel finalizes with resizing: false and removes window listeners
+    window.dispatchEvent(new Event('pointercancel', {bubbles: true}));
+    await flow.updateComplete;
+
+    const afterCancel = receivedChanges.filter((c) => c.type === 'dimensions');
+    expect(afterCancel).toHaveLength(2);
+    expect(afterCancel[1]).toEqual({
+      id: 'n1',
+      type: 'dimensions',
+      dimensions: {width: 120, height: 100},
+      resizing: false,
+    });
+
+    // Subsequent pointermove does not mutate dimensions
+    window.dispatchEvent(
+      new MouseEvent('pointermove', {
+        bubbles: true,
+        clientX: 400,
+        clientY: 400,
+      }),
+    );
+    expect(flow.nodes[0].measured?.width).toBe(120);
+    expect(receivedChanges.filter((c) => c.type === 'dimensions')).toHaveLength(
+      2,
+    );
+
+    // Disconnecting mid-resize removes window listeners cleanly
+    nodesLayer.dispatchEvent(
+      new CustomEvent('node-resize-start', {
+        detail: {nodeId: 'n1', event: {clientX: 200, clientY: 100}},
+        bubbles: true,
+        composed: true,
+      }),
+    );
+    flow.remove();
+    window.dispatchEvent(
+      new MouseEvent('pointermove', {
+        bubbles: true,
+        clientX: 500,
+        clientY: 500,
+      }),
+    );
+    expect(flow.nodes[0].measured?.width).toBe(120);
+  });
+
+  test('LitNodeToolbar flips to bottom near top canvas edge, flips to top near bottom edge, and clears handles', async () => {
+    const tagName = 'test-adaptive-toolbar-node';
+    if (!customElements.get(tagName)) {
+      class TestAdaptiveToolbarNode extends LitElement {
+        createRenderRoot() {
+          return this;
+        }
+        nodeId = '';
+        selected = false;
+        data: any = {};
+        render() {
+          return html`
+            <lit-node
+              .nodeId="${this.nodeId}"
+              ?selected="${this.selected}"
+              orientation="vertical"
+              label="${this.data?.label || ''}"
+            ></lit-node>
+            <lit-node-toolbar
+              position="${this.data?.toolbarPosition || 'top'}"
+              align="${this.data?.toolbarAlign || 'center'}"
+              .offset="${this.data?.toolbarOffset ?? 10}"
+            >
+              <button type="button">Action</button>
+            </lit-node-toolbar>
+          `;
+        }
+      }
+      customElements.define(tagName, TestAdaptiveToolbarNode);
+    }
+
+    const flow = await fixture<LitFlow>(html`<lit-flow></lit-flow>`);
+    (flow as any)._width = 800;
+    (flow as any)._height = 600;
+    flow.nodeTypes = {adaptive: tagName};
+    flow.nodes = [
+      {
+        id: 'top-node',
+        type: 'adaptive',
+        position: {x: 200, y: 12},
+        width: 150,
+        height: 60,
+        measured: {width: 150, height: 60},
+        selected: true,
+        data: {
+          label: 'Near Top',
+          toolbarPosition: Position.Top,
+          toolbarOffset: 4,
+        },
+      },
+    ];
+    await flow.updateComplete;
+    const adaptiveNodeEl = flow.shadowRoot?.querySelector(
+      '.xyflow__node[data-id="top-node"]',
+    ) as LitElement;
+    await adaptiveNodeEl.updateComplete;
+    const innerLitNode = adaptiveNodeEl.querySelector('lit-node') as LitElement;
+    await innerLitNode.updateComplete;
+    flow.viewport = {x: 0, y: 0, zoom: 1};
+
+    const portal = flow.shadowRoot?.querySelector(
+      '.xyflow__node-toolbars lit-node-toolbar[data-portal]',
+    ) as HTMLElement;
+    expect(portal).not.toBeNull();
+    // Near top edge (y=12 < 36+8), flips to bottom and bumps offset from 4 to 8 to clear bottom handle
+    expect(portal.dataset.position).toBe(Position.Bottom);
+    expect(portal.style.transform).toBe(
+      getNodeToolbarTransform(
+        {x: 200, y: 12, width: 150, height: 60},
+        {x: 0, y: 0, zoom: 1},
+        Position.Bottom,
+        8,
+        'center',
+      ),
+    );
+
+    // Panning down gives room at top -> flips back to top with handle clearance (offset >= 8)
+    flow.viewport = {x: 0, y: 120, zoom: 1};
+    expect(portal.dataset.position).toBe(Position.Top);
+    expect(portal.style.transform).toBe(
+      getNodeToolbarTransform(
+        {x: 200, y: 12, width: 150, height: 60},
+        {x: 0, y: 120, zoom: 1},
+        Position.Top,
+        8,
+        'center',
+      ),
+    );
+
+    // Near bottom edge with bottom position -> flips to top
+    flow.nodes = [
+      {
+        id: 'top-node',
+        type: 'adaptive',
+        position: {x: 200, y: 530},
+        width: 150,
+        height: 60,
+        measured: {width: 150, height: 60},
+        selected: true,
+        data: {
+          label: 'Near Bottom',
+          toolbarPosition: Position.Bottom,
+          toolbarOffset: 10,
+        },
+      },
+    ];
+    await flow.updateComplete;
+    flow.viewport = {x: 0, y: 0, zoom: 1};
+    expect(portal.dataset.position).toBe(Position.Top);
   });
 });
