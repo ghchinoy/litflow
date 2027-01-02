@@ -7,7 +7,7 @@ import {
   afterEach,
   vi,
 } from 'vitest';
-import {LitElement, html, render, type TemplateResult} from 'lit';
+import {LitElement, html, render, svg, type TemplateResult} from 'lit';
 import {LIT_GEMINI_NODE_STYLES} from './lit-gemini-styles';
 import {
   getIncomers,
@@ -11938,10 +11938,10 @@ describe('LitFlow layout batching and geometry caching', () => {
     expect(offsetWidthSpy).not.toHaveBeenCalled();
     expect(offsetHeightSpy).not.toHaveBeenCalled();
 
-    // Marquee selection updates cached _selectedNodeCount accurately
+    // Marquee selection updates visible selected node count accurately
     (flow as any)._selectionRect = {x: 0, y: 0, width: 900, height: 500};
     (flow as any)._performSelection(false);
-    expect((flow as any)._selectedNodeCount).toBe(2);
+    expect(flow.nodes.filter((n) => !n.hidden && n.selected).length).toBe(2);
     (flow as any)._updateNodeToolbars();
     expect(portal.style.display).toBe('none');
 
@@ -12330,5 +12330,342 @@ describe('LitFlow layout batching and geometry caching', () => {
     expect(internalNode.measured).toEqual({width: 180, height: 60});
     expect(internalNode.internals.handleBounds.target).toHaveLength(1);
     expect(internalNode.internals.handleBounds.source).toHaveLength(1);
+  });
+});
+
+describe('Imperative selection fast path with no-op guards', () => {
+  beforeEach(async () => {
+    await new Promise((r) => setTimeout(r, 0));
+  });
+
+  test('switching node selection runs 0 _prepareEdges, 0 _computeEdgeGeometry, 0 _syncEdgeElementCache, and 0 minimap cache rebuilds', async () => {
+    const flow = await fixture<LitFlow>(
+      html`<lit-flow show-minimap></lit-flow>`,
+    );
+    const nodeCount = 50;
+    const edgeCount = 75;
+    flow.nodes = Array.from({length: nodeCount}, (_, i) => ({
+      id: `n-${i}`,
+      position: {x: (i % 25) * 180, y: Math.floor(i / 25) * 100},
+      data: {label: `Node ${i}`},
+      measured: {width: 140, height: 48},
+      selected: i === 0,
+    }));
+    flow.edges = Array.from({length: edgeCount}, (_, i) => ({
+      id: `e-${i}`,
+      source: `n-${i % nodeCount}`,
+      target: `n-${(i + 1 + Math.floor(i / nodeCount)) % nodeCount}`,
+      markerEnd: {type: 'arrowclosed'},
+    }));
+    await flow.updateComplete;
+
+    const minimap = flow.shadowRoot?.querySelector('lit-minimap') as any;
+    expect(minimap).not.toBeNull();
+    await minimap.updateComplete;
+
+    const prepareEdgesSpy = vi.spyOn(flow as any, '_prepareEdges');
+    const computeEdgeGeomSpy = vi.spyOn(flow as any, '_computeEdgeGeometry');
+    const syncEdgeCacheSpy = vi.spyOn(flow as any, '_syncEdgeElementCache');
+    const setupDragsSpy = vi.spyOn(flow as any, '_setupDrags');
+    const initialMinimapVersion = minimap._cachedVersion;
+    const ensureMinimapSpy = vi.spyOn(minimap, '_ensureNodeCache');
+
+    const node0 = flow.shadowRoot?.querySelector(
+      '.xyflow__node[data-id="n-0"]',
+    ) as HTMLElement;
+    const node1 = flow.shadowRoot?.querySelector(
+      '.xyflow__node[data-id="n-1"]',
+    ) as HTMLElement;
+    expect(node0.hasAttribute('selected')).toBe(true);
+    expect(node1.hasAttribute('selected')).toBe(false);
+
+    node1.dispatchEvent(new MouseEvent('click', {bubbles: true}));
+    await flow.updateComplete;
+    await minimap.updateComplete;
+
+    expect(node0.hasAttribute('selected')).toBe(false);
+    expect(node0.getAttribute('aria-describedby')).toBe(
+      'lit-flow-state-unselected',
+    );
+    expect(node1.hasAttribute('selected')).toBe(true);
+    expect(node1.getAttribute('aria-describedby')).toBe(
+      'lit-flow-state-selected',
+    );
+    expect(flow.nodes[0].selected).toBe(false);
+    expect(flow.nodes[1].selected).toBe(true);
+
+    expect(prepareEdgesSpy).not.toHaveBeenCalled();
+    expect(computeEdgeGeomSpy).not.toHaveBeenCalled();
+    expect(syncEdgeCacheSpy).not.toHaveBeenCalled();
+    expect(setupDragsSpy).not.toHaveBeenCalled();
+    expect(ensureMinimapSpy).not.toHaveBeenCalled();
+    expect(minimap._cachedVersion).toBe(initialMinimapVersion);
+  });
+
+  test('clicking an empty pane with nothing selected emits pane-click, 0 change/selection-change events, and 0 DOM queries', async () => {
+    const flow = await fixture<LitFlow>(html`<lit-flow></lit-flow>`);
+    flow.nodes = [
+      {id: '1', position: {x: 0, y: 0}, data: {label: 'One'}},
+      {id: '2', position: {x: 200, y: 0}, data: {label: 'Two'}},
+    ];
+    flow.edges = [{id: 'e1-2', source: '1', target: '2'}];
+    await flow.updateComplete;
+
+    const renderer = flow.shadowRoot!.querySelector(
+      '.xyflow__renderer',
+    ) as HTMLElement;
+    // Prime cached _renderer ref
+    expect(flow._renderer).toBe(renderer);
+
+    const onPaneClick = vi.fn();
+    const onChange = vi.fn();
+    const onSelectionChange = vi.fn();
+    const prepareEdgesSpy = vi.spyOn(flow as any, '_prepareEdges');
+    const qsSpy = vi.spyOn(flow.shadowRoot!, 'querySelector');
+    const qsaSpy = vi.spyOn(flow.shadowRoot!, 'querySelectorAll');
+
+    flow.addEventListener('pane-click', onPaneClick);
+    flow.addEventListener('change', onChange);
+    flow.addEventListener('selection-change', onSelectionChange);
+
+    renderer.dispatchEvent(new MouseEvent('click', {bubbles: true}));
+    await flow.updateComplete;
+
+    expect(onPaneClick).toHaveBeenCalledTimes(1);
+    expect(onChange).not.toHaveBeenCalled();
+    expect(onSelectionChange).not.toHaveBeenCalled();
+    expect(prepareEdgesSpy).not.toHaveBeenCalled();
+    expect(qsSpy).not.toHaveBeenCalled();
+    expect(qsaSpy).not.toHaveBeenCalled();
+  });
+
+  test('standard edges patch DOM in place with 0 _prepareEdges calls while custom edgeTypes fall back to render EdgeProps.selected', async () => {
+    const flow = await fixture<LitFlow>(html`<lit-flow></lit-flow>`);
+    flow.edgeTypes = {
+      customSelected: (props) => svg`
+        <path
+          class="xyflow__edge-path custom-edge-path"
+          data-custom-selected="${props.selected ? 'yes' : 'no'}"
+          d="${props.path}"
+        />
+      `,
+    };
+    flow.nodes = [
+      {id: '1', position: {x: 0, y: 0}, data: {label: 'A'}},
+      {id: '2', position: {x: 200, y: 0}, data: {label: 'B'}},
+      {id: '3', position: {x: 400, y: 0}, data: {label: 'C'}},
+    ];
+    flow.edges = [
+      {
+        id: 'e-std',
+        source: '1',
+        target: '2',
+        markerEnd: {type: 'arrowclosed'},
+        style: {stroke: '#123456', strokeWidth: 2},
+      },
+      {
+        id: 'e-custom',
+        source: '2',
+        target: '3',
+        type: 'customSelected',
+      },
+    ];
+    await flow.updateComplete;
+
+    const prepareEdgesSpy = vi.spyOn(flow as any, '_prepareEdges');
+    const stdGroup = flow.shadowRoot!.querySelector(
+      'g.xyflow__edge[data-edge-id="e-std"]',
+    ) as SVGGElement;
+    const stdPath = stdGroup.querySelector(
+      '.xyflow__edge-path',
+    ) as SVGPathElement;
+
+    expect(stdGroup.classList.contains('selected')).toBe(false);
+    expect(stdGroup.getAttribute('aria-pressed')).toBe('false');
+    expect(stdPath.getAttribute('marker-end')).toContain(
+      'lit-flow__arrowclosed-c-',
+    );
+
+    // Select standard edge -> patched in place, 0 _prepareEdges
+    stdGroup.dispatchEvent(new MouseEvent('click', {bubbles: true}));
+    await flow.updateComplete;
+
+    expect(prepareEdgesSpy).not.toHaveBeenCalled();
+    expect(stdGroup.classList.contains('selected')).toBe(true);
+    expect(stdGroup.getAttribute('aria-pressed')).toBe('true');
+    expect(stdPath.getAttribute('marker-end')).toBe(
+      'url(#lit-flow__arrowclosed-selected)',
+    );
+    expect(stdPath.style.getPropertyValue('stroke')).toBe('');
+    expect(stdPath.style.getPropertyValue('stroke-width')).toBe('3');
+
+    // Deselect standard edge via Escape -> patched in place, 0 _prepareEdges
+    const renderer = flow.shadowRoot!.querySelector(
+      '.xyflow__renderer',
+    ) as HTMLElement;
+    renderer.dispatchEvent(
+      new KeyboardEvent('keydown', {key: 'Escape', bubbles: true}),
+    );
+    await flow.updateComplete;
+
+    expect(prepareEdgesSpy).not.toHaveBeenCalled();
+    expect(stdGroup.classList.contains('selected')).toBe(false);
+    expect(stdGroup.getAttribute('aria-pressed')).toBe('false');
+    expect(stdPath.style.getPropertyValue('stroke')).toBe('rgb(18, 52, 86)');
+    expect(stdPath.getAttribute('marker-end')).toContain(
+      'lit-flow__arrowclosed-c-',
+    );
+
+    // Select custom edge -> falls back to full render so custom EdgeProps.selected updates
+    const customGroup = flow.shadowRoot!.querySelector(
+      'g.xyflow__edge[data-edge-id="e-custom"]',
+    ) as SVGGElement;
+    customGroup.dispatchEvent(new MouseEvent('click', {bubbles: true}));
+    await flow.updateComplete;
+
+    expect(prepareEdgesSpy).toHaveBeenCalledTimes(1);
+    const customPath = flow.shadowRoot!.querySelector(
+      '.custom-edge-path',
+    ) as SVGPathElement;
+    expect(customPath.getAttribute('data-custom-selected')).toBe('yes');
+  });
+
+  test('selection toolbar and lit-node-toolbar stay synchronized across single select, multi-select, selectAll, Escape, and pane click', async () => {
+    const flow = await fixture<LitFlow>(html`<lit-flow></lit-flow>`);
+    flow.nodes = [
+      {
+        id: 'n1',
+        position: {x: 0, y: 0},
+        resizable: false,
+        data: {label: 'Plain'},
+      } as any,
+      {
+        id: 'n2',
+        position: {x: 200, y: 0},
+        resizable: true,
+        width: 150,
+        height: 60,
+        data: {label: 'Resizable'},
+      } as any,
+    ];
+    await flow.updateComplete;
+
+    const toolbarEl = document.createElement('lit-node-toolbar') as any;
+    toolbarEl.nodeId = 'n1';
+    flow.appendChild(toolbarEl);
+    await toolbarEl.updateComplete;
+    await flow.updateComplete;
+
+    const getSelectionToolbar = () =>
+      flow.shadowRoot?.querySelector(
+        '.lit-flow__selection-toolbar',
+      ) as HTMLElement | null;
+    const portal = flow.shadowRoot?.querySelector(
+      '.xyflow__node-toolbars lit-node-toolbar[data-portal]',
+    ) as HTMLElement | null;
+
+    expect(getSelectionToolbar()).toBeNull();
+    expect(portal?.hidden).toBe(true);
+
+    // Single select n1 -> selection toolbar appears (move only), lit-node-toolbar shows
+    const n1El = flow.shadowRoot!.querySelector(
+      '.xyflow__node[data-id="n1"]',
+    ) as HTMLElement;
+    const n2El = flow.shadowRoot!.querySelector(
+      '.xyflow__node[data-id="n2"]',
+    ) as HTMLElement;
+    n1El.dispatchEvent(new MouseEvent('click', {bubbles: true}));
+
+    expect(getSelectionToolbar()).not.toBeNull();
+    expect(getSelectionToolbar()!.querySelector('.resize-w-plus')).toBeNull();
+    expect(portal?.hidden).toBe(false);
+
+    // Switch to resizable n2 -> resize buttons appear and target n2, n1 node-toolbar hides
+    n2El.dispatchEvent(new MouseEvent('click', {bubbles: true}));
+    expect(getSelectionToolbar()).not.toBeNull();
+    const wPlus = getSelectionToolbar()!.querySelector(
+      'button.resize-w-plus',
+    ) as HTMLButtonElement | null;
+    expect(wPlus).not.toBeNull();
+    expect(portal?.hidden).toBe(true);
+    wPlus!.click();
+    await flow.updateComplete;
+    expect((flow.nodes[1] as any).width).toBe(170);
+
+    // Shift-click n1 (multi-select) -> node-toolbar stays hidden (>1 selected), selection toolbar stays visible
+    n1El.dispatchEvent(
+      new MouseEvent('click', {bubbles: true, shiftKey: true}),
+    );
+    expect(getSelectionToolbar()).not.toBeNull();
+    expect(portal?.hidden).toBe(true);
+
+    // Escape clears selection -> selection toolbar disappears
+    const renderer = flow.shadowRoot!.querySelector(
+      '.xyflow__renderer',
+    ) as HTMLElement;
+    renderer.dispatchEvent(
+      new KeyboardEvent('keydown', {key: 'Escape', bubbles: true}),
+    );
+    expect(getSelectionToolbar()).toBeNull();
+
+    // selectAll() selects both -> selection toolbar appears with resize controls
+    flow.selectAll();
+    expect(getSelectionToolbar()).not.toBeNull();
+    expect(
+      getSelectionToolbar()!.querySelector('button.resize-w-plus'),
+    ).not.toBeNull();
+
+    // Empty pane click clears selection -> selection toolbar disappears
+    renderer.dispatchEvent(new MouseEvent('click', {bubbles: true}));
+    expect(getSelectionToolbar()).toBeNull();
+    expect(portal?.hidden).toBe(true);
+  });
+
+  test('reconciles imperatively patched node and edge DOM attributes after subsequent declarative nodes/edges assignment', async () => {
+    const flow = await fixture<LitFlow>(html`<lit-flow></lit-flow>`);
+    flow.nodes = [
+      {id: '1', position: {x: 0, y: 0}, selected: false, data: {label: 'One'}},
+      {
+        id: '2',
+        position: {x: 200, y: 0},
+        selected: false,
+        data: {label: 'Two'},
+      },
+    ];
+    flow.edges = [{id: 'e1-2', source: '1', target: '2', selected: false}];
+    await flow.updateComplete;
+
+    const node1 = flow.shadowRoot!.querySelector(
+      '.xyflow__node[data-id="1"]',
+    ) as HTMLElement;
+    const edge1 = flow.shadowRoot!.querySelector(
+      'g.xyflow__edge[data-edge-id="e1-2"]',
+    ) as SVGGElement;
+
+    // Imperatively select node 1, then declaratively clear via flow.nodes = ...
+    node1.dispatchEvent(new MouseEvent('click', {bubbles: true}));
+    expect(node1.hasAttribute('selected')).toBe(true);
+    expect(node1.getAttribute('aria-describedby')).toBe(
+      'lit-flow-state-selected',
+    );
+
+    flow.nodes = flow.nodes.map((n) => ({...n, selected: false}));
+    await flow.updateComplete;
+
+    expect(node1.hasAttribute('selected')).toBe(false);
+    expect(node1.getAttribute('aria-describedby')).toBe(
+      'lit-flow-state-unselected',
+    );
+
+    // Imperatively select edge 1, then declaratively clear via flow.edges = ...
+    edge1.dispatchEvent(new MouseEvent('click', {bubbles: true}));
+    expect(edge1.classList.contains('selected')).toBe(true);
+    expect(edge1.getAttribute('aria-pressed')).toBe('true');
+
+    flow.edges = flow.edges.map((e) => ({...e, selected: false}));
+    await flow.updateComplete;
+
+    expect(edge1.classList.contains('selected')).toBe(false);
+    expect(edge1.getAttribute('aria-pressed')).toBe('false');
   });
 });

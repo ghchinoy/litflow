@@ -1,6 +1,6 @@
 {
   "name": "litflow",
-  "version": "0.16.1",
+  "version": "0.17.0",
   "description": "Modular agent skills for building framework-agnostic node-based UIs with @ghchinoy/litflow subpath exports, Light DOM custom nodes, lazy-loaded auto-layouts, Material 3 theming, and FlowDiagnostics.",
   "author": {
     "name": "G. Hussain Chinoy",

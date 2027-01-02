@@ -2,6 +2,15 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.17.0] - 2027-01-02
+
+### Changed
+- **Dedicated `zoomPercent` Signal for `<lit-controls>` (`#73`, `litflow-3fg.1`)**: Subscribed `<lit-controls>` to a rounded integer `zoomPercentSignal` so pan-only and sub-percent zoom updates trigger `0` redundant toolbar re-renders while preserving WCAG 2.2 readout labels.
+- **Cached Edge Bundles & Visited-Set Reuse (`#79`, `litflow-3fg.2`)**: Cached edge bundle topology across drag, resize, position-only node updates, and marquee sweeps, and reused scratch `Set` instances in `_resolveEdgeEndpoint` with cycle safety.
+- **Batched Layout Reads & Cached Toolbar/Handle Geometry (`#75`, `litflow-3fg.3`)**: Eliminated forced synchronous reflows during pan, drag, and resize by batching toolbar portal reads/writes, tracking portal dimensions via `ResizeObserver`, and computing handle bounds arithmetically during resize drags.
+- **Imperative Selection Fast Path with No-Op Guards (`#85`, `litflow-3fg.4`)**: Added O(1) index/selection sets (`_nodeIndexMap`, `_selectedNodeIds`), imperative DOM patching for standard nodes/edges, no-op empty-pane click guards, and an imperative `_selectionToolbarHostRef` host preserving `v0.16.1` accessible labels.
+- **History Controller Resize Coalescing & Shared Snapshots (`#82`, `litflow-3fg.5`)**: Coalesced continuous resize updates, added structural diffing before recording history snapshots, and shared immutable snapshots to reduce memory pressure on large graphs.
+
 ## [0.16.1] - 2027-01-02
 
 ### Fixed
