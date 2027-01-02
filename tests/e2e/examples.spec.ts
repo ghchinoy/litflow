@@ -3199,4 +3199,89 @@ test.describe('Deep behavioral & regression tests', () => {
 
     assertClean();
   });
+
+  test('gemini-workflow has semantic h1, keyboard-scrollable snippets drawer, zero axe violations, and zero 320px overflow', async ({
+    page,
+  }) => {
+    const assertClean = attachInvariants(page);
+    await page.goto('/examples/gemini-workflow/index.html');
+    await page.waitForSelector('lit-flow');
+    await page.waitForTimeout(400);
+
+    // Semantic level-one heading
+    const h1 = page.locator('h1.title');
+    await expect(h1).toHaveCount(1);
+    await expect(h1).toHaveText('Gemini AI Workflow');
+
+    // Open snippets drawer and verify keyboard-focusable scrollable regions
+    const toggleBtn = page.locator('#toggle-snippets');
+    const drawer = page.locator('#snippets-drawer');
+    await expect(drawer).toBeHidden();
+    await toggleBtn.click();
+    await expect(drawer).toBeVisible();
+    await expect(drawer).toHaveAttribute('tabindex', '0');
+
+    const codeRegions = drawer.locator('pre');
+    await expect(codeRegions).toHaveCount(3);
+    for (let i = 0; i < 3; i++) {
+      const pre = codeRegions.nth(i);
+      await expect(pre).toHaveAttribute('tabindex', '0');
+      await expect(pre).toHaveAttribute('role', 'region');
+      await expect(pre).toHaveAttribute('aria-labelledby', /.+/);
+    }
+
+    // Verify keyboard focus and horizontal arrow scrolling on a scrollable <pre>
+    const firstPre = codeRegions.first();
+    await firstPre.focus();
+    await expect(firstPre).toBeFocused();
+    const canScrollPre = await firstPre.evaluate(
+      (el) => el.scrollWidth > el.clientWidth,
+    );
+    if (canScrollPre) {
+      await page.keyboard.press('ArrowRight');
+      await expect
+        .poll(() => firstPre.evaluate((el) => el.scrollLeft))
+        .toBeGreaterThan(0);
+    }
+
+    // Run axe-core WCAG 2.2 check with snippets drawer open
+    const axeResults = await new AxeBuilder({page}).analyze();
+    expect(axeResults.violations).toEqual([]);
+
+    // Narrow viewport (320x800) — zero horizontal overflow with drawer open
+    await page.setViewportSize({width: 320, height: 800});
+    await page.waitForTimeout(100);
+    const openMetrics = await page.evaluate(() => {
+      const flowRect = document
+        .querySelector('.flow-container')!
+        .getBoundingClientRect();
+      return {
+        docOverflow:
+          document.documentElement.scrollWidth -
+          document.documentElement.clientWidth,
+        bodyOverflow:
+          document.body.scrollWidth - document.documentElement.clientWidth,
+        flowWidth: flowRect.width,
+      };
+    });
+    expect(openMetrics.docOverflow).toBeLessThanOrEqual(0);
+    expect(openMetrics.bodyOverflow).toBeLessThanOrEqual(0);
+    expect(openMetrics.flowWidth).toBeGreaterThan(200);
+
+    // Narrow viewport (320x800) — zero horizontal overflow with drawer closed
+    await toggleBtn.click();
+    await expect(drawer).toBeHidden();
+    await page.waitForTimeout(100);
+    const closedMetrics = await page.evaluate(() => ({
+      docOverflow:
+        document.documentElement.scrollWidth -
+        document.documentElement.clientWidth,
+      bodyOverflow:
+        document.body.scrollWidth - document.documentElement.clientWidth,
+    }));
+    expect(closedMetrics.docOverflow).toBeLessThanOrEqual(0);
+    expect(closedMetrics.bodyOverflow).toBeLessThanOrEqual(0);
+
+    assertClean();
+  });
 });
