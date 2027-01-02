@@ -377,6 +377,121 @@ describe('LitFlow', () => {
     expect(n1?.style.width).toBe('180px');
   });
 
+  test('blocks CSS resource-loading functions and comments in node.style while preserving benign backgrounds', async () => {
+    const flow = await fixture<LitFlow>(html`<lit-flow></lit-flow>`);
+    flow.nodes = [
+      {
+        id: 'unsafe-image-set',
+        position: {x: 0, y: 0},
+        data: {label: 'ImageSet'},
+        style: {background: 'image-set("https://example.com/px.png" 1x)'},
+      },
+      {
+        id: 'unsafe-webkit-image-set',
+        position: {x: 0, y: 40},
+        data: {label: 'WebkitImageSet'},
+        style: {
+          background: '-webkit-image-set("https://example.com/px.png" 1x)',
+        },
+      },
+      {
+        id: 'unsafe-image-set-case-ws',
+        position: {x: 0, y: 80},
+        data: {label: 'ImageSetCaseWhitespace'},
+        style: {background: 'IMAGE-SET ("https://example.com/px.png" 1x)'},
+      },
+      {
+        id: 'unsafe-image',
+        position: {x: 0, y: 120},
+        data: {label: 'ImageFn'},
+        style: {background: 'image("https://example.com/px.png")'},
+      },
+      {
+        id: 'unsafe-src',
+        position: {x: 0, y: 160},
+        data: {label: 'SrcFn'},
+        style: {background: 'src("https://example.com/px.png")'},
+      },
+      {
+        id: 'unsafe-cross-fade',
+        position: {x: 0, y: 200},
+        data: {label: 'CrossFade'},
+        style: {
+          background: 'cross-fade("https://example.com/px.png", #fff)',
+        },
+      },
+      {
+        id: 'unsafe-url',
+        position: {x: 0, y: 240},
+        data: {label: 'UrlFn'},
+        style: {background: 'url("https://example.com/px.png")'},
+      },
+      {
+        id: 'unsafe-comment',
+        position: {x: 0, y: 280},
+        data: {label: 'CssComment'},
+        style: {background: 'ur/**/l("https://example.com/px.png")'},
+      },
+      {
+        id: 'safe-hex',
+        position: {x: 200, y: 0},
+        data: {label: 'SafeHex'},
+        style: {background: '#fff'},
+      },
+      {
+        id: 'safe-rgb',
+        position: {x: 200, y: 40},
+        data: {label: 'SafeRgb'},
+        style: {background: 'rgb(10, 20, 30)'},
+      },
+      {
+        id: 'safe-gradient',
+        position: {x: 200, y: 80},
+        data: {label: 'SafeGradient'},
+        style: {background: 'linear-gradient(90deg, #fff, #eee)'},
+      },
+    ] as any;
+    await flow.updateComplete;
+
+    const unsafeIds = [
+      'unsafe-image-set',
+      'unsafe-webkit-image-set',
+      'unsafe-image-set-case-ws',
+      'unsafe-image',
+      'unsafe-src',
+      'unsafe-cross-fade',
+      'unsafe-url',
+      'unsafe-comment',
+    ];
+    for (const id of unsafeIds) {
+      const el = flow.shadowRoot?.querySelector(
+        `.xyflow__node[data-id="${id}"]`,
+      ) as HTMLElement | null;
+      expect(el).not.toBeNull();
+      const styleAttr = el?.getAttribute('style') || '';
+      expect(styleAttr).not.toContain('example.com');
+      expect(styleAttr).not.toContain('background');
+    }
+
+    const safeHex = flow.shadowRoot?.querySelector(
+      '.xyflow__node[data-id="safe-hex"]',
+    ) as HTMLElement | null;
+    const safeRgb = flow.shadowRoot?.querySelector(
+      '.xyflow__node[data-id="safe-rgb"]',
+    ) as HTMLElement | null;
+    const safeGradient = flow.shadowRoot?.querySelector(
+      '.xyflow__node[data-id="safe-gradient"]',
+    ) as HTMLElement | null;
+
+    expect(safeHex?.getAttribute('style') || '').toContain(
+      'rgb(255, 255, 255)',
+    );
+    expect(safeRgb?.getAttribute('style') || '').toContain('rgb(10, 20, 30)');
+    expect(safeGradient?.getAttribute('style') || '').toContain(
+      'linear-gradient(90deg, rgb(255, 255, 255), rgb(238, 238, 238))',
+    );
+  });
+
   test('bidirectional isolateSubgraph excludes unrelated sibling branches', async () => {
     const flow = await fixture<LitFlow>(html`<lit-flow></lit-flow>`);
     flow.nodes = [

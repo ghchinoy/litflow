@@ -240,7 +240,7 @@ function hashMarkerColor(color: string): string {
 }
 
 const UNSAFE_CSS_VALUE_RE =
-  /url\s*\(|expression\s*\(|-moz-binding|@import|[;{}<>\\]/i;
+  /(?:url|expression|-webkit-image-set|image-set|image|src|-webkit-cross-fade|cross-fade)\s*\(|-moz-binding|@import|\/\*|[;{}<>\\]/i;
 
 function isSafeCssValue(val: string): boolean {
   if (UNSAFE_CSS_VALUE_RE.test(val)) return false;
