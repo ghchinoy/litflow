@@ -1468,9 +1468,23 @@
     syncClipboardUI();
     setTimeout(() => flow.fitView(), 150);
 
+    let pendingInspectorEditLabel = null;
+    function commitInspectorEdit(fallbackLabel) {
+      if (!history.paused && !pendingInspectorEditLabel) return;
+      const label = pendingInspectorEditLabel || fallbackLabel;
+      pendingInspectorEditLabel = null;
+      history.resume();
+      history.checkpoint(label);
+    }
+
     function syncSelectionUI() {
       const selNodes = flow.nodes.filter((n) => n.selected);
       const selEdges = flow.edges.filter((e) => e.selected);
+      const nextNodeId = selNodes.length === 1 ? selNodes[0].id : null;
+      const nextEdgeId = selEdges.length === 1 && selNodes.length === 0 ? selEdges[0].id : null;
+      if (nextNodeId !== selectedNodeId || nextEdgeId !== selectedEdgeId) {
+        commitInspectorEdit('Edit property');
+      }
       const hasAny = selNodes.length > 0 || selEdges.length > 0;
       deleteBtn.disabled = !hasAny;
       syncClipboardUI();
@@ -1525,13 +1539,14 @@
     // Two-way bindings for Node Properties
     propNodeLabel.addEventListener('input', () => {
       if (!selectedNodeId) return;
+      pendingInspectorEditLabel = 'Edit node label';
+      history.pause();
       flow.nodes = flow.nodes.map((n) =>
         n.id === selectedNodeId ? { ...n, data: { ...n.data, label: propNodeLabel.value } } : n,
       );
     });
-    propNodeLabel.addEventListener('change', () => {
-      history.checkpoint('Edit node label');
-    });
+    propNodeLabel.addEventListener('change', () => commitInspectorEdit('Edit node label'));
+    propNodeLabel.addEventListener('blur', () => commitInspectorEdit('Edit node label'));
 
     propNodeId.addEventListener('change', () => {
       if (!selectedNodeId) return;
@@ -1578,25 +1593,30 @@
       const x = Number(propNodeX.value);
       const y = Number(propNodeY.value);
       if (!Number.isFinite(x) || !Number.isFinite(y)) return;
+      pendingInspectorEditLabel = 'Move node';
+      history.pause();
       flow.nodes = flow.nodes.map((n) =>
         n.id === selectedNodeId ? { ...n, position: { x, y } } : n,
       );
     }
     propNodeX.addEventListener('input', updateNodeCoords);
     propNodeY.addEventListener('input', updateNodeCoords);
-    propNodeX.addEventListener('change', () => history.checkpoint('Move node'));
-    propNodeY.addEventListener('change', () => history.checkpoint('Move node'));
+    propNodeX.addEventListener('change', () => commitInspectorEdit('Move node'));
+    propNodeX.addEventListener('blur', () => commitInspectorEdit('Move node'));
+    propNodeY.addEventListener('change', () => commitInspectorEdit('Move node'));
+    propNodeY.addEventListener('blur', () => commitInspectorEdit('Move node'));
 
     // Two-way bindings for Edge Properties (litflow-efd)
     propEdgeLabel.addEventListener('input', () => {
       if (!selectedEdgeId) return;
+      pendingInspectorEditLabel = 'Edit edge label';
+      history.pause();
       flow.edges = flow.edges.map((e) =>
         e.id === selectedEdgeId ? { ...e, label: propEdgeLabel.value } : e,
       );
     });
-    propEdgeLabel.addEventListener('change', () => {
-      history.checkpoint('Edit edge label');
-    });
+    propEdgeLabel.addEventListener('change', () => commitInspectorEdit('Edit edge label'));
+    propEdgeLabel.addEventListener('blur', () => commitInspectorEdit('Edit edge label'));
 
     propEdgeType.addEventListener('change', () => {
       if (!selectedEdgeId) return;

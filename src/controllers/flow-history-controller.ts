@@ -102,6 +102,7 @@ export class FlowHistoryController implements ReactiveController {
   private _isConnected = false;
   private _prevDisableHistory = false;
   private _isRestoring = false;
+  private _isPaused = false;
   private _isDragging = false;
   private _dragPreSnapshot: FlowHistorySnapshot | null = null;
   private _dragPreKey = '';
@@ -148,6 +149,27 @@ export class FlowHistoryController implements ReactiveController {
     return this._redoStack.length;
   }
 
+  /** Whether automatic recording of host `change` events is currently paused. */
+  get paused(): boolean {
+    return this._isPaused;
+  }
+
+  /**
+   * Temporarily suppresses automatic history recording on host `change` events
+   * until `resume()` is called. Useful for live-preview inputs that commit a
+   * single entry via `checkpoint()` when editing completes.
+   */
+  pause(): void {
+    this._isPaused = true;
+  }
+
+  /**
+   * Resumes automatic history recording after `pause()`.
+   */
+  resume(): void {
+    this._isPaused = false;
+  }
+
   hostConnected(): void {
     if (this._isConnected) return;
     this._isConnected = true;
@@ -171,6 +193,7 @@ export class FlowHistoryController implements ReactiveController {
     this._nudgePreSnapshot = null;
     this._isDragging = false;
     this._dragPreSnapshot = null;
+    this._isPaused = false;
 
     this._host.removeEventListener('change', this._boundOnChange);
     this._host.removeEventListener('node-drag-start', this._boundOnDragStart);
@@ -226,6 +249,7 @@ export class FlowHistoryController implements ReactiveController {
     this._nudgePreSnapshot = null;
     this._isDragging = false;
     this._dragPreSnapshot = null;
+    this._isPaused = false;
 
     const hadEntries = this._undoStack.length > 0 || this._redoStack.length > 0;
     this._undoStack = [];
@@ -346,7 +370,12 @@ export class FlowHistoryController implements ReactiveController {
   }
 
   private _onChange(): void {
-    if (this._isRestoring || this._batchDepth > 0 || this._isDragging) {
+    if (
+      this._isRestoring ||
+      this._batchDepth > 0 ||
+      this._isDragging ||
+      this._isPaused
+    ) {
       return;
     }
 

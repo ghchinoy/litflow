@@ -373,4 +373,53 @@ describe('FlowHistoryController', () => {
     ];
     expect(history.undoCount).toBe(0);
   });
+
+  test('records a single undo entry when deleting a node with connected edges', async () => {
+    const flow = await fixture<LitFlow>(html`<lit-flow></lit-flow>`);
+    flow.nodes = [
+      {id: '1', position: {x: 0, y: 0}, data: {label: 'A'}, selected: true},
+      {id: '2', position: {x: 200, y: 0}, data: {label: 'B'}},
+    ];
+    flow.edges = [{id: 'e1-2', source: '1', target: '2'}];
+    await flow.updateComplete;
+
+    const history = new FlowHistoryController(flow);
+    expect(history.undoCount).toBe(0);
+
+    await flow.deleteElements({nodes: [{id: '1'}]});
+    expect(flow.nodes.map((n) => n.id)).toEqual(['2']);
+    expect(flow.edges).toHaveLength(0);
+    expect(history.undoCount).toBe(1);
+
+    // Single undo restores both the deleted node and its connected edge
+    expect(history.undo()).toBe(true);
+    expect(flow.nodes.map((n) => n.id)).toEqual(['1', '2']);
+    expect(flow.edges.map((e) => e.id)).toEqual(['e1-2']);
+    expect(history.canUndo).toBe(false);
+  });
+
+  test('pause() and resume() defer recording until checkpoint()', async () => {
+    const flow = await fixture<LitFlow>(html`<lit-flow></lit-flow>`);
+    flow.nodes = [{id: '1', position: {x: 0, y: 0}, data: {label: 'Start'}}];
+    await flow.updateComplete;
+
+    const history = new FlowHistoryController(flow);
+
+    history.pause();
+    expect(history.paused).toBe(true);
+    for (const label of ['S', 'St', 'Ste', 'Step', 'Step 1']) {
+      flow.nodes = flow.nodes.map((n) =>
+        n.id === '1' ? {...n, data: {...n.data, label}} : n,
+      );
+    }
+    expect(history.undoCount).toBe(0);
+
+    history.resume();
+    expect(history.paused).toBe(false);
+    history.checkpoint('Edit node label');
+    expect(history.undoCount).toBe(1);
+
+    expect(history.undo()).toBe(true);
+    expect(flow.nodes[0].data.label).toBe('Start');
+  });
 });

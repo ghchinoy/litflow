@@ -1554,7 +1554,10 @@ export class LitFlow extends SignalLitElement {
     return (this._state.nodes.get() as LitFlowNode[]) || [];
   }
 
+  private _suppressNotifyChange = false;
+
   private _notifyChange() {
+    if (this._suppressNotifyChange) return;
     this.dispatchEvent(
       new CustomEvent('change', {
         detail: {
@@ -2934,12 +2937,19 @@ export class LitFlow extends SignalLitElement {
       type: 'remove',
     }));
 
-    if (nodeRemoveChanges.length > 0) {
-      this.nodes = applyNodeChanges(nodeRemoveChanges, this.nodes);
+    const prevSuppress = this._suppressNotifyChange;
+    this._suppressNotifyChange = true;
+    try {
+      if (nodeRemoveChanges.length > 0) {
+        this.nodes = applyNodeChanges(nodeRemoveChanges, this.nodes);
+      }
+      if (edgeRemoveChanges.length > 0) {
+        this.edges = applyEdgeChanges(edgeRemoveChanges, this.edges);
+      }
+    } finally {
+      this._suppressNotifyChange = prevSuppress;
     }
-    if (edgeRemoveChanges.length > 0) {
-      this.edges = applyEdgeChanges(edgeRemoveChanges, this.edges);
-    }
+    this._notifyChange();
 
     this._emitChanges('nodes-change', nodeRemoveChanges);
     this._emitChanges('edges-change', edgeRemoveChanges);
