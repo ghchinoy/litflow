@@ -1064,6 +1064,110 @@ describe('applyNodeChanges, applyEdgeChanges, snapToGrid, and selection', () => 
     expect(renderSpy).toHaveBeenCalledTimes(1);
   });
 
+  test('observes host and node elements without observing .xyflow__renderer and updates dimensions', async () => {
+    const OriginalResizeObserver = globalThis.ResizeObserver;
+
+    class SpyResizeObserver {
+      callback: ResizeObserverCallback;
+      observed: Element[] = [];
+      unobserved: Element[] = [];
+      disconnected = false;
+
+      constructor(callback: ResizeObserverCallback) {
+        this.callback = callback;
+      }
+      observe(target: Element) {
+        this.observed.push(target);
+      }
+      unobserve(target: Element) {
+        this.unobserved.push(target);
+      }
+      disconnect() {
+        this.disconnected = true;
+      }
+    }
+
+    globalThis.ResizeObserver =
+      SpyResizeObserver as unknown as typeof ResizeObserver;
+
+    try {
+      const flow = await fixture<LitFlow>(html`<lit-flow></lit-flow>`);
+      flow.nodes = [
+        {id: 'n1', position: {x: 10, y: 20}, data: {label: 'Node 1'}},
+      ];
+      await flow.updateComplete;
+
+      const renderer = flow.shadowRoot?.querySelector(
+        '.xyflow__renderer',
+      ) as HTMLElement | null;
+      const nodeEl = flow.shadowRoot?.querySelector(
+        '.xyflow__node[data-id="n1"]',
+      ) as HTMLElement | null;
+      const flowObserver = (flow as any)._resizeObserver as SpyResizeObserver;
+
+      expect(renderer).not.toBeNull();
+      expect(nodeEl).not.toBeNull();
+      expect(flowObserver).toBeInstanceOf(SpyResizeObserver);
+
+      expect(flowObserver.observed).toContain(flow);
+      expect(flowObserver.observed).toContain(nodeEl);
+      expect(flowObserver.observed).not.toContain(renderer);
+
+      const makeResizeEntry = (
+        target: Element,
+        width: number,
+        height: number,
+      ) =>
+        ({
+          target,
+          contentRect: {width, height} as DOMRectReadOnly,
+        }) as unknown as ResizeObserverEntry;
+
+      // Host resize updates _width and _height
+      flowObserver.callback(
+        [makeResizeEntry(flow, 800, 600)],
+        flowObserver as unknown as ResizeObserver,
+      );
+      expect((flow as any)._width).toBe(800);
+      expect((flow as any)._height).toBe(600);
+
+      // Unexpected non-host entry without data-id is safely ignored
+      const batchSpy = vi.spyOn(flow as any, '_batchUpdateNodeDimensions');
+      flowObserver.callback(
+        [makeResizeEntry(renderer!, 800, 600)],
+        flowObserver as unknown as ResizeObserver,
+      );
+      expect(batchSpy).not.toHaveBeenCalled();
+
+      // Node resize updates measured dimensions
+      vi.spyOn(nodeEl!, 'getBoundingClientRect').mockReturnValue({
+        width: 180,
+        height: 72,
+        top: 0,
+        left: 0,
+        right: 180,
+        bottom: 72,
+        x: 0,
+        y: 0,
+        toJSON: () => ({}),
+      });
+      flowObserver.callback(
+        [makeResizeEntry(nodeEl!, 180, 72)],
+        flowObserver as unknown as ResizeObserver,
+      );
+
+      // Wait for async _batchUpdateNodeDimensions to settle
+      await Promise.resolve();
+      await Promise.resolve();
+      await flow.updateComplete;
+
+      expect(batchSpy).toHaveBeenCalledTimes(1);
+      expect(flow.nodes[0].measured).toEqual({width: 180, height: 72});
+    } finally {
+      globalThis.ResizeObserver = OriginalResizeObserver;
+    }
+  });
+
   test('emits connect-invalid on rejected pointer drags and ignores empty drops or clicks', async () => {
     const flow = await fixture<LitFlow>(html`<lit-flow></lit-flow>`);
     flow.nodes = [
