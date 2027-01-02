@@ -168,8 +168,22 @@ export const m3Tokens = css`
     --lit-flow-minimap-mask: rgba(0, 0, 0, 0.45);
     --lit-flow-minimap-viewport-stroke: var(--md-sys-color-primary);
 
+    --lit-flow-toolbar-bg: var(--md-sys-color-surface-container-high);
     --lit-flow-toolbar-border: var(--md-sys-color-outline);
+    --lit-flow-toolbar-text: var(--md-sys-color-on-surface);
+    --lit-flow-toolbar-button-hover-bg: var(
+      --md-sys-color-surface-container-highest
+    );
+    --lit-flow-toolbar-shadow: var(--md-sys-elevation-2);
+
+    --lit-flow-sidebar-bg: var(--md-sys-color-surface);
     --lit-flow-sidebar-border: var(--md-sys-color-outline);
+    --lit-flow-sidebar-title-text: var(--md-sys-color-on-surface-variant);
+    --lit-flow-sidebar-item-bg: var(--md-sys-color-surface-container-low);
+    --lit-flow-sidebar-item-text: var(--md-sys-color-on-surface);
+    --lit-flow-sidebar-item-hover-bg: var(
+      --md-sys-color-surface-container-high
+    );
 
     --lit-flow-chiclet-border: var(--md-sys-color-secondary);
     --lit-flow-chiclet-input-border: var(--md-sys-color-primary);
@@ -219,8 +233,16 @@ export const m3Tokens = css`
       --lit-flow-minimap-node-fill: Canvas;
       --lit-flow-minimap-node-stroke: CanvasText;
       --lit-flow-minimap-viewport-stroke: Highlight;
+      --lit-flow-toolbar-bg: Canvas;
       --lit-flow-toolbar-border: ButtonBorder;
+      --lit-flow-toolbar-text: ButtonText;
+      --lit-flow-toolbar-button-hover-bg: Highlight;
+      --lit-flow-sidebar-bg: Canvas;
       --lit-flow-sidebar-border: CanvasText;
+      --lit-flow-sidebar-title-text: CanvasText;
+      --lit-flow-sidebar-item-bg: ButtonFace;
+      --lit-flow-sidebar-item-text: ButtonText;
+      --lit-flow-sidebar-item-hover-bg: Highlight;
       --lit-flow-chiclet-border: CanvasText;
       --lit-flow-chiclet-input-border: CanvasText;
       --lit-flow-connection-valid: Highlight;

@@ -8,6 +8,7 @@ on:
       - 'src/**'
       - 'docs/**'
       - 'examples/**'
+      - 'scripts/importmap.mjs'
       - 'scripts/sync-docs-examples.sh'
       - 'package.json'
       - 'pnpm-lock.yaml'
