@@ -6932,6 +6932,7 @@ describe('pan-on-scroll, prevent-scrolling, and extent properties', () => {
     expect(zoomBtn.getAttribute('aria-label')).toBe('100%, reset zoom to 100%');
 
     (flow as any)._state.transform.set([0, 0, 0.91]);
+    (flow as any)._state.zoomPercent.set(91);
     await controls.updateComplete;
     expect(zoomBtn.textContent?.trim()).toBe('91%');
     expect(zoomBtn.getAttribute('aria-label')).toBe('91%, reset zoom to 100%');

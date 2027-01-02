@@ -80,7 +80,7 @@ describe('LitControls', () => {
       const readout = controls!.shadowRoot?.querySelector('.zoom-readout');
       expect(readout?.textContent?.trim()).toBe(`${expectedPercent}%`);
       expect(readout?.getAttribute('aria-label')).toBe(
-        `Reset zoom to 100% (currently ${expectedPercent}%)`,
+        `${expectedPercent}%, reset zoom to 100%`,
       );
       expect(controlsRenderSpy).toHaveBeenCalledTimes(i + 1);
     }
