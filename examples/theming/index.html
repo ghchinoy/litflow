@@ -1,10 +1,112 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en" data-theme="light">
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>Theming & Dark Mode - LitFlow</title>
     <style>
+      :root {
+        color-scheme: light;
+        --chrome-page-bg: #fefbff;
+        --chrome-text: #1b1b1f;
+        --chrome-toolbar-bg: #ffffff;
+        --chrome-toolbar-border: #e4e4e7;
+        --chrome-link-text: #18181b;
+        --chrome-button-bg: #f4f4f5;
+        --chrome-button-text: #18181b;
+        --chrome-button-border: #d4d4d8;
+        --chrome-button-hover-bg: #e4e4e7;
+        --chrome-button-active-bg: #18181b;
+        --chrome-button-active-text: #ffffff;
+        --chrome-button-active-border: #18181b;
+        --chrome-select-bg: #ffffff;
+        --chrome-select-text: #18181b;
+        --chrome-select-border: #d4d4d8;
+        --chrome-focus-ring: #005ac1;
+      }
+
+      :root[data-theme='dark'] {
+        color-scheme: dark;
+        --chrome-page-bg: #131316;
+        --chrome-text: #e3e2e6;
+        --chrome-toolbar-bg: #1b1b1f;
+        --chrome-toolbar-border: #44474f;
+        --chrome-link-text: #e3e2e6;
+        --chrome-button-bg: #2d2d34;
+        --chrome-button-text: #e3e2e6;
+        --chrome-button-border: #5c606b;
+        --chrome-button-hover-bg: #383840;
+        --chrome-button-active-bg: #adc6ff;
+        --chrome-button-active-text: #002e69;
+        --chrome-button-active-border: #adc6ff;
+        --chrome-select-bg: #232329;
+        --chrome-select-text: #e3e2e6;
+        --chrome-select-border: #5c606b;
+        --chrome-focus-ring: #adc6ff;
+      }
+
+      @media (prefers-color-scheme: dark) {
+        :root[data-theme='system'] {
+          color-scheme: dark;
+          --chrome-page-bg: #131316;
+          --chrome-text: #e3e2e6;
+          --chrome-toolbar-bg: #1b1b1f;
+          --chrome-toolbar-border: #44474f;
+          --chrome-link-text: #e3e2e6;
+          --chrome-button-bg: #2d2d34;
+          --chrome-button-text: #e3e2e6;
+          --chrome-button-border: #5c606b;
+          --chrome-button-hover-bg: #383840;
+          --chrome-button-active-bg: #adc6ff;
+          --chrome-button-active-text: #002e69;
+          --chrome-button-active-border: #adc6ff;
+          --chrome-select-bg: #232329;
+          --chrome-select-text: #e3e2e6;
+          --chrome-select-border: #5c606b;
+          --chrome-focus-ring: #adc6ff;
+        }
+      }
+
+      :root[data-theme='blueprint'] {
+        color-scheme: dark;
+        --chrome-page-bg: #07192f;
+        --chrome-text: #e0f2fe;
+        --chrome-toolbar-bg: #0c2748;
+        --chrome-toolbar-border: #38bdf8;
+        --chrome-link-text: #e0f2fe;
+        --chrome-button-bg: #12345c;
+        --chrome-button-text: #e0f2fe;
+        --chrome-button-border: #38bdf8;
+        --chrome-button-hover-bg: #194578;
+        --chrome-button-active-bg: #38bdf8;
+        --chrome-button-active-text: #041527;
+        --chrome-button-active-border: #7dd3fc;
+        --chrome-select-bg: #12345c;
+        --chrome-select-text: #e0f2fe;
+        --chrome-select-border: #38bdf8;
+        --chrome-focus-ring: #facc15;
+      }
+
+      :root[data-theme='editorial'] {
+        color-scheme: light;
+        --chrome-page-bg: #faf6f0;
+        --chrome-text: #292524;
+        --chrome-toolbar-bg: #fffdf9;
+        --chrome-toolbar-border: #d6ccc2;
+        --chrome-link-text: #292524;
+        --chrome-button-bg: #f5ebe0;
+        --chrome-button-text: #292524;
+        --chrome-button-border: #857b70;
+        --chrome-button-hover-bg: #eadbc9;
+        --chrome-button-active-bg: #9a3412;
+        --chrome-button-active-text: #fffdf9;
+        --chrome-button-active-border: #9a3412;
+        --chrome-select-bg: #fffdf9;
+        --chrome-select-text: #292524;
+        --chrome-select-border: #857b70;
+        --chrome-focus-ring: #9a3412;
+      }
+
       body, html {
         margin: 0;
         padding: 0;
@@ -12,6 +114,8 @@
         height: 100%;
         overflow: hidden;
         font-family: system-ui, -apple-system, sans-serif;
+        background: var(--chrome-page-bg);
+        color: var(--chrome-text);
       }
       #app {
         width: 100vw;
@@ -21,8 +125,9 @@
       }
       .toolbar {
         padding: 10px 16px;
-        background: #ffffff;
-        border-bottom: 1px solid #e4e4e7;
+        background: var(--chrome-toolbar-bg);
+        border-bottom: 1px solid var(--chrome-toolbar-border);
+        color: var(--chrome-text);
         display: flex;
         gap: 10px;
         align-items: center;
@@ -31,25 +136,45 @@
       }
       .back-link {
         text-decoration: none;
-        color: #18181b;
+        color: var(--chrome-link-text);
         font-size: 14px;
         font-weight: 600;
         margin-right: 8px;
+        border-radius: 4px;
       }
       .toolbar button {
         padding: 6px 12px;
         border-radius: 6px;
-        border: 1px solid #d4d4d8;
-        background: #f4f4f5;
-        color: #18181b;
+        border: 1px solid var(--chrome-button-border);
+        background: var(--chrome-button-bg);
+        color: var(--chrome-button-text);
         font-size: 12px;
         font-weight: 500;
         cursor: pointer;
       }
+      .toolbar button:hover {
+        background: var(--chrome-button-hover-bg);
+      }
       .toolbar button.active {
-        background: #18181b;
-        color: #ffffff;
-        border-color: #18181b;
+        background: var(--chrome-button-active-bg);
+        color: var(--chrome-button-active-text);
+        border-color: var(--chrome-button-active-border);
+      }
+      .toolbar select {
+        padding: 6px 10px;
+        border-radius: 6px;
+        border: 1px solid var(--chrome-select-border);
+        background: var(--chrome-select-bg);
+        color: var(--chrome-select-text);
+        font-size: 12px;
+        font-weight: 500;
+        color-scheme: inherit;
+      }
+      .back-link:focus-visible,
+      .toolbar button:focus-visible,
+      .toolbar select:focus-visible {
+        outline: 2px solid var(--chrome-focus-ring);
+        outline-offset: 2px;
       }
       .flow-container {
         flex: 1;
@@ -203,19 +328,32 @@
       ];
 
       const presets = {
-        'preset-light': { colorMode: 'light', className: '' },
-        'preset-dark': { colorMode: 'dark', className: '' },
-        'preset-system': { colorMode: 'system', className: '' },
-        'preset-blueprint': { colorMode: 'dark', className: 'theme-blueprint' },
-        'preset-editorial': { colorMode: 'light', className: 'theme-editorial' },
+        'preset-light': { colorMode: 'light', className: '', theme: 'light' },
+        'preset-dark': { colorMode: 'dark', className: '', theme: 'dark' },
+        'preset-system': { colorMode: 'system', className: '', theme: 'system' },
+        'preset-blueprint': { colorMode: 'dark', className: 'theme-blueprint', theme: 'blueprint' },
+        'preset-editorial': { colorMode: 'light', className: 'theme-editorial', theme: 'editorial' },
       };
 
       const buttons = Object.keys(presets).map((id) => document.getElementById(id));
-      for (const [id, cfg] of Object.entries(presets)) {
-        document.getElementById(id).addEventListener('click', (e) => {
-          flow.colorMode = cfg.colorMode;
-          flow.className = cfg.className;
-          buttons.forEach((b) => b.classList.toggle('active', b === e.currentTarget));
+      const applyPreset = (id) => {
+        const cfg = presets[id];
+        if (!cfg) return;
+        flow.colorMode = cfg.colorMode;
+        flow.className = cfg.className;
+        document.documentElement.dataset.theme = cfg.theme;
+        buttons.forEach((b) => {
+          const isActive = b.id === id;
+          b.classList.toggle('active', isActive);
+          b.setAttribute('aria-pressed', String(isActive));
+        });
+      };
+
+      applyPreset('preset-light');
+
+      for (const id of Object.keys(presets)) {
+        document.getElementById(id).addEventListener('click', () => {
+          applyPreset(id);
         });
       }
     </script>
