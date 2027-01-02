@@ -10,6 +10,11 @@ export default defineConfig({
       entry: {
         litflow: resolve(import.meta.dirname, 'src/index.ts'),
         theme: resolve(import.meta.dirname, 'src/theme.ts'),
+        validate: resolve(import.meta.dirname, 'src/validate.ts'),
+        'cli/litflow-validate': resolve(
+          import.meta.dirname,
+          'src/cli/litflow-validate.ts',
+        ),
         all: resolve(import.meta.dirname, 'src/all.ts'),
         sidebar: resolve(import.meta.dirname, 'src/lit-sidebar.ts'),
         'node-toolbar': resolve(import.meta.dirname, 'src/lit-node-toolbar.ts'),
@@ -24,6 +29,7 @@ export default defineConfig({
       // Externalize dependencies that should be provided by the consumer
       // or are large enough to be shared.
       external: [
+        /^node:/,
         /^lit/,
         /^@lit-labs\/signals/,
         /^@xyflow\/system/,
@@ -32,6 +38,8 @@ export default defineConfig({
         /^signal-utils/,
       ],
       output: {
+        banner: (chunk) =>
+          chunk.name === 'cli/litflow-validate' ? '#!/usr/bin/env node\n' : '',
         entryFileNames: '[name].js',
         chunkFileNames: '[name]-[hash].js',
         assetFileNames: '[name].[ext]',

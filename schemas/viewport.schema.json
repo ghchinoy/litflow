@@ -1,0 +1,28 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://litflow.dev/schemas/viewport.schema.json",
+  "title": "LitFlow Viewport",
+  "description": "Pan and zoom state for a LitFlow canvas.",
+  "type": "object",
+  "required": [
+    "x",
+    "y",
+    "zoom"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "x": {
+      "type": "number",
+      "description": "Horizontal viewport offset in pixels."
+    },
+    "y": {
+      "type": "number",
+      "description": "Vertical viewport offset in pixels."
+    },
+    "zoom": {
+      "type": "number",
+      "exclusiveMinimum": 0,
+      "description": "Positive zoom scale factor."
+    }
+  }
+}

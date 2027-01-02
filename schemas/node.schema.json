@@ -1,0 +1,485 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://litflow.dev/schemas/node.schema.json",
+  "title": "LitFlow Node",
+  "description": "A node definition in a LitFlow graph snapshot.",
+  "type": "object",
+  "required": [
+    "id",
+    "position",
+    "data"
+  ],
+  "additionalProperties": true,
+  "$defs": {
+    "customElementTag": {
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9._-]*-[a-z0-9._-]*$",
+      "description": "Valid hyphenated custom element tag name."
+    },
+    "position": {
+      "type": "string",
+      "enum": [
+        "top",
+        "right",
+        "bottom",
+        "left"
+      ]
+    },
+    "nodeHandle": {
+      "type": "object",
+      "required": [
+        "type"
+      ],
+      "additionalProperties": true,
+      "properties": {
+        "id": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "type": {
+          "type": "string",
+          "enum": [
+            "source",
+            "target"
+          ]
+        },
+        "position": {
+          "$ref": "#/$defs/position"
+        },
+        "x": {
+          "type": "number"
+        },
+        "y": {
+          "type": "number"
+        },
+        "width": {
+          "type": "number",
+          "minimum": 0
+        },
+        "height": {
+          "type": "number",
+          "minimum": 0
+        }
+      }
+    },
+    "nodeStyle": {
+      "type": "object",
+      "description": "Allowlisted inline CSS properties applied to a node.",
+      "additionalProperties": false,
+      "properties": {
+        "background": {
+          "oneOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "number"
+            }
+          ]
+        },
+        "backgroundColor": {
+          "oneOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "number"
+            }
+          ]
+        },
+        "border": {
+          "oneOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "number"
+            }
+          ]
+        },
+        "borderColor": {
+          "oneOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "number"
+            }
+          ]
+        },
+        "borderRadius": {
+          "oneOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "number"
+            }
+          ]
+        },
+        "borderStyle": {
+          "oneOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "number"
+            }
+          ]
+        },
+        "borderWidth": {
+          "oneOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "number"
+            }
+          ]
+        },
+        "boxShadow": {
+          "oneOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "number"
+            }
+          ]
+        },
+        "color": {
+          "oneOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "number"
+            }
+          ]
+        },
+        "fontFamily": {
+          "oneOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "number"
+            }
+          ]
+        },
+        "fontSize": {
+          "oneOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "number"
+            }
+          ]
+        },
+        "fontWeight": {
+          "oneOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "number"
+            }
+          ]
+        },
+        "height": {
+          "oneOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "number"
+            }
+          ]
+        },
+        "maxHeight": {
+          "oneOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "number"
+            }
+          ]
+        },
+        "maxWidth": {
+          "oneOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "number"
+            }
+          ]
+        },
+        "minHeight": {
+          "oneOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "number"
+            }
+          ]
+        },
+        "minWidth": {
+          "oneOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "number"
+            }
+          ]
+        },
+        "opacity": {
+          "oneOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "number"
+            }
+          ]
+        },
+        "padding": {
+          "oneOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "number"
+            }
+          ]
+        },
+        "textAlign": {
+          "oneOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "number"
+            }
+          ]
+        },
+        "width": {
+          "oneOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "number"
+            }
+          ]
+        },
+        "zIndex": {
+          "oneOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "number"
+            }
+          ]
+        }
+      }
+    }
+  },
+  "properties": {
+    "id": {
+      "type": "string",
+      "minLength": 1,
+      "description": "Unique identifier for the node."
+    },
+    "type": {
+      "description": "Built-in node type key or custom key registered in flow.nodeTypes.",
+      "anyOf": [
+        {
+          "type": "string",
+          "enum": [
+            "default",
+            "input",
+            "output",
+            "group"
+          ]
+        },
+        {
+          "type": "string",
+          "minLength": 1,
+          "not": {
+            "enum": [
+              "__proto__",
+              "constructor",
+              "prototype"
+            ]
+          }
+        }
+      ]
+    },
+    "position": {
+      "type": "object",
+      "required": [
+        "x",
+        "y"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "x": {
+          "type": "number"
+        },
+        "y": {
+          "type": "number"
+        }
+      }
+    },
+    "data": {
+      "type": "object",
+      "additionalProperties": true,
+      "description": "Arbitrary JSON payload passed to the node element."
+    },
+    "sourcePosition": {
+      "$ref": "#/$defs/position"
+    },
+    "targetPosition": {
+      "$ref": "#/$defs/position"
+    },
+    "hidden": {
+      "type": "boolean"
+    },
+    "selected": {
+      "type": "boolean"
+    },
+    "dragging": {
+      "type": "boolean"
+    },
+    "draggable": {
+      "type": "boolean"
+    },
+    "selectable": {
+      "type": "boolean"
+    },
+    "connectable": {
+      "type": "boolean"
+    },
+    "deletable": {
+      "type": "boolean"
+    },
+    "resizing": {
+      "type": "boolean"
+    },
+    "resizable": {
+      "type": "boolean"
+    },
+    "collapsed": {
+      "type": "boolean"
+    },
+    "expandParent": {
+      "type": "boolean"
+    },
+    "collapsedSize": {
+      "type": "object",
+      "required": [
+        "width",
+        "height"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "width": {
+          "type": "number",
+          "minimum": 0
+        },
+        "height": {
+          "type": "number",
+          "minimum": 0
+        }
+      }
+    },
+    "parentPadding": {
+      "oneOf": [
+        {
+          "type": "number",
+          "minimum": 0
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "top": {
+              "type": "number",
+              "minimum": 0
+            },
+            "right": {
+              "type": "number",
+              "minimum": 0
+            },
+            "bottom": {
+              "type": "number",
+              "minimum": 0
+            },
+            "left": {
+              "type": "number",
+              "minimum": 0
+            }
+          }
+        }
+      ]
+    },
+    "orientation": {
+      "type": "string",
+      "enum": [
+        "vertical",
+        "horizontal"
+      ]
+    },
+    "dragHandle": {
+      "type": "string"
+    },
+    "ariaLabel": {
+      "type": "string"
+    },
+    "className": {
+      "type": "string",
+      "pattern": "^\\s*(?:[A-Za-z_-][A-Za-z0-9_-]*(?:\\s+[A-Za-z_-][A-Za-z0-9_-]*)*)?\\s*$"
+    },
+    "width": {
+      "type": "number",
+      "minimum": 0
+    },
+    "height": {
+      "type": "number",
+      "minimum": 0
+    },
+    "initialWidth": {
+      "type": "number",
+      "minimum": 0
+    },
+    "initialHeight": {
+      "type": "number",
+      "minimum": 0
+    },
+    "parentId": {
+      "type": "string",
+      "minLength": 1,
+      "description": "Identifier of the parent group node."
+    },
+    "zIndex": {
+      "type": "number"
+    },
+    "handles": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/nodeHandle"
+      }
+    },
+    "style": {
+      "$ref": "#/$defs/nodeStyle"
+    }
+  }
+}

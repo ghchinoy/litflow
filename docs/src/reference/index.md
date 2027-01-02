@@ -169,7 +169,7 @@ The `<lit-flow>` element exposes the following imperative methods:
 | `deleteElements` | `(params: { nodes?: (Partial<NodeBase> & {id: string})[]; edges?: (Partial<EdgeBase> & {id: string})[]; }, options?: DeleteElementsOptions)` | Deletes nodes and edges (cascading removal to connected edges) and emits `nodes-change`, `edges-change`, `selection-change`, `nodes-delete`, `edges-delete`, and `change`. Resolves to `{ deletedNodes, deletedEdges }`. |
 | `addNodeFromPalette` | `(type = 'default', label?: string)` | Adds a new node of the given type near the visible canvas center (staggered to avoid stacking) as a single-pointer alternative to dragging from `<lit-sidebar>`. |
 | `toObject` | - | Serializes the current graph and camera into `{ nodes, edges, viewport }` (`LitFlowObject`). |
-| `fromObject` | `(snapshot: Partial<LitFlowObject>)` | Restores `nodes`, `edges`, and synchronized `viewport` from a snapshot. |
+| `fromObject` | `(snapshot: Partial<LitFlowObject>, options?: FromObjectOptions)` | Restores `nodes`, `edges`, and synchronized `viewport` from a snapshot. |
 
 ### Viewport, Camera & Coordinates
 
@@ -206,6 +206,12 @@ The `<lit-flow>` element exposes the following imperative methods:
 |--------|-----------|-------------|
 | `undo` | - | Restores the previous `{ nodes, edges }` history snapshot (`canUndo` reports availability). |
 | `redo` | - | Reapplies the next undone history snapshot (`canRedo` reports availability). |
+
+### Other Methods
+
+| Method | Arguments | Description |
+|--------|-----------|-------------|
+| `selectAll` | - | Selects all visible (non-hidden) nodes and edges, emitting `nodes-change`, `edges-change`, and `selection-change` events and announcing the selection. |
 <!-- API-REF:LIT-FLOW-METHODS:END -->
 
 ## Events
@@ -246,6 +252,8 @@ The `<lit-flow>` element exposes the following imperative methods:
 | `flow-error` | `FlowErrorDetail ({ id, message, context? })` | Deduplicated, cancelable runtime diagnostic event from `FlowDiagnostics` (call `event.preventDefault()` to suppress `console.warn`). |
 | `palette-add-node` | `{ type }` | Fired by `<lit-sidebar>` when a palette item button is activated (click or keyboard). |
 | `handle-activate` | `{ handleId, nodeId, type, handleDomNode }` | Fired by `<lit-handle>` on click/tap or `Enter`/`Space` for single-pointer/keyboard two-step connections. |
+| `node-drag-start` | `unknown` | Custom event `node-drag-start` dispatched from `src/lit-flow.ts`. |
+| `node-drag-stop` | `unknown` | Custom event `node-drag-stop` dispatched from `src/lit-flow.ts`. |
 <!-- API-REF:EVENTS:END -->
 
 ## `<lit-node>` Properties

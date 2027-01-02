@@ -68,8 +68,12 @@
     "./src/lit-chiclet.ts",
     "./src/lit-edge.ts"
   ],
+  "bin": {
+    "litflow-validate": "./dist/cli/litflow-validate.js"
+  },
   "files": [
     "dist",
+    "schemas",
     "src",
     "!src/**/*.test.ts",
     "custom-elements.json",
@@ -92,6 +96,11 @@
       "types": "./dist/theme.d.ts",
       "import": "./dist/theme.js"
     },
+    "./validate": {
+      "types": "./dist/validate.d.ts",
+      "import": "./dist/validate.js"
+    },
+    "./schemas/*": "./schemas/*",
     "./custom-elements.json": "./custom-elements.json",
     "./all": {
       "types": "./dist/all.d.ts",
@@ -139,10 +148,11 @@
     "test:e2e": "playwright test",
     "benchmark": "node benchmarks/ft8-benchmark.mjs",
     "release:prep": "node scripts/release-prep.mjs",
-    "build": "rm -rf dist && vite build && pnpm build:types && pnpm build:cem",
+    "build": "rm -rf dist && vite build && chmod +x dist/cli/litflow-validate.js && pnpm build:types && node scripts/generate-schemas.mjs && pnpm build:cem",
     "build:cem": "cem analyze --config custom-elements-manifest.config.mjs",
     "check:cem": "node scripts/check-cem.mjs",
     "build:types": "tsc --project tsconfig.types.json",
+    "schemas:check": "node scripts/generate-schemas.mjs --check",
     "prepublishOnly": "pnpm run build",
     "preview": "vite preview",
     "lint": "eslint . --max-warnings=0",

@@ -1,0 +1,319 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://litflow.dev/schemas/edge.schema.json",
+  "title": "LitFlow Edge",
+  "description": "An edge connecting two nodes in a LitFlow graph snapshot.",
+  "type": "object",
+  "required": [
+    "id",
+    "source",
+    "target"
+  ],
+  "additionalProperties": true,
+  "$defs": {
+    "customElementTag": {
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9._-]*-[a-z0-9._-]*$",
+      "description": "Valid hyphenated custom element tag name."
+    },
+    "edgeMarker": {
+      "oneOf": [
+        {
+          "type": "string",
+          "enum": [
+            "arrow",
+            "arrowclosed"
+          ]
+        },
+        {
+          "type": "string",
+          "minLength": 1
+        },
+        {
+          "type": "object",
+          "required": [
+            "type"
+          ],
+          "additionalProperties": true,
+          "properties": {
+            "type": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "enum": [
+                    "arrow",
+                    "arrowclosed"
+                  ]
+                },
+                {
+                  "type": "string",
+                  "minLength": 1
+                }
+              ]
+            },
+            "color": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "width": {
+              "type": "number",
+              "minimum": 0
+            },
+            "height": {
+              "type": "number",
+              "minimum": 0
+            },
+            "markerUnits": {
+              "type": "string"
+            },
+            "orient": {
+              "type": "string"
+            },
+            "strokeWidth": {
+              "type": "number",
+              "minimum": 0
+            }
+          }
+        }
+      ]
+    },
+    "edgeStyle": {
+      "type": "object",
+      "description": "Allowlisted inline CSS properties applied to an edge.",
+      "additionalProperties": false,
+      "properties": {
+        "stroke": {
+          "oneOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "number"
+            }
+          ]
+        },
+        "strokeWidth": {
+          "oneOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "number"
+            }
+          ]
+        },
+        "strokeDasharray": {
+          "oneOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "number"
+            }
+          ]
+        },
+        "strokeDashoffset": {
+          "oneOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "number"
+            }
+          ]
+        },
+        "strokeLinecap": {
+          "oneOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "number"
+            }
+          ]
+        },
+        "strokeLinejoin": {
+          "oneOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "number"
+            }
+          ]
+        },
+        "strokeOpacity": {
+          "oneOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "number"
+            }
+          ]
+        },
+        "opacity": {
+          "oneOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "number"
+            }
+          ]
+        }
+      }
+    },
+    "edgeLabelDescriptor": {
+      "type": "object",
+      "additionalProperties": true,
+      "properties": {
+        "x": {
+          "type": "number"
+        },
+        "y": {
+          "type": "number"
+        },
+        "content": {
+          "type": [
+            "string",
+            "number",
+            "null"
+          ]
+        },
+        "tag": {
+          "$ref": "#/$defs/customElementTag"
+        },
+        "className": {
+          "type": "string",
+          "pattern": "^\\s*(?:[A-Za-z_-][A-Za-z0-9_-]*(?:\\s+[A-Za-z_-][A-Za-z0-9_-]*)*)?\\s*$"
+        },
+        "props": {
+          "type": "object",
+          "additionalProperties": true
+        }
+      }
+    }
+  },
+  "properties": {
+    "id": {
+      "type": "string",
+      "minLength": 1,
+      "description": "Unique identifier for the edge."
+    },
+    "source": {
+      "type": "string",
+      "minLength": 1,
+      "description": "Identifier of the source node."
+    },
+    "target": {
+      "type": "string",
+      "minLength": 1,
+      "description": "Identifier of the target node."
+    },
+    "sourceHandle": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "targetHandle": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "type": {
+      "description": "Built-in edge type or custom type registered in flow.edgeTypes.",
+      "anyOf": [
+        {
+          "type": "string",
+          "enum": [
+            "default",
+            "bezier",
+            "straight",
+            "smoothstep",
+            "step"
+          ]
+        },
+        {
+          "type": "string",
+          "minLength": 1,
+          "not": {
+            "enum": [
+              "__proto__",
+              "constructor",
+              "prototype"
+            ]
+          }
+        }
+      ]
+    },
+    "animated": {
+      "type": "boolean"
+    },
+    "hidden": {
+      "type": "boolean"
+    },
+    "deletable": {
+      "type": "boolean"
+    },
+    "selectable": {
+      "type": "boolean"
+    },
+    "selected": {
+      "type": "boolean"
+    },
+    "floating": {
+      "type": "boolean"
+    },
+    "reconnecting": {
+      "type": "boolean"
+    },
+    "ariaLabel": {
+      "type": "string"
+    },
+    "zIndex": {
+      "type": "number"
+    },
+    "interactionWidth": {
+      "type": "number",
+      "minimum": 0
+    },
+    "className": {
+      "type": "string",
+      "pattern": "^\\s*(?:[A-Za-z_-][A-Za-z0-9_-]*(?:\\s+[A-Za-z_-][A-Za-z0-9_-]*)*)?\\s*$"
+    },
+    "label": {
+      "oneOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "number"
+        },
+        {
+          "type": "null"
+        },
+        {
+          "$ref": "#/$defs/edgeLabelDescriptor"
+        }
+      ]
+    },
+    "markerStart": {
+      "$ref": "#/$defs/edgeMarker"
+    },
+    "markerEnd": {
+      "$ref": "#/$defs/edgeMarker"
+    },
+    "data": {
+      "type": "object",
+      "additionalProperties": true
+    },
+    "style": {
+      "$ref": "#/$defs/edgeStyle"
+    }
+  }
+}

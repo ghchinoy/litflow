@@ -1,0 +1,32 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://litflow.dev/schemas/flow.schema.json",
+  "title": "LitFlow Graph Snapshot",
+  "description": "Complete serializable LitFlow graph snapshot produced by toObject() and accepted by fromObject().",
+  "type": "object",
+  "required": [
+    "nodes",
+    "edges",
+    "viewport"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "nodes": {
+      "type": "array",
+      "description": "Nodes in the flow graph.",
+      "items": {
+        "$ref": "./node.schema.json"
+      }
+    },
+    "edges": {
+      "type": "array",
+      "description": "Edges connecting nodes in the flow graph.",
+      "items": {
+        "$ref": "./edge.schema.json"
+      }
+    },
+    "viewport": {
+      "$ref": "./viewport.schema.json"
+    }
+  }
+}

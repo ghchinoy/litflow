@@ -738,6 +738,229 @@
     },
     {
       "kind": "javascript-module",
+      "path": "src/lit-custom-node.ts",
+      "declarations": [
+        {
+          "kind": "class",
+          "description": "Typed Light DOM base class for LitFlow custom nodes.\n\nProvides Light DOM rendering for `@xyflow/system` compatibility, reflected\n`data-id` and state attributes, all nine properties injected by `<lit-flow>`,\nand an `emitDataChange()` helper for immutable node data updates.",
+          "name": "LitFlowCustomNodeBase",
+          "members": [
+            {
+              "kind": "field",
+              "name": "_data",
+              "type": {
+                "text": "TData"
+              },
+              "privacy": "private",
+              "default": "{}"
+            },
+            {
+              "kind": "field",
+              "name": "nodeId",
+              "type": {
+                "text": "string"
+              },
+              "default": "''",
+              "attribute": "data-id",
+              "reflects": true
+            },
+            {
+              "kind": "field",
+              "name": "data",
+              "type": {
+                "text": "TData"
+              },
+              "attribute": "data"
+            },
+            {
+              "kind": "field",
+              "name": "label",
+              "type": {
+                "text": "string"
+              },
+              "default": "''",
+              "attribute": "label"
+            },
+            {
+              "kind": "field",
+              "name": "type",
+              "type": {
+                "text": "string"
+              },
+              "default": "'default'",
+              "attribute": "type",
+              "reflects": true
+            },
+            {
+              "kind": "field",
+              "name": "selected",
+              "type": {
+                "text": "boolean"
+              },
+              "default": "false",
+              "attribute": "selected",
+              "reflects": true
+            },
+            {
+              "kind": "field",
+              "name": "resizable",
+              "type": {
+                "text": "boolean"
+              },
+              "default": "false",
+              "attribute": "resizable",
+              "reflects": true
+            },
+            {
+              "kind": "field",
+              "name": "collapsed",
+              "type": {
+                "text": "boolean"
+              },
+              "default": "false",
+              "attribute": "collapsed",
+              "reflects": true
+            },
+            {
+              "kind": "field",
+              "name": "editing",
+              "type": {
+                "text": "boolean"
+              },
+              "default": "false",
+              "attribute": "editing",
+              "reflects": true
+            },
+            {
+              "kind": "field",
+              "name": "orientation",
+              "type": {
+                "text": "'vertical' | 'horizontal'"
+              },
+              "default": "'vertical'",
+              "attribute": "orientation",
+              "reflects": true
+            },
+            {
+              "kind": "method",
+              "name": "emitDataChange",
+              "return": {
+                "type": {
+                  "text": "boolean"
+                }
+              },
+              "parameters": [
+                {
+                  "name": "patch",
+                  "type": {
+                    "text": "Partial<TData>"
+                  }
+                }
+              ],
+              "description": "Dispatches a bubbling, composed `node-data-change` event handled by\n`<lit-flow>` via `updateNodeData()`. No-op when `nodeId` is empty."
+            }
+          ],
+          "events": [
+            {
+              "name": "node-data-change",
+              "type": {
+                "text": "CustomEvent"
+              }
+            }
+          ],
+          "attributes": [
+            {
+              "name": "data-id",
+              "type": {
+                "text": "string"
+              },
+              "default": "''",
+              "fieldName": "nodeId"
+            },
+            {
+              "name": "data",
+              "type": {
+                "text": "TData"
+              },
+              "fieldName": "data"
+            },
+            {
+              "name": "label",
+              "type": {
+                "text": "string"
+              },
+              "default": "''",
+              "fieldName": "label"
+            },
+            {
+              "name": "type",
+              "type": {
+                "text": "string"
+              },
+              "default": "'default'",
+              "fieldName": "type"
+            },
+            {
+              "name": "selected",
+              "type": {
+                "text": "boolean"
+              },
+              "default": "false",
+              "fieldName": "selected"
+            },
+            {
+              "name": "resizable",
+              "type": {
+                "text": "boolean"
+              },
+              "default": "false",
+              "fieldName": "resizable"
+            },
+            {
+              "name": "collapsed",
+              "type": {
+                "text": "boolean"
+              },
+              "default": "false",
+              "fieldName": "collapsed"
+            },
+            {
+              "name": "editing",
+              "type": {
+                "text": "boolean"
+              },
+              "default": "false",
+              "fieldName": "editing"
+            },
+            {
+              "name": "orientation",
+              "type": {
+                "text": "'vertical' | 'horizontal'"
+              },
+              "default": "'vertical'",
+              "fieldName": "orientation"
+            }
+          ],
+          "superclass": {
+            "name": "LitElement",
+            "package": "lit"
+          },
+          "customElement": true
+        }
+      ],
+      "exports": [
+        {
+          "kind": "js",
+          "name": "LitFlowCustomNodeBase",
+          "declaration": {
+            "name": "LitFlowCustomNodeBase",
+            "module": "src/lit-custom-node.ts"
+          }
+        }
+      ]
+    },
+    {
+      "kind": "javascript-module",
       "path": "src/lit-edge.ts",
       "declarations": [
         {
@@ -1018,6 +1241,10 @@
             {
               "description": "Default stroke color of graph edges.",
               "name": "--lit-flow-edge-stroke"
+            },
+            {
+              "description": "Stroke color of graph edges on pointer hover.",
+              "name": "--lit-flow-edge-hover-stroke"
             },
             {
               "description": "Stroke color of selected graph edges.",
@@ -1402,7 +1629,7 @@
               "type": {
                 "text": "Record<string, string>"
               },
-              "default": "{ default: 'lit-node', input: 'lit-node', output: 'lit-node', group: 'lit-group-node', }",
+              "default": "{...DEFAULT_NODE_TYPES}",
               "description": "Registry mapping `node.type` keys to custom element tag names.",
               "attribute": "nodeTypes"
             },
@@ -1989,6 +2216,42 @@
             },
             {
               "kind": "field",
+              "name": "_connectionErrorMessage",
+              "type": {
+                "text": "string"
+              },
+              "privacy": "private",
+              "default": "''"
+            },
+            {
+              "kind": "field",
+              "name": "_connectionErrorTimer",
+              "type": {
+                "text": "ReturnType<typeof setTimeout> | null"
+              },
+              "privacy": "private",
+              "default": "null"
+            },
+            {
+              "kind": "field",
+              "name": "_connectionErrorShakeTimer",
+              "type": {
+                "text": "ReturnType<typeof setTimeout> | null"
+              },
+              "privacy": "private",
+              "default": "null"
+            },
+            {
+              "kind": "field",
+              "name": "_connectionErrorHandle",
+              "type": {
+                "text": "HTMLElement | null"
+              },
+              "privacy": "private",
+              "default": "null"
+            },
+            {
+              "kind": "field",
               "name": "_reconnectingEdgeId",
               "type": {
                 "text": "string | null"
@@ -2473,6 +2736,11 @@
               "kind": "method",
               "name": "_notifySelectionChange",
               "privacy": "private"
+            },
+            {
+              "kind": "method",
+              "name": "selectAll",
+              "description": "Selects all visible (non-hidden) nodes and edges, emitting `nodes-change`,\n`edges-change`, and `selection-change` events and announcing the selection."
             },
             {
               "kind": "method",
@@ -3070,15 +3338,27 @@
             {
               "kind": "method",
               "name": "fromObject",
+              "return": {
+                "type": {
+                  "text": "FlowValidationResult | undefined"
+                }
+              },
               "parameters": [
                 {
                   "name": "snapshot",
                   "type": {
                     "text": "Partial<LitFlowObject>"
                   }
+                },
+                {
+                  "name": "options",
+                  "optional": true,
+                  "type": {
+                    "text": "FromObjectOptions"
+                  }
                 }
               ],
-              "description": "Restores `nodes`, `edges`, and `viewport` from a snapshot produced by `toObject()`."
+              "description": "Restores `nodes`, `edges`, and `viewport` from a snapshot produced by `toObject()`.\nPass `{ validate: true }` (or `ValidateFlowOptions`) to emit structured\nvalidation diagnostics through `FlowDiagnostics` (`flow-error` events)."
             },
             {
               "kind": "method",
@@ -3609,6 +3889,19 @@
                   "optional": true,
                   "type": {
                     "text": "{syncDom?: boolean}"
+                  }
+                }
+              ]
+            },
+            {
+              "kind": "method",
+              "name": "_onNodeDataChange",
+              "privacy": "private",
+              "parameters": [
+                {
+                  "name": "e",
+                  "type": {
+                    "text": "Event"
                   }
                 }
               ]
@@ -4348,6 +4641,79 @@
             },
             {
               "kind": "method",
+              "name": "_clearConnectCandidates",
+              "privacy": "private"
+            },
+            {
+              "kind": "method",
+              "name": "_markConnectCandidates",
+              "privacy": "private",
+              "parameters": [
+                {
+                  "name": "origin",
+                  "type": {
+                    "text": "{\n    nodeId: string;\n    handleId?: string | null;\n    type: 'source' | 'target';\n  }"
+                  }
+                }
+              ]
+            },
+            {
+              "kind": "method",
+              "name": "_findHandleElement",
+              "privacy": "private",
+              "return": {
+                "type": {
+                  "text": "HTMLElement | null"
+                }
+              },
+              "parameters": [
+                {
+                  "name": "nodeId",
+                  "type": {
+                    "text": "string"
+                  }
+                },
+                {
+                  "name": "handleId",
+                  "type": {
+                    "text": "string | null | undefined"
+                  }
+                },
+                {
+                  "name": "type",
+                  "type": {
+                    "text": "'source' | 'target'"
+                  }
+                }
+              ]
+            },
+            {
+              "kind": "method",
+              "name": "_clearConnectionErrorFeedback",
+              "privacy": "private"
+            },
+            {
+              "kind": "method",
+              "name": "_showConnectionError",
+              "privacy": "private",
+              "parameters": [
+                {
+                  "name": "message",
+                  "type": {
+                    "text": "string"
+                  }
+                },
+                {
+                  "name": "rejectedHandleEl",
+                  "optional": true,
+                  "type": {
+                    "text": "HTMLElement | null"
+                  }
+                }
+              ]
+            },
+            {
+              "kind": "method",
               "name": "_clearPendingConnect",
               "privacy": "private"
             },
@@ -4359,7 +4725,14 @@
                 {
                   "name": "connection",
                   "type": {
-                    "text": "{\n    source: string;\n    sourceHandle?: string | null;\n    target: string;\n    targetHandle?: string | null;\n  }"
+                    "text": "{\n      source: string;\n      sourceHandle?: string | null;\n      target: string;\n      targetHandle?: string | null;\n    }"
+                  }
+                },
+                {
+                  "name": "rejectedHandleEl",
+                  "optional": true,
+                  "type": {
+                    "text": "HTMLElement | null"
                   }
                 }
               ]
@@ -4372,7 +4745,14 @@
                 {
                   "name": "connection",
                   "type": {
-                    "text": "{\n    source: string;\n    sourceHandle?: string | null;\n    target: string;\n    targetHandle?: string | null;\n  }"
+                    "text": "{\n      source: string;\n      sourceHandle?: string | null;\n      target: string;\n      targetHandle?: string | null;\n    }"
+                  }
+                },
+                {
+                  "name": "rejectedHandleEl",
+                  "optional": true,
+                  "type": {
+                    "text": "HTMLElement | null"
                   }
                 }
               ]
@@ -4974,6 +5354,20 @@
               "description": "Dispatched when an automatic layout pass finishes."
             },
             {
+              "name": "node-drag-start",
+              "type": {
+                "text": "CustomEvent<{event: MouseEvent | TouchEvent, node: NodeBase, nodes: NodeBase[]}>"
+              },
+              "description": "Dispatched when dragging one or more nodes begins."
+            },
+            {
+              "name": "node-drag-stop",
+              "type": {
+                "text": "CustomEvent<{event: MouseEvent | TouchEvent, node: NodeBase, nodes: NodeBase[]}>"
+              },
+              "description": "Dispatched when dragging one or more nodes ends."
+            },
+            {
               "name": "connect-start",
               "type": {
                 "text": "CustomEvent<{event: MouseEvent | TouchEvent, nodeId: string | null, handleId: string | null, handleType: 'source' | 'target' | null}>"
@@ -5155,7 +5549,7 @@
               "type": {
                 "text": "Record<string, string>"
               },
-              "default": "{ default: 'lit-node', input: 'lit-node', output: 'lit-node', group: 'lit-group-node', }",
+              "default": "{...DEFAULT_NODE_TYPES}",
               "description": "Registry mapping `node.type` keys to custom element tag names.",
               "fieldName": "nodeTypes"
             },
@@ -5642,6 +6036,46 @@
         }
       ],
       "exports": [
+        {
+          "kind": "js",
+          "name": "GroupSize",
+          "declaration": {
+            "name": "GroupSize",
+            "module": "./flow-contract"
+          }
+        },
+        {
+          "kind": "js",
+          "name": "LitFlowEdge",
+          "declaration": {
+            "name": "LitFlowEdge",
+            "module": "./flow-contract"
+          }
+        },
+        {
+          "kind": "js",
+          "name": "LitFlowNode",
+          "declaration": {
+            "name": "LitFlowNode",
+            "module": "./flow-contract"
+          }
+        },
+        {
+          "kind": "js",
+          "name": "LitFlowObject",
+          "declaration": {
+            "name": "LitFlowObject",
+            "module": "./flow-contract"
+          }
+        },
+        {
+          "kind": "js",
+          "name": "ParentPadding",
+          "declaration": {
+            "name": "ParentPadding",
+            "module": "./flow-contract"
+          }
+        },
         {
           "kind": "js",
           "name": "PanOnScrollMode",
