@@ -2,6 +2,23 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.13.0] - 2027-01-01
+
+### Added
+- **Composed Pointer & Hover Events (`#22`)**: Added bubbling, composed `node-*`, `edge-*`, and `pane-*` pointer, hover, double-click, and `contextmenu` events on `<lit-flow>`, plus the `examples/keyhive-inspector/` showcase.
+- **Multigraph Routing, Self-Loops, & Sanitized Edge Styling (`#24`)**: Added built-in parallel/bidirectional edge separation, self-loop routing scaled outside node bounds, sanitized `edge.style`/`edge.className`, Shadow DOM parts, matching marker colors, and the `examples/authority-multigraph/` showcase.
+- **Pluggable `LayoutAdapter` Registry & Compound Dagre (`#25`)**: Added `LayoutAdapter`, `LayoutContext`, `LayoutOptions`, and `LayoutResult` exports, custom async adapter execution with abort/cancellation, compound Dagre layout support for nested `parentId` subflows, and the `examples/layout-adapters/` showcase.
+- **WCAG 2.2 Target Sizes & Single-Pointer Controls (`#26`)**: Expanded `<lit-handle>` host target boxes (`>= 24×24px` under zoom-out), added directional pan and multi-select controls in `<lit-controls>`, click-to-center in `<lit-minimap>`, single-pointer Move/Resize toolbar actions, and `addNodeFromPalette()`.
+- **Palette Click Wiring (`#20`)**: Wired `palette-add-node` listeners in `examples/drag-and-drop/` and `examples/overview/` with E2E coverage.
+- **Release Checksums & Build Provenance (`#18`)**: Generated `SHA256SUMS` and attached `actions/attest-build-provenance@v4` attestations in `.github/workflows/release.yml`.
+
+### Changed
+- **Shared Reusable Verification Workflow (`#17`)**: Extracted `.github/workflows/verify.yml` so both `ci.yml` and `release.yml` run the full `build`, `unit-lint`, `e2e`, and `docs` stages.
+- **Strict ESLint Across All Extensions (`#19`, `#21`)**: Switched `lint`/`fix` to `eslint . --max-warnings=0`, restored `@typescript-eslint/no-floating-promises`, `@typescript-eslint/no-unused-vars: error`, and `eqeqeq: error`, and fixed floating promises in `src/lit-controls.ts` and `src/lit-flow.ts`.
+
+### Fixed
+- **Defensive Setters, Node Error States, & Designer JSON Validation (`#23`)**: Hardened `nodes`/`edges` setters against nullish and non-object entries, added error/empty states in `LitGeminiImageNode`, `LitGeminiPromptNode`, and `LitSchemaNode`, and validated Designer JSON schema and clipboard rejections.
+
 ## [0.12.0] - 2027-01-01
 
 ### Removed
