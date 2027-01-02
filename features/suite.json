@@ -1,0 +1,266 @@
+{
+  "name": "litflow-bdd-visual",
+  "description": "Riptide Gherkin semantic visual craft & live-site audit suite for LitFlow (https://litflow.dev), complementing deterministic Playwright CI tests.",
+  "location": "global",
+  "models": [
+    "gemini-helium"
+  ],
+  "thinking_levels": [
+    "LOW"
+  ],
+  "default_max_turns": 10,
+  "use_axt": true,
+  "markdown_output": "sessions/litflow-bdd-results.md",
+  "json_output": "sessions/litflow-bdd-results.json",
+  "junit_output": "sessions/litflow-bdd-results.xml",
+  "invariants": {
+    "enabled": true,
+    "no_uncaught_exceptions": true,
+    "no_console_errors": true,
+    "no_secret_leaks": true,
+    "predicates": [
+      {
+        "name": "litflow_mounted_with_nodes",
+        "kind": "eventually",
+        "js_expr": "(() => { try { const f = document.querySelector('lit-flow'); return Boolean(f && f.shadowRoot && f.shadowRoot.querySelector('.xyflow__node')); } catch { return false; } })()",
+        "within_turns": 4
+      }
+    ]
+  },
+  "scenarios": [
+    {
+      "id": "auto_layout_lr",
+      "name": "Auto-layout arranges 7 nodes left-to-right cleanly",
+      "feature": "examples-visual.feature",
+      "scenario": "Auto-layout arranges 7 nodes left-to-right cleanly",
+      "max_turns": 8,
+      "use_testserver": false,
+      "assertions": {
+        "expected_outcomes": [
+          "goal_achieved"
+        ]
+      }
+    },
+    {
+      "id": "org_chart_tb",
+      "name": "Org chart renders top-down hierarchy from CEO",
+      "feature": "examples-visual.feature",
+      "scenario": "Org chart renders top-down hierarchy from CEO",
+      "max_turns": 8,
+      "use_testserver": false,
+      "assertions": {
+        "expected_outcomes": [
+          "goal_achieved"
+        ]
+      }
+    },
+    {
+      "id": "designer_resizer_initial",
+      "name": "Designer resizer hides toolbar and resizer before selection",
+      "feature": "examples-visual.feature",
+      "scenario": "Designer resizer hides toolbar and resizer before selection",
+      "max_turns": 8,
+      "use_testserver": false,
+      "assertions": {
+        "expected_outcomes": [
+          "goal_achieved"
+        ]
+      }
+    },
+    {
+      "id": "designer_resizer_drag",
+      "name": "Designer resizer reveals toolbar on click and resizes smoothly",
+      "feature": "examples-visual.feature",
+      "scenario": "Designer resizer reveals toolbar on click and resizes smoothly",
+      "max_turns": 12,
+      "use_testserver": false,
+      "assertions": {
+        "expected_outcomes": [
+          "goal_achieved"
+        ]
+      }
+    },
+    {
+      "id": "schema_node_runner",
+      "name": "Schema node connects horizontally and executes simulated Gemini flow",
+      "feature": "examples-visual.feature",
+      "scenario": "Schema node connects horizontally and executes simulated Gemini flow",
+      "max_turns": 10,
+      "use_testserver": false,
+      "assertions": {
+        "expected_outcomes": [
+          "goal_achieved"
+        ]
+      }
+    },
+    {
+      "id": "edge_markers",
+      "name": "Edge markers distinguish open chevron, closed triangle, and bidirectional arrows",
+      "feature": "examples-visual.feature",
+      "scenario": "Edge markers distinguish open chevron, closed triangle, and bidirectional arrows",
+      "max_turns": 8,
+      "use_testserver": false,
+      "assertions": {
+        "expected_outcomes": [
+          "goal_achieved"
+        ]
+      }
+    },
+    {
+      "id": "multiple_handles",
+      "name": "Multiple handles routes Source A to Input A and Source B to Input B separately",
+      "feature": "examples-visual.feature",
+      "scenario": "Multiple handles routes Source A to Input A and Source B to Input B separately",
+      "max_turns": 8,
+      "use_testserver": false,
+      "assertions": {
+        "expected_outcomes": [
+          "goal_achieved"
+        ]
+      }
+    },
+    {
+      "id": "overview_showcase",
+      "name": "Overview showcase renders top-to-bottom flow with subflow and Gemini nodes",
+      "feature": "examples-visual.feature",
+      "scenario": "Overview showcase renders top-to-bottom flow with subflow and Gemini nodes",
+      "max_turns": 8,
+      "use_testserver": false,
+      "assertions": {
+        "expected_outcomes": [
+          "goal_achieved"
+        ]
+      }
+    },
+    {
+      "id": "inspector_designer",
+      "name": "Inspector Designer renders three-pane authoring layout cleanly",
+      "feature": "examples-visual.feature",
+      "scenario": "Inspector Designer renders three-pane authoring layout cleanly",
+      "max_turns": 8,
+      "use_testserver": false,
+      "assertions": {
+        "expected_outcomes": [
+          "goal_achieved"
+        ]
+      }
+    },
+    {
+      "id": "theming_dark",
+      "name": "Theming showcase switches cleanly to Material 3 Dark mode",
+      "feature": "examples-visual.feature",
+      "scenario": "Theming showcase switches cleanly to Material 3 Dark mode",
+      "max_turns": 10,
+      "use_testserver": false,
+      "assertions": {
+        "expected_outcomes": [
+          "goal_achieved"
+        ]
+      }
+    },
+    {
+      "id": "validation_showcase",
+      "name": "Connection validation showcase displays allowed and locked targets clearly",
+      "feature": "examples-visual.feature",
+      "scenario": "Connection validation showcase displays allowed and locked targets clearly",
+      "max_turns": 8,
+      "use_testserver": false,
+      "assertions": {
+        "expected_outcomes": [
+          "goal_achieved"
+        ]
+      }
+    },
+    {
+      "id": "floating_edges",
+      "name": "Floating edges routes cleanly to circular and rectangular perimeters",
+      "feature": "examples-visual.feature",
+      "scenario": "Floating edges routes cleanly to circular and rectangular perimeters",
+      "max_turns": 8,
+      "use_testserver": false,
+      "assertions": {
+        "expected_outcomes": [
+          "goal_achieved"
+        ]
+      }
+    },
+    {
+      "id": "layout_adapters_binary",
+      "name": "Layout adapters switches from Compound Dagre to Binary Tree cleanly",
+      "feature": "examples-visual.feature",
+      "scenario": "Layout adapters switches from Compound Dagre to Binary Tree cleanly",
+      "max_turns": 10,
+      "use_testserver": false,
+      "assertions": {
+        "expected_outcomes": [
+          "goal_achieved"
+        ]
+      }
+    },
+    {
+      "id": "authority_multigraph",
+      "name": "Authority multigraph separates parallel edges and capability states visually",
+      "feature": "examples-visual.feature",
+      "scenario": "Authority multigraph separates parallel edges and capability states visually",
+      "max_turns": 8,
+      "use_testserver": false,
+      "assertions": {
+        "expected_outcomes": [
+          "goal_achieved"
+        ]
+      }
+    },
+    {
+      "id": "causal_encryption_collapse",
+      "name": "Causal encryption DAG renders nested groups and collapses cleanly",
+      "feature": "examples-visual.feature",
+      "scenario": "Causal encryption DAG renders nested groups and collapses cleanly",
+      "max_turns": 10,
+      "use_testserver": false,
+      "assertions": {
+        "expected_outcomes": [
+          "goal_achieved"
+        ]
+      }
+    },
+    {
+      "id": "keyhive_beekem_paths",
+      "name": "Keyhive BeeKEM walkthrough advances steps with path emphasis",
+      "feature": "examples-visual.feature",
+      "scenario": "Keyhive BeeKEM walkthrough advances steps with path emphasis",
+      "max_turns": 10,
+      "use_testserver": false,
+      "assertions": {
+        "expected_outcomes": [
+          "goal_achieved"
+        ]
+      }
+    },
+    {
+      "id": "keyhive_inspector",
+      "name": "Keyhive inspector switches between BeeKEM and Keyline views cleanly",
+      "feature": "examples-visual.feature",
+      "scenario": "Keyhive inspector switches between BeeKEM and Keyline views cleanly",
+      "max_turns": 10,
+      "use_testserver": false,
+      "assertions": {
+        "expected_outcomes": [
+          "goal_achieved"
+        ]
+      }
+    },
+    {
+      "id": "gemini_workflow_drawer",
+      "name": "Gemini workflow opens the Pluggable Runner Contract snippets drawer cleanly",
+      "feature": "examples-visual.feature",
+      "scenario": "Gemini workflow opens the Pluggable Runner Contract snippets drawer cleanly",
+      "max_turns": 10,
+      "use_testserver": false,
+      "assertions": {
+        "expected_outcomes": [
+          "goal_achieved"
+        ]
+      }
+    }
+  ]
+}
