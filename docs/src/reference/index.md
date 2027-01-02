@@ -135,6 +135,8 @@ Import only the optional custom elements your application uses:
 | `highlightedNodeIds` | - | `readonly string[] \| ReadonlySet<string>` | `[]` | Declarative set or array of node IDs to emphasize while dimming other nodes. |
 | `highlightedEdgeIds` | - | `readonly string[] \| ReadonlySet<string>` | `[]` | Declarative set or array of edge IDs to emphasize while dimming other edges. |
 | `edgeRouting` | `edge-routing` | `EdgeRoutingMode` | `'handles'` | Default edge anchor geometry (`'handles'` anchors to ports; `'floating'` routes dynamically to node perimeters). |
+| `onlyRenderVisibleElements` | `only-render-visible-elements` | `boolean` | `false` | When `true`, only mounts nodes and edges intersecting the padded viewport (plus pinned interactive elements) using a spatial grid index. |
+| `viewportPadding` | `viewport-padding` | `number` | `200` | Overscan margin in screen pixels added around the viewport when `onlyRenderVisibleElements` is enabled. |
 <!-- API-REF:LIT-FLOW-PROPERTIES:END -->
 
 ## Methods

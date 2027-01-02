@@ -126,7 +126,7 @@ describe('Custom Elements Manifest (custom-elements.json)', () => {
       }
     }
 
-    expect(attrCount).toBe(151);
+    expect(attrCount).toBe(153);
     expect(slotCount).toBe(5);
     expect(partCount).toBe(8);
 
