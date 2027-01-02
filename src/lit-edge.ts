@@ -1,4 +1,5 @@
 import {
+  LitElement,
   css,
   nothing,
   svg,
@@ -8,7 +9,6 @@ import {
 import {customElement, property} from 'lit/decorators.js';
 import {styleMap, type StyleInfo} from 'lit/directives/style-map.js';
 import {getBezierPath, Position, type EdgeBase} from '@xyflow/system';
-import {SignalLitElement} from './signal-lit-element';
 
 export interface BaseEdgeOptions {
   /** Optional DOM id for the visible SVG path element */
@@ -206,7 +206,7 @@ export const BaseEdge = renderBaseEdge;
  * HTML custom elements cannot be upgraded directly inside an `<svg>` namespace.
  */
 @customElement('lit-edge')
-export class LitEdge extends SignalLitElement {
+export class LitEdge extends LitElement {
   static styles = css`
     :host {
       display: contents;

@@ -2539,4 +2539,153 @@ test.describe('Deep behavioral & regression tests', () => {
 
     assertClean();
   });
+
+  test('shared responsive stylesheet fixes mobile 390x844 layout across validation, drag-and-drop, overview, dynamic-interactivity, and authority-multigraph', async ({
+    page,
+  }) => {
+    const assertClean = attachInvariants(page);
+    await page.setViewportSize({width: 390, height: 844});
+
+    const rectsIntersect = (
+      a: {left: number; right: number; top: number; bottom: number},
+      b: {left: number; right: number; top: number; bottom: number},
+    ) =>
+      a.left < b.right &&
+      a.right > b.left &&
+      a.top < b.bottom &&
+      a.bottom > b.top;
+
+    const getCanvasAndOverlayMetrics = () =>
+      page.evaluate(() => {
+        const flow = document.querySelector('lit-flow')!;
+        const flowRect = flow.getBoundingClientRect();
+        const controls = flow.shadowRoot?.querySelector('lit-controls');
+        const minimap = flow.shadowRoot?.querySelector('lit-minimap');
+        const controlsRect = controls?.getBoundingClientRect() ?? null;
+        const minimapRect = minimap?.getBoundingClientRect() ?? null;
+        return {
+          scrollWidth: document.documentElement.scrollWidth,
+          clientWidth: document.documentElement.clientWidth,
+          flow: {
+            width: Math.round(flowRect.width),
+            height: Math.round(flowRect.height),
+          },
+          controls: controlsRect
+            ? {
+                left: controlsRect.left,
+                right: controlsRect.right,
+                top: controlsRect.top,
+                bottom: controlsRect.bottom,
+                width: controlsRect.width,
+                height: controlsRect.height,
+              }
+            : null,
+          minimap: minimapRect
+            ? {
+                left: minimapRect.left,
+                right: minimapRect.right,
+                top: minimapRect.top,
+                bottom: minimapRect.bottom,
+                width: minimapRect.width,
+                height: minimapRect.height,
+              }
+            : null,
+        };
+      });
+
+    // 1. validation: full-width canvas >= 350x380, log panel stacked below
+    await page.goto('/examples/validation/index.html');
+    await page.waitForTimeout(350);
+    const valMetrics = await getCanvasAndOverlayMetrics();
+    expect(valMetrics.scrollWidth).toBeLessThanOrEqual(
+      valMetrics.clientWidth + 1,
+    );
+    expect(valMetrics.flow.width).toBeGreaterThanOrEqual(350);
+    expect(valMetrics.flow.height).toBeGreaterThanOrEqual(380);
+
+    // 2. drag-and-drop: full-width canvas >= 350x380, minimap hidden on <=420px
+    await page.goto('/examples/drag-and-drop/index.html');
+    await page.waitForTimeout(350);
+    const dndMetrics = await getCanvasAndOverlayMetrics();
+    expect(dndMetrics.scrollWidth).toBeLessThanOrEqual(
+      dndMetrics.clientWidth + 1,
+    );
+    expect(dndMetrics.flow.width).toBeGreaterThanOrEqual(350);
+    expect(dndMetrics.flow.height).toBeGreaterThanOrEqual(380);
+    expect(dndMetrics.minimap).toBeNull();
+
+    // 3. overview: full-width canvas >= 350x380, minimap unchecked by default on <=420px
+    await page.goto('/examples/overview/index.html');
+    await page.waitForTimeout(400);
+    const overviewMetrics = await getCanvasAndOverlayMetrics();
+    expect(overviewMetrics.scrollWidth).toBeLessThanOrEqual(
+      overviewMetrics.clientWidth + 1,
+    );
+    expect(overviewMetrics.flow.width).toBeGreaterThanOrEqual(350);
+    expect(overviewMetrics.flow.height).toBeGreaterThanOrEqual(380);
+    expect(overviewMetrics.minimap).toBeNull();
+    expect(await page.isChecked('#toggle-minimap')).toBe(false);
+
+    // 4. dynamic-interactivity: all 5 toolbar buttons and back link fit inside 390px
+    await page.goto('/examples/dynamic-interactivity/index.html');
+    await page.waitForTimeout(350);
+    const dynMetrics = await getCanvasAndOverlayMetrics();
+    expect(dynMetrics.scrollWidth).toBeLessThanOrEqual(
+      dynMetrics.clientWidth + 1,
+    );
+    expect(dynMetrics.flow.width).toBeGreaterThanOrEqual(350);
+    expect(dynMetrics.flow.height).toBeGreaterThanOrEqual(380);
+
+    const toolbarItems = await page.evaluate(() => {
+      const els = Array.from(
+        document.querySelectorAll<HTMLElement>(
+          '.toolbar .back-link, .toolbar button',
+        ),
+      );
+      return els.map((el) => {
+        const r = el.getBoundingClientRect();
+        return {
+          text: (el.textContent || '').trim(),
+          left: r.left,
+          right: r.right,
+          width: r.width,
+          height: r.height,
+        };
+      });
+    });
+    expect(toolbarItems).toHaveLength(6);
+    for (const item of toolbarItems) {
+      expect(item.left, `${item.text} left`).toBeGreaterThanOrEqual(0);
+      expect(item.right, `${item.text} right`).toBeLessThanOrEqual(390);
+      expect(item.width, `${item.text} width`).toBeGreaterThan(0);
+      expect(item.height, `${item.text} height`).toBeGreaterThan(0);
+    }
+
+    // 5. authority-multigraph: .legend does not intersect lit-controls and shows all 5 capability states
+    await page.goto('/examples/authority-multigraph/index.html');
+    await page.waitForTimeout(400);
+    const authMetrics = await getCanvasAndOverlayMetrics();
+    expect(authMetrics.scrollWidth).toBeLessThanOrEqual(
+      authMetrics.clientWidth + 1,
+    );
+    expect(authMetrics.flow.width).toBeGreaterThanOrEqual(350);
+    expect(authMetrics.flow.height).toBeGreaterThanOrEqual(380);
+    expect(authMetrics.controls).not.toBeNull();
+
+    const legendInfo = await page.evaluate(() => {
+      const legend = document.querySelector('.legend')!;
+      const r = legend.getBoundingClientRect();
+      const items = Array.from(legend.querySelectorAll('.legend-item')).map(
+        (el) => (el.textContent || '').trim(),
+      );
+      return {
+        rect: {left: r.left, right: r.right, top: r.top, bottom: r.bottom},
+        items,
+      };
+    });
+    expect(legendInfo.items).toHaveLength(5);
+    expect(rectsIntersect(legendInfo.rect, authMetrics.controls!)).toBe(false);
+
+    assertClean();
+  });
 });
