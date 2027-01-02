@@ -83,7 +83,7 @@ export class GroupNode extends LitElement {
             type="button"
             aria-expanded="${this.collapsed ? 'false' : 'true'}"
             @click="${this._toggleCollapse}"
-            style="font-size: 10px; cursor: pointer; padding: 2px 8px; border-radius: 4px; border: 1px solid #ccc; background: white;"
+            style="min-width: 24px; min-height: 24px; display: inline-flex; align-items: center; justify-content: center; box-sizing: border-box; font-size: 11px; line-height: 1; cursor: pointer; padding: 4px 10px; border-radius: 4px; border: 1px solid #ccc; background: white;"
           >
             ${this.collapsed ? 'Expand' : 'Collapse'}
           </button>

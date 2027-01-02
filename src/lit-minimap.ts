@@ -35,6 +35,7 @@ export class LitMinimap extends (
 
     svg {
       display: block;
+      cursor: pointer;
     }
 
     .minimap-node {
@@ -83,6 +84,8 @@ export class LitMinimap extends (
   height = 0;
 
   private _minimapInstance?: XYMinimapInstance;
+  private _pointerDownPos: {x: number; y: number} | null = null;
+  private _lastViewBox = {x: 0, y: 0, width: 200, height: 150};
 
   private _cachedVersion = -1;
   private _cachedSize = -1;
@@ -248,6 +251,7 @@ export class LitMinimap extends (
         const boundingRect = getBoundsOfRects(currentBounds, viewBB);
         const {offset, x, y, width, height} =
           this._computeViewBox(boundingRect);
+        this._lastViewBox = {x, y, width, height};
         svgEl.setAttribute('viewBox', `${x} ${y} ${width} ${height}`);
         const maskEl = svgEl.querySelector('.minimap-mask');
         if (maskEl) {
@@ -316,6 +320,45 @@ export class LitMinimap extends (
       : viewBB;
   }
 
+  private _onSvgPointerDown(e: PointerEvent) {
+    this._pointerDownPos = {x: e.clientX, y: e.clientY};
+  }
+
+  private _onSvgPointerUp(e: PointerEvent) {
+    const down = this._pointerDownPos;
+    this._pointerDownPos = null;
+    if (!down || !this.panZoom) return;
+
+    const moved = Math.hypot(e.clientX - down.x, e.clientY - down.y);
+    if (moved >= 5) return;
+
+    const svgEl = e.currentTarget as SVGSVGElement | null;
+    if (!svgEl) return;
+    const svgRect = svgEl.getBoundingClientRect();
+    const rectWidth = svgRect.width || 200;
+    const rectHeight = svgRect.height || 150;
+    const relX = (e.clientX - svgRect.left) / rectWidth;
+    const relY = (e.clientY - svgRect.top) / rectHeight;
+
+    const {x: vbX, y: vbY, width: vbW, height: vbH} = this._lastViewBox;
+    const flowX = vbX + relX * vbW;
+    const flowY = vbY + relY * vbH;
+
+    const t = this._getCurrentTransform();
+    const zoom = t[2] || 1;
+    const nextX = this.width / 2 - flowX * zoom;
+    const nextY = this.height / 2 - flowY * zoom;
+
+    void this.panZoom.setViewport({x: nextX, y: nextY, zoom});
+    this.dispatchEvent(
+      new CustomEvent('minimap-pan', {
+        detail: {x: flowX, y: flowY},
+        bubbles: true,
+        composed: true,
+      }),
+    );
+  }
+
   render() {
     const boundingRect = this._getBoundingRect();
     const t = this._getCurrentTransform();
@@ -328,14 +371,17 @@ export class LitMinimap extends (
 
     const {elementWidth, elementHeight, offset, x, y, width, height} =
       this._computeViewBox(boundingRect);
+    this._lastViewBox = {x, y, width, height};
 
     return html`
       <svg
         role="region"
-        aria-label="Graph minimap"
+        aria-label="Graph minimap. Click to center viewport."
         width="${elementWidth}"
         height="${elementHeight}"
         viewBox="${x} ${y} ${width} ${height}"
+        @pointerdown="${this._onSvgPointerDown}"
+        @pointerup="${this._onSvgPointerUp}"
       >
         ${this._cachedRects.map(
           (r) => svg`

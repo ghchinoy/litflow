@@ -414,7 +414,7 @@ describe('LitNode and LitControls', () => {
       ></lit-controls>`,
     );
     const buttons = controls.shadowRoot?.querySelectorAll('button');
-    expect(buttons?.length).toBe(6);
+    expect(buttons?.length).toBe(11);
     buttons?.forEach((btn) => {
       expect(btn.getAttribute('type')).toBe('button');
       expect(btn.getAttribute('aria-label')).toBeTruthy();
@@ -903,7 +903,7 @@ describe('applyNodeChanges, applyEdgeChanges, snapToGrid, and selection', () => 
     const controlsToolbar =
       controls.shadowRoot?.querySelector('[role="toolbar"]');
     expect(controlsToolbar?.getAttribute('aria-label')).toBe('Canvas controls');
-    expect(controlsToolbar?.querySelectorAll('button').length).toBe(6);
+    expect(controlsToolbar?.querySelectorAll('button').length).toBe(11);
 
     const nodeToolbar = await fixture<
       HTMLElement & {label: string; updateComplete: Promise<boolean>}
@@ -3646,5 +3646,250 @@ describe('Standardized selection, marquee, cursor cues, inline editing, undo/red
     expect(controlled.nodes).toHaveLength(0);
     expect(controlled.canUndo).toBe(false);
     expect(controlled.undo()).toBe(false);
+  });
+});
+
+describe('WCAG 2.2 target size and single-pointer controls', () => {
+  test('publishes --lit-flow-zoom on .xyflow__viewport and renders accessible resize button', async () => {
+    const flow = await fixture<LitFlow>(html`<lit-flow></lit-flow>`);
+    flow.nodes = [
+      {
+        id: '1',
+        position: {x: 50, y: 50},
+        selected: true,
+        resizable: true,
+        data: {label: 'Box'},
+      } as any,
+    ];
+    await flow.updateComplete;
+
+    const viewport = flow.shadowRoot?.querySelector(
+      '.xyflow__viewport',
+    ) as HTMLElement;
+    expect(viewport.style.getPropertyValue('--lit-flow-zoom')).toBe('1');
+
+    flow.viewport = {x: 10, y: 20, zoom: 0.5};
+    expect(viewport.style.getPropertyValue('--lit-flow-zoom')).toBe('0.5');
+
+    const nodeEl = flow.shadowRoot?.querySelector(
+      '.xyflow__node[data-id="1"]',
+    ) as any;
+    await nodeEl.updateComplete;
+    const resizeBtn = nodeEl.querySelector(
+      'button.resize-handle',
+    ) as HTMLButtonElement;
+    expect(resizeBtn).not.toBeNull();
+    expect(resizeBtn.getAttribute('type')).toBe('button');
+    expect(resizeBtn.getAttribute('aria-label')).toContain('Resize node Box');
+
+    // Keyboard ArrowRight on resize handle resizes node via node-resize-step
+    const prevWidth = (flow.nodes[0] as any).width ?? 150;
+    resizeBtn.dispatchEvent(
+      new KeyboardEvent('keydown', {key: 'ArrowRight', bubbles: true}),
+    );
+    await flow.updateComplete;
+    expect((flow.nodes[0] as any).width).toBe(prevWidth + 20);
+  });
+
+  test('LitControls directional pan buttons and Multi-Select toggle work with LitFlow', async () => {
+    const flow = await fixture<LitFlow>(
+      html`<lit-flow show-controls></lit-flow>`,
+    );
+    flow.nodes = [
+      {id: 'a', position: {x: 0, y: 0}, data: {label: 'A'}},
+      {id: 'b', position: {x: 200, y: 0}, data: {label: 'B'}},
+    ];
+    await flow.updateComplete;
+
+    const controls = flow.shadowRoot?.querySelector(
+      'lit-controls',
+    ) as LitControls;
+    const panRight = controls.shadowRoot?.querySelector(
+      'button.pan-right',
+    ) as HTMLButtonElement;
+    const panUp = controls.shadowRoot?.querySelector(
+      'button.pan-up',
+    ) as HTMLButtonElement;
+    const multiBtn = controls.shadowRoot?.querySelector(
+      'button.multi-select-toggle',
+    ) as HTMLButtonElement;
+
+    expect(panRight.getAttribute('aria-label')).toBe('Pan Right');
+    expect(panUp.getAttribute('aria-label')).toBe('Pan Up');
+    expect(multiBtn.getAttribute('aria-pressed')).toBe('false');
+
+    const onPan = vi.fn();
+    controls.addEventListener('pan-viewport', onPan);
+    panRight.click();
+    expect(onPan).toHaveBeenCalledTimes(1);
+    expect(onPan.mock.calls[0][0].detail).toEqual({
+      dx: -100,
+      dy: 0,
+      direction: 'right',
+    });
+
+    // Enable Multi-Select mode and click two nodes sequentially without Shift
+    multiBtn.click();
+    await flow.updateComplete;
+    expect(flow.multiSelectMode).toBe(true);
+    expect(multiBtn.getAttribute('aria-pressed')).toBe('true');
+
+    const nodeA = flow.shadowRoot?.querySelector(
+      '.xyflow__node[data-id="a"]',
+    ) as HTMLElement;
+    const nodeB = flow.shadowRoot?.querySelector(
+      '.xyflow__node[data-id="b"]',
+    ) as HTMLElement;
+    nodeA.click();
+    await flow.updateComplete;
+    nodeB.click();
+    await flow.updateComplete;
+    expect(flow.nodes.filter((n) => n.selected).map((n) => n.id)).toEqual([
+      'a',
+      'b',
+    ]);
+
+    // Clicking A again toggles A off while keeping B selected
+    nodeA.click();
+    await flow.updateComplete;
+    expect(flow.nodes.filter((n) => n.selected).map((n) => n.id)).toEqual([
+      'b',
+    ]);
+  });
+
+  test('LitMinimap click-to-center recenters viewport when pointer movement is under 5px', async () => {
+    const setViewport = vi.fn();
+    const state = createInitialState();
+    const minimap = await fixture<any>(
+      html`<lit-minimap
+        .panZoom="${{setViewport} as any}"
+        .transformSignal="${state.transform}"
+        .width="${800}"
+        .height="${600}"
+      ></lit-minimap>`,
+    );
+    await minimap.updateComplete;
+
+    const svgEl = minimap.shadowRoot?.querySelector('svg') as SVGSVGElement;
+    svgEl.getBoundingClientRect = () =>
+      ({
+        left: 0,
+        top: 0,
+        width: 200,
+        height: 150,
+        right: 200,
+        bottom: 150,
+        x: 0,
+        y: 0,
+        toJSON: () => ({}),
+      }) as DOMRect;
+
+    // Click (<5px movement) should recenter viewport
+    svgEl.dispatchEvent(
+      new PointerEvent('pointerdown', {clientX: 100, clientY: 75}),
+    );
+    svgEl.dispatchEvent(
+      new PointerEvent('pointerup', {clientX: 101, clientY: 76}),
+    );
+    expect(setViewport).toHaveBeenCalledTimes(1);
+
+    // Drag (>=5px movement) should NOT trigger click-to-center
+    setViewport.mockClear();
+    svgEl.dispatchEvent(
+      new PointerEvent('pointerdown', {clientX: 50, clientY: 50}),
+    );
+    svgEl.dispatchEvent(
+      new PointerEvent('pointerup', {clientX: 70, clientY: 50}),
+    );
+    expect(setViewport).not.toHaveBeenCalled();
+  });
+
+  test('selected node toolbar supports single-pointer Move mode, directional steps, and W/H resize steps', async () => {
+    const flow = await fixture<LitFlow>(html`<lit-flow></lit-flow>`);
+    flow.nodes = [
+      {
+        id: 'n1',
+        position: {x: 100, y: 100},
+        selected: true,
+        resizable: true,
+        width: 150,
+        height: 60,
+        data: {label: 'Target'},
+      } as any,
+    ];
+    await flow.updateComplete;
+
+    const toolbar = flow.shadowRoot?.querySelector(
+      '.lit-flow__selection-toolbar',
+    ) as HTMLElement;
+    expect(toolbar).not.toBeNull();
+
+    // Directional move step
+    (toolbar.querySelector('button.move-right') as HTMLButtonElement).click();
+    await flow.updateComplete;
+    expect(flow.nodes[0].position.x).toBe(120);
+
+    // Two-step Move mode -> click canvas destination
+    const moveBtn = toolbar.querySelector(
+      'button.move-mode-toggle',
+    ) as HTMLButtonElement;
+    moveBtn.click();
+    await flow.updateComplete;
+    expect(moveBtn.getAttribute('aria-pressed')).toBe('true');
+
+    const renderer = flow.shadowRoot?.querySelector(
+      '.xyflow__renderer',
+    ) as HTMLElement;
+    renderer.getBoundingClientRect = () =>
+      ({
+        left: 0,
+        top: 0,
+        width: 800,
+        height: 600,
+        right: 800,
+        bottom: 600,
+        x: 0,
+        y: 0,
+        toJSON: () => ({}),
+      }) as DOMRect;
+    renderer.dispatchEvent(
+      new MouseEvent('click', {clientX: 300, clientY: 250, bubbles: true}),
+    );
+    await flow.updateComplete;
+    expect(flow.nodes[0].position).toEqual({x: 300, y: 250});
+    expect(moveBtn.getAttribute('aria-pressed')).toBe('false');
+
+    // Step resize W+ and H+
+    (
+      toolbar.querySelector('button.resize-w-plus') as HTMLButtonElement
+    ).click();
+    (
+      toolbar.querySelector('button.resize-h-plus') as HTMLButtonElement
+    ).click();
+    await flow.updateComplete;
+    expect((flow.nodes[0] as any).width).toBe(170);
+    expect((flow.nodes[0] as any).height).toBe(80);
+  });
+
+  test('palette-add-node and addNodeFromPalette add a node and announce via aria-live', async () => {
+    const flow = await fixture<LitFlow>(html`<lit-flow></lit-flow>`);
+    flow.nodes = [];
+    await flow.updateComplete;
+
+    flow.dispatchEvent(
+      new CustomEvent('palette-add-node', {
+        detail: {type: 'input', label: 'Input Node'},
+        bubbles: true,
+        composed: true,
+      }),
+    );
+    await flow.updateComplete;
+
+    expect(flow.nodes).toHaveLength(1);
+    expect(flow.nodes[0].type).toBe('input');
+    const liveRegion = flow.shadowRoot?.querySelector(
+      '[aria-live="polite"]',
+    ) as HTMLElement;
+    expect(liveRegion.textContent).toContain('Added Input Node to canvas');
   });
 });

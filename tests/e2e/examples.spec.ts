@@ -1143,4 +1143,169 @@ test.describe('Deep behavioral & regression tests', () => {
 
     assertClean();
   });
+
+  test('WCAG 2.2 target sizes (>=24x24px under zoom-out) and single-pointer pan, minimap, multi-select, move, resize, and palette add', async ({
+    page,
+  }) => {
+    const assertClean = attachInvariants(page);
+
+    // 1. Zoomed-out org-chart keeps all <lit-handle> host boxes >= 24x24px
+    await page.goto('/examples/org-chart/index.html');
+    await page.waitForTimeout(750);
+    const orgStats = await page.evaluate(() => {
+      const flow = document.querySelector('lit-flow') as any;
+      const handles = Array.from(
+        flow.shadowRoot.querySelectorAll('lit-handle'),
+      ) as HTMLElement[];
+      return {
+        zoom: flow.viewport.zoom,
+        count: handles.length,
+        minW: Math.min(...handles.map((h) => h.getBoundingClientRect().width)),
+        minH: Math.min(...handles.map((h) => h.getBoundingClientRect().height)),
+      };
+    });
+    expect(orgStats.count).toBeGreaterThan(0);
+    expect(orgStats.zoom).toBeLessThan(1);
+    expect(orgStats.minW).toBeGreaterThanOrEqual(24);
+    expect(orgStats.minH).toBeGreaterThanOrEqual(24);
+
+    // 2. designer/resizer: >= 24x24px resize button, toolbar buttons, single-pointer move & resize
+    await page.goto('/examples/designer/resizer.html');
+    await page.waitForTimeout(700);
+    await page.evaluate(() => {
+      const flow = document.querySelector('lit-flow') as any;
+      flow.shadowRoot.querySelector('.xyflow__node[data-id="1"]')?.click();
+    });
+    await page.waitForTimeout(150);
+
+    const resizerMetrics = await page.evaluate(() => {
+      const flow = document.querySelector('lit-flow') as any;
+      const resizeBtn = flow.shadowRoot.querySelector(
+        'button.resize-handle',
+      ) as HTMLButtonElement;
+      const rr = resizeBtn.getBoundingClientRect();
+      const toolbarBtns = Array.from(
+        flow.shadowRoot.querySelectorAll('lit-node-toolbar button'),
+      ) as HTMLButtonElement[];
+      const n = flow.nodes.find((x: any) => x.id === '1');
+      return {
+        resizeW: rr.width,
+        resizeH: rr.height,
+        toolbarMinH: Math.min(
+          ...toolbarBtns.map((b) => b.getBoundingClientRect().height),
+        ),
+        x: n.position.x,
+        w: n.measured?.width || n.width,
+        h: n.measured?.height || n.height,
+      };
+    });
+    expect(resizerMetrics.resizeW).toBeGreaterThanOrEqual(24);
+    expect(resizerMetrics.resizeH).toBeGreaterThanOrEqual(24);
+    expect(resizerMetrics.toolbarMinH).toBeGreaterThanOrEqual(24);
+
+    await page.evaluate(() => {
+      const flow = document.querySelector('lit-flow') as any;
+      flow.shadowRoot
+        .querySelector('.lit-flow__selection-toolbar button.move-right')
+        .click();
+      flow.shadowRoot
+        .querySelector('.lit-flow__selection-toolbar button.resize-w-plus')
+        .click();
+      flow.shadowRoot
+        .querySelector('.lit-flow__selection-toolbar button.resize-h-plus')
+        .click();
+    });
+    await page.waitForTimeout(150);
+    const afterResizer = await page.evaluate(() => {
+      const flow = document.querySelector('lit-flow') as any;
+      const n = flow.nodes.find((x: any) => x.id === '1');
+      return {
+        x: n.position.x,
+        w: n.measured?.width || n.width,
+        h: n.measured?.height || n.height,
+      };
+    });
+    expect(afterResizer.x).toBeGreaterThan(resizerMetrics.x);
+    expect(afterResizer.w).toBeGreaterThan(resizerMetrics.w);
+    expect(afterResizer.h).toBeGreaterThan(resizerMetrics.h);
+
+    // 3. overview: LitControls pan, LitMinimap click-to-center, Multi-Select toggle
+    await page.goto('/examples/overview/index.html');
+    await page.waitForTimeout(500);
+    const vpBefore = await page.evaluate(
+      () => (document.querySelector('lit-flow') as any).viewport,
+    );
+    await page.evaluate(() => {
+      const controls = document
+        .querySelector('lit-flow')!
+        .shadowRoot!.querySelector('lit-controls')!;
+      (
+        controls.shadowRoot!.querySelector(
+          'button.pan-right',
+        ) as HTMLButtonElement
+      ).click();
+    });
+    await page.waitForTimeout(100);
+    const vpAfterPan = await page.evaluate(
+      () => (document.querySelector('lit-flow') as any).viewport,
+    );
+    expect(vpAfterPan.x).toBeLessThan(vpBefore.x);
+
+    const mmPoint = await page.evaluate(() => {
+      const mm = document
+        .querySelector('lit-flow')!
+        .shadowRoot!.querySelector('lit-minimap')!;
+      const r = mm.shadowRoot!.querySelector('svg')!.getBoundingClientRect();
+      return {x: r.left + r.width * 0.25, y: r.top + r.height * 0.25};
+    });
+    await page.mouse.click(mmPoint.x, mmPoint.y);
+    await page.waitForTimeout(100);
+    const vpAfterMinimap = await page.evaluate(
+      () => (document.querySelector('lit-flow') as any).viewport,
+    );
+    expect(vpAfterMinimap.x).not.toBe(vpAfterPan.x);
+
+    await page.evaluate(() => {
+      const flow = document.querySelector('lit-flow') as any;
+      const controls = flow.shadowRoot.querySelector('lit-controls');
+      controls.shadowRoot.querySelector('button.multi-select-toggle').click();
+      const nodes = flow.shadowRoot.querySelectorAll('.xyflow__node');
+      nodes[0].click();
+      nodes[1].click();
+    });
+    await page.waitForTimeout(100);
+    const selectedCount = await page.evaluate(
+      () =>
+        (document.querySelector('lit-flow') as any).nodes.filter(
+          (n: any) => n.selected,
+        ).length,
+    );
+    expect(selectedCount).toBe(2);
+
+    // 4. drag-and-drop: clicking LitSidebar palette button adds node + announces
+    await page.goto('/examples/drag-and-drop/index.html');
+    await page.waitForTimeout(400);
+    await page.evaluate(() => {
+      const sidebar = document.querySelector('lit-sidebar')!;
+      (
+        sidebar.shadowRoot!.querySelector(
+          'button.palette-item',
+        ) as HTMLButtonElement
+      ).click();
+    });
+    await page.waitForTimeout(150);
+    const dndResult = await page.evaluate(() => {
+      const flow = document.querySelector('lit-flow') as any;
+      return {
+        count: flow.nodes.length,
+        live: flow.shadowRoot
+          .querySelector('[aria-live="polite"]')
+          ?.textContent?.trim(),
+      };
+    });
+    expect(dndResult.count).toBe(2);
+    expect(dndResult.live).toContain('Added');
+
+    assertClean();
+  });
 });

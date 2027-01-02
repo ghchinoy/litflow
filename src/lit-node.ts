@@ -237,11 +237,17 @@ export class LitNode extends (
       </div>
       ${
         this.resizable && this.selected
-          ? html`<div
+          ? html`<button
+              type="button"
               class="resize-handle"
-              style="position: absolute; right: 4px; bottom: 4px; width: 10px; height: 10px; border-right: 2px solid var(--md-sys-color-primary); border-bottom: 2px solid var(--md-sys-color-primary); cursor: nwse-resize; pointer-events: all; z-index: 100;"
+              aria-label="Resize node ${this.label || this.nodeId}"
+              title="Drag to resize node, or use arrow keys"
               @pointerdown="${this._onResizeStart}"
-            ></div>`
+              @click="${(e: Event) => e.stopPropagation()}"
+              @keydown="${this._onResizeKeyDown}"
+            >
+              <span class="resize-handle-grip" aria-hidden="true"></span>
+            </button>`
           : ''
       }
       ${
@@ -278,6 +284,27 @@ export class LitNode extends (
     this.dispatchEvent(
       new CustomEvent('node-resize-start', {
         detail: {nodeId: this.nodeId, event: e},
+        bubbles: true,
+        composed: true,
+      }),
+    );
+  }
+
+  private _onResizeKeyDown(e: KeyboardEvent) {
+    const step = e.shiftKey ? 10 : 20;
+    let dw = 0;
+    let dh = 0;
+    if (e.key === 'ArrowRight') dw = step;
+    else if (e.key === 'ArrowLeft') dw = -step;
+    else if (e.key === 'ArrowDown') dh = step;
+    else if (e.key === 'ArrowUp') dh = -step;
+    else return;
+
+    e.preventDefault();
+    e.stopPropagation();
+    this.dispatchEvent(
+      new CustomEvent('node-resize-step', {
+        detail: {nodeId: this.nodeId, dw, dh},
         bubbles: true,
         composed: true,
       }),

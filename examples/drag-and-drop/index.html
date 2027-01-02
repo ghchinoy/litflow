@@ -18,7 +18,7 @@
   <div id="app">
     <div class="toolbar">
       <a href="../index.html" class="back-link">← Back to Examples</a>
-      <div class="info">Drag nodes from the left palette onto the canvas to add them.</div>
+      <div class="info">Drag nodes from the left palette onto the canvas, or click a palette button to add them.</div>
     </div>
     <div class="app-container">
       <lit-sidebar id="sidebar"></lit-sidebar>
@@ -32,6 +32,7 @@
     import '../../src/index.ts';
 
     const flow = document.getElementById('flow');
+    const sidebar = document.getElementById('sidebar');
 
     flow.nodes = [
       { id: '1', type: 'input', position: { x: 200, y: 180 }, data: { label: 'Start (drop nodes nearby)' } },
@@ -40,6 +41,10 @@
     flow.edges = [];
 
     setTimeout(() => flow.fitView(), 150);
+
+    sidebar.addEventListener('palette-add-node', (e) => {
+      flow.addNodeFromPalette(e.detail?.type || 'default');
+    });
 
     // Optional: Handle the drop event to customize node creation
     flow.addEventListener('node-drop', (e) => {
