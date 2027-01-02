@@ -1,7 +1,14 @@
-import {LitElement, css, svg} from 'lit';
+import {
+  LitElement,
+  css,
+  svg,
+  type SVGTemplateResult,
+  type TemplateResult,
+} from 'lit';
 import {html, unsafeStatic} from 'lit/static-html.js';
 import {styleMap, type StyleInfo} from 'lit/directives/style-map.js';
 import {repeat} from 'lit/directives/repeat.js';
+import {ref} from 'lit/directives/ref.js';
 import {customElement, property, query, state} from 'lit/decorators.js';
 import {SignalWatcher} from '@lit-labs/signals';
 import {
@@ -58,7 +65,14 @@ import {
 } from './changes';
 import {m3Tokens} from './theme';
 import './lit-node';
-import './lit-edge';
+import {
+  renderBaseEdge,
+  type EdgeLabelDescriptor,
+  type EdgeProps,
+  type EdgeRenderResult,
+  type EdgeTypeEntry,
+  type EdgeTypes,
+} from './lit-edge';
 import type {LitControls} from './lit-controls';
 import type dagreType from 'dagre';
 import * as d3 from 'd3-force';
@@ -83,6 +97,24 @@ async function loadDagre(): Promise<typeof dagreType> {
 type Constructor<T> = new (...args: any[]) => T;
 
 const CUSTOM_ELEMENT_TAG_RE = /^[a-z][a-z0-9._-]*-[a-z0-9._-]*$/;
+
+const BUILT_IN_EDGE_TYPES = new Set([
+  'default',
+  'bezier',
+  'straight',
+  'smoothstep',
+  'step',
+]);
+
+const UNSAFE_PROP_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
+
+function isTemplateResult(value: unknown): value is TemplateResult {
+  return (
+    typeof value === 'object' &&
+    value !== null &&
+    '_$litType$' in (value as Record<string, unknown>)
+  );
+}
 
 const ALLOWED_NODE_STYLE_PROPS = new Set([
   'background',
@@ -223,6 +255,32 @@ export class LitFlow extends (
         pointer-events: none;
         overflow: visible;
         z-index: 0;
+      }
+
+      .xyflow__edgelabel-renderer {
+        position: absolute;
+        top: 0;
+        left: 0;
+        width: 100%;
+        height: 100%;
+        pointer-events: none;
+        z-index: 2;
+      }
+
+      .xyflow__edge-label-wrapper {
+        position: absolute;
+        top: 0;
+        left: 0;
+        pointer-events: none;
+      }
+
+      .xyflow__edge-label-wrapper button,
+      .xyflow__edge-label-wrapper input,
+      .xyflow__edge-label-wrapper select,
+      .xyflow__edge-label-wrapper textarea,
+      .xyflow__edge-label-wrapper a,
+      .xyflow__edge-label-wrapper [role='button'] {
+        pointer-events: all;
       }
 
       .xyflow__nodes {
@@ -490,7 +548,6 @@ export class LitFlow extends (
         white-space: pre-line;
         text-align: center;
         line-height: 1.25;
-        max-width: 210px;
         pointer-events: all;
         user-select: none;
         box-shadow: var(--md-sys-elevation-1);
@@ -529,6 +586,9 @@ export class LitFlow extends (
     input: 'lit-node',
     output: 'lit-node',
   };
+
+  @property({type: Object})
+  edgeTypes: EdgeTypes = {};
 
   @property({
     type: Boolean,
@@ -726,7 +786,7 @@ export class LitFlow extends (
       g: SVGGElement;
       interactionPath: SVGPathElement | null;
       edgePath: SVGPathElement | null;
-      labelFo: SVGForeignObjectElement | null;
+      labelEl: HTMLElement | null;
       sourceUpdater: SVGCircleElement | null;
       targetUpdater: SVGCircleElement | null;
     }
@@ -2113,6 +2173,7 @@ export class LitFlow extends (
     if (
       this._edgeElementsDirty ||
       changedProperties.has('edges') ||
+      changedProperties.has('edgeTypes') ||
       changedProperties.has('nodes')
     ) {
       this._syncEdgeElementCache();
@@ -2390,6 +2451,15 @@ export class LitFlow extends (
 
   private _syncEdgeElementCache() {
     this._edgeElements.clear();
+    const labelMap = new Map<string, HTMLElement>();
+    const labelEls = this.shadowRoot?.querySelectorAll<HTMLElement>(
+      '.xyflow__edgelabel-renderer .xyflow__edge-label-wrapper[data-edge-id]',
+    );
+    labelEls?.forEach((el) => {
+      const id = el.getAttribute('data-edge-id');
+      if (id) labelMap.set(id, el);
+    });
+
     const groups = this.shadowRoot?.querySelectorAll<SVGGElement>(
       'g.xyflow__edge[data-edge-id]',
     );
@@ -2402,7 +2472,7 @@ export class LitFlow extends (
             '.xyflow__edge-interaction',
           ),
           edgePath: g.querySelector<SVGPathElement>('.xyflow__edge-path'),
-          labelFo: g.querySelector<SVGForeignObjectElement>('foreignObject'),
+          labelEl: labelMap.get(id) ?? null,
           sourceUpdater: g.querySelector<SVGCircleElement>(
             '.xyflow__edgeupdater-source',
           ),
@@ -2504,9 +2574,8 @@ export class LitFlow extends (
 
         entry.interactionPath?.setAttribute('d', geom.path);
         entry.edgePath?.setAttribute('d', geom.path);
-        if (entry.labelFo) {
-          entry.labelFo.setAttribute('x', String(geom.labelX - 110));
-          entry.labelFo.setAttribute('y', String(geom.labelY - 32));
+        if (entry.labelEl) {
+          entry.labelEl.style.transform = `translate(-50%, -50%) translate(${geom.labelX}px, ${geom.labelY}px)`;
         }
         if (entry.sourceUpdater) {
           entry.sourceUpdater.setAttribute('cx', String(geom.sourceX));
@@ -2552,13 +2621,15 @@ export class LitFlow extends (
   }
 
   private _computeEdgeGeometry(edge: any): {
-    path: string;
-    labelX: number;
-    labelY: number;
     sourceX: number;
     sourceY: number;
     targetX: number;
     targetY: number;
+    sourcePosition: Position;
+    targetPosition: Position;
+    path: string;
+    labelX: number;
+    labelY: number;
   } | null {
     const sourceNode = this._state.nodeLookup.get(edge.source);
     const targetNode = this._state.nodeLookup.get(edge.target);
@@ -2645,13 +2716,15 @@ export class LitFlow extends (
     }
 
     return {
-      path,
-      labelX,
-      labelY,
       sourceX: sPos.x,
       sourceY: sPos.y,
       targetX: tPos.x,
       targetY: tPos.y,
+      sourcePosition: sourceHandle.position,
+      targetPosition: targetHandle.position,
+      path,
+      labelX,
+      labelY,
     };
   }
 
@@ -2668,134 +2741,346 @@ export class LitFlow extends (
     return this.edgesReconnectable;
   }
 
-  private _renderEdge(edge: any) {
-    const geom = this._computeEdgeGeometry(edge);
-    if (!geom) return null;
-    const {path, labelX, labelY, sourceX, sourceY, targetX, targetY} = geom;
-    const isReconnecting = this._reconnectingEdgeId === edge.id;
-    const canReconnectSource = this._isEndpointReconnectable(edge, 'source');
-    const canReconnectTarget = this._isEndpointReconnectable(edge, 'target');
-    const updaterRadius = Math.max(0, this.reconnectRadius);
+  private _resolveEdgeEntry(type?: string): EdgeTypeEntry<any> | null {
+    const typeKey = type || 'default';
+    if (this.edgeTypes && Object.hasOwn(this.edgeTypes, typeKey)) {
+      return this.edgeTypes[typeKey];
+    }
+    if (BUILT_IN_EDGE_TYPES.has(typeKey)) {
+      return null;
+    }
+    if (this.edgeTypes && Object.hasOwn(this.edgeTypes, 'default')) {
+      return this.edgeTypes.default;
+    }
+    return null;
+  }
 
-    const getMarkerId = (marker: any) => {
-      if (!marker) return null;
-      const type = typeof marker === 'string' ? marker : marker.type;
-      if (!type) return null;
-      return `lit-flow__${type}${edge.selected ? '-selected' : ''}`;
+  private _resolveMarkerId(marker: any, selected: boolean): string | null {
+    if (!marker) return null;
+    const type = typeof marker === 'string' ? marker : marker.type;
+    if (!type) return null;
+    return `lit-flow__${type}${selected ? '-selected' : ''}`;
+  }
+
+  private _renderEdgeLabelTag(
+    tagName: string,
+    edgeProps: EdgeProps<any>,
+    extraProps?: Record<string, unknown>,
+  ): TemplateResult | null {
+    if (!CUSTOM_ELEMENT_TAG_RE.test(tagName)) {
+      return null;
+    }
+    const tag = unsafeStatic(tagName);
+    const applyProps = (el?: Element) => {
+      if (!el || !extraProps) return;
+      for (const [k, v] of Object.entries(extraProps)) {
+        if (!UNSAFE_PROP_KEYS.has(k)) {
+          (el as unknown as Record<string, unknown>)[k] = v;
+        }
+      }
     };
+    return html`
+      <${tag}
+        .edge="${edgeProps.edge}"
+        .data="${edgeProps.data}"
+        .label="${edgeProps.label}"
+        .selected="${edgeProps.selected}"
+        .animated="${edgeProps.animated}"
+        .edgeProps="${edgeProps}"
+        ${ref(applyProps)}
+      ></${tag}>
+    `;
+  }
 
-    const markerEndId = getMarkerId(edge.markerEnd);
-    const markerStartId = getMarkerId(edge.markerStart);
+  private _renderDefaultEdgeLabel(label: unknown): TemplateResult | null {
+    if (label === undefined || label === null || label === '') {
+      return null;
+    }
+    return html`<div class="xyflow__edge-label">${label}</div>`;
+  }
 
-    return svg`
-      <g
-        class="xyflow__edge ${edge.selected ? 'selected' : ''} ${isReconnecting ? 'reconnecting' : ''}"
-        data-edge-id="${edge.id}"
-        tabindex="0"
-        role="button"
-        aria-label="${
-          edge.label
-            ? `Edge ${edge.label}`
-            : `Edge from ${edge.source} to ${edge.target}`
-        }"
-        aria-selected="${edge.selected ? 'true' : 'false'}"
-        @keydown="${(e: KeyboardEvent) => {
-          if (e.key === 'Enter' || e.key === ' ') {
-            e.preventDefault();
-            e.stopPropagation();
-            this._selectEdge(edge.id, e.shiftKey || e.metaKey);
+  private _resolveCustomEdgeLabel(
+    rawLabel: EdgeRenderResult['label'],
+    edgeProps: EdgeProps<any>,
+    defaultX: number,
+    defaultY: number,
+  ): {
+    x: number;
+    y: number;
+    content: TemplateResult | string | number;
+    className?: string;
+  } | null {
+    if (rawLabel === null) {
+      return null;
+    }
+    if (rawLabel === undefined) {
+      const defaultContent = this._renderDefaultEdgeLabel(edgeProps.label);
+      return defaultContent
+        ? {x: defaultX, y: defaultY, content: defaultContent}
+        : null;
+    }
+    if (isTemplateResult(rawLabel)) {
+      return {x: defaultX, y: defaultY, content: rawLabel};
+    }
+    if (typeof rawLabel === 'string' || typeof rawLabel === 'number') {
+      const defaultContent = this._renderDefaultEdgeLabel(rawLabel);
+      return defaultContent
+        ? {x: defaultX, y: defaultY, content: defaultContent}
+        : null;
+    }
+    if (typeof rawLabel === 'object') {
+      const desc = rawLabel as EdgeLabelDescriptor;
+      const x = desc.x ?? defaultX;
+      const y = desc.y ?? defaultY;
+      if (typeof desc.tag === 'string') {
+        const tagTpl = this._renderEdgeLabelTag(
+          desc.tag,
+          edgeProps,
+          desc.props,
+        );
+        return tagTpl
+          ? {x, y, content: tagTpl, className: desc.className}
+          : null;
+      }
+      if (desc.content !== undefined && desc.content !== null) {
+        return {x, y, content: desc.content, className: desc.className};
+      }
+    }
+    return null;
+  }
+
+  private _prepareEdges(): Array<{
+    edge: any;
+    svgGroup: SVGTemplateResult;
+    label: {
+      x: number;
+      y: number;
+      content: TemplateResult | string | number;
+      className?: string;
+    } | null;
+  }> {
+    const prepared: Array<{
+      edge: any;
+      svgGroup: SVGTemplateResult;
+      label: {
+        x: number;
+        y: number;
+        content: TemplateResult | string | number;
+        className?: string;
+      } | null;
+    }> = [];
+
+    for (const edge of this.edges as any[]) {
+      const geom = this._computeEdgeGeometry(edge);
+      if (!geom) continue;
+
+      const selected = !!edge.selected;
+      const animated = !!edge.animated;
+      const markerEndId = this._resolveMarkerId(edge.markerEnd, selected);
+      const markerStartId = this._resolveMarkerId(edge.markerStart, selected);
+      const markerEnd = markerEndId ? `url(#${markerEndId})` : undefined;
+      const markerStart = markerStartId ? `url(#${markerStartId})` : undefined;
+
+      const edgeProps: EdgeProps<any> = {
+        id: edge.id,
+        source: edge.source,
+        target: edge.target,
+        sourceX: geom.sourceX,
+        sourceY: geom.sourceY,
+        targetX: geom.targetX,
+        targetY: geom.targetY,
+        sourcePosition: geom.sourcePosition,
+        targetPosition: geom.targetPosition,
+        edge,
+        data: edge.data,
+        label: edge.label,
+        selected,
+        animated,
+        markerStartId,
+        markerEndId,
+        markerStart,
+        markerEnd,
+        path: geom.path,
+        labelX: geom.labelX,
+        labelY: geom.labelY,
+      };
+
+      const customEntry = this._resolveEdgeEntry(edge.type);
+      let svgContent: SVGTemplateResult | TemplateResult;
+      let labelEntry: {
+        x: number;
+        y: number;
+        content: TemplateResult | string | number;
+        className?: string;
+      } | null = null;
+
+      if (typeof customEntry === 'function') {
+        const result = customEntry(edgeProps);
+        if (isTemplateResult(result)) {
+          svgContent = result;
+          const defaultContent = this._renderDefaultEdgeLabel(edge.label);
+          if (defaultContent) {
+            labelEntry = {
+              x: geom.labelX,
+              y: geom.labelY,
+              content: defaultContent,
+            };
           }
-        }}"
-      >
-        <path
-          class="xyflow__edge-interaction"
-          d="${path}"
+        } else if (result && typeof result === 'object' && 'svg' in result) {
+          svgContent = result.svg;
+          const lx = result.labelX ?? geom.labelX;
+          const ly = result.labelY ?? geom.labelY;
+          labelEntry = this._resolveCustomEdgeLabel(
+            result.label,
+            edgeProps,
+            lx,
+            ly,
+          );
+        } else {
+          svgContent = renderBaseEdge({
+            path: geom.path,
+            selected,
+            animated,
+            markerStart,
+            markerEnd,
+          });
+        }
+      } else if (typeof customEntry === 'string') {
+        svgContent = renderBaseEdge({
+          path: geom.path,
+          selected,
+          animated,
+          markerStart,
+          markerEnd,
+        });
+        const tagTpl = this._renderEdgeLabelTag(customEntry, edgeProps);
+        if (tagTpl) {
+          labelEntry = {x: geom.labelX, y: geom.labelY, content: tagTpl};
+        } else {
+          const defaultContent = this._renderDefaultEdgeLabel(edge.label);
+          if (defaultContent) {
+            labelEntry = {
+              x: geom.labelX,
+              y: geom.labelY,
+              content: defaultContent,
+            };
+          }
+        }
+      } else {
+        svgContent = renderBaseEdge({
+          path: geom.path,
+          selected,
+          animated,
+          markerStart,
+          markerEnd,
+        });
+        const defaultContent = this._renderDefaultEdgeLabel(edge.label);
+        if (defaultContent) {
+          labelEntry = {
+            x: geom.labelX,
+            y: geom.labelY,
+            content: defaultContent,
+          };
+        }
+      }
+
+      const isReconnecting = this._reconnectingEdgeId === edge.id;
+      const canReconnectSource = this._isEndpointReconnectable(edge, 'source');
+      const canReconnectTarget = this._isEndpointReconnectable(edge, 'target');
+      const updaterRadius = Math.max(0, this.reconnectRadius);
+
+      const svgGroup = svg`
+        <g
+          class="xyflow__edge ${selected ? 'selected' : ''} ${isReconnecting ? 'reconnecting' : ''}"
+          data-edge-id="${edge.id}"
+          tabindex="0"
+          role="button"
+          aria-label="${
+            edge.label
+              ? `Edge ${edge.label}`
+              : `Edge from ${edge.source} to ${edge.target}`
+          }"
+          aria-selected="${selected ? 'true' : 'false'}"
           @click="${(e: MouseEvent) => {
             e.stopPropagation();
             this._selectEdge(edge.id, e.shiftKey || e.metaKey);
           }}"
-        />
-        <path
-          class="xyflow__edge-path ${edge.animated ? 'animated' : ''}"
-          d="${path}"
-          fill="none"
-          stroke="${edge.selected ? 'var(--lit-flow-edge-selected-stroke, var(--md-sys-color-primary))' : 'var(--lit-flow-edge-stroke, var(--md-sys-color-outline-variant))'}"
-          stroke-width="${edge.selected ? '3' : '2'}"
-          marker-end="${markerEndId ? `url(#${markerEndId})` : ''}"
-          marker-start="${markerStartId ? `url(#${markerStartId})` : ''}"
-          style="pointer-events: none; transition: stroke 0.2s ease-in-out, stroke-width 0.2s ease-in-out;"
-        />
-        ${
-          edge.label
-            ? svg`
-            <foreignObject
-              width="220"
-              height="64"
-              x="${labelX - 110}"
-              y="${labelY - 32}"
-              style="overflow: visible; pointer-events: none;"
-              requiredExtensions="http://www.w3.org/1999/xhtml"
-            >
-              <div style="display: flex; align-items: center; justify-content: center; width: 100%; height: 100%;">
-                <div class="xyflow__edge-label">${edge.label}</div>
-              </div>
-            </foreignObject>
-          `
-            : ''
-        }
-        ${
-          canReconnectSource
-            ? svg`
-            <circle
-              class="xyflow__edgeupdater xyflow__edgeupdater-source"
-              cx="${sourceX}"
-              cy="${sourceY}"
-              r="${updaterRadius}"
-              stroke="transparent"
-              fill="transparent"
-              @mousedown="${(e: MouseEvent) =>
-                this._onEdgeReconnectPointerDown(e, edge, 'source')}"
-              @touchstart="${(e: TouchEvent) =>
-                this._onEdgeReconnectPointerDown(e, edge, 'source')}"
-            />
-          `
-            : ''
-        }
-        ${
-          canReconnectTarget
-            ? svg`
-            <circle
-              class="xyflow__edgeupdater xyflow__edgeupdater-target"
-              cx="${targetX}"
-              cy="${targetY}"
-              r="${updaterRadius}"
-              stroke="transparent"
-              fill="transparent"
-              @mousedown="${(e: MouseEvent) =>
-                this._onEdgeReconnectPointerDown(e, edge, 'target')}"
-              @touchstart="${(e: TouchEvent) =>
-                this._onEdgeReconnectPointerDown(e, edge, 'target')}"
-            />
-          `
-            : ''
-        }
-      </g>
-    `;
+          @keydown="${(e: KeyboardEvent) => {
+            if (e.key === 'Enter' || e.key === ' ') {
+              e.preventDefault();
+              e.stopPropagation();
+              this._selectEdge(edge.id, e.shiftKey || e.metaKey);
+            }
+          }}"
+        >
+          ${svgContent}
+          ${
+            canReconnectSource
+              ? svg`
+              <circle
+                class="xyflow__edgeupdater xyflow__edgeupdater-source"
+                cx="${geom.sourceX}"
+                cy="${geom.sourceY}"
+                r="${updaterRadius}"
+                stroke="transparent"
+                fill="transparent"
+                @mousedown="${(e: MouseEvent) =>
+                  this._onEdgeReconnectPointerDown(e, edge, 'source')}"
+                @touchstart="${(e: TouchEvent) =>
+                  this._onEdgeReconnectPointerDown(e, edge, 'source')}"
+              />
+            `
+              : ''
+          }
+          ${
+            canReconnectTarget
+              ? svg`
+              <circle
+                class="xyflow__edgeupdater xyflow__edgeupdater-target"
+                cx="${geom.targetX}"
+                cy="${geom.targetY}"
+                r="${updaterRadius}"
+                stroke="transparent"
+                fill="transparent"
+                @mousedown="${(e: MouseEvent) =>
+                  this._onEdgeReconnectPointerDown(e, edge, 'target')}"
+                @touchstart="${(e: TouchEvent) =>
+                  this._onEdgeReconnectPointerDown(e, edge, 'target')}"
+              />
+            `
+              : ''
+          }
+        </g>
+      `;
+
+      prepared.push({edge, svgGroup, label: labelEntry});
+    }
+
+    return prepared;
   }
 
   private _isPaneClick(target: EventTarget | null): boolean {
     if (!(target instanceof HTMLElement || target instanceof SVGElement))
       return false;
 
+    if (
+      target.closest('.xyflow__edge-label-wrapper') ||
+      target.closest('.xyflow__edge-label') ||
+      target.closest('.nopan')
+    ) {
+      return false;
+    }
+
     // If it's the renderer itself, it's a pane click
     if (target === this._renderer) return true;
 
-    // If it's the viewport, reveal container, or the edges/nodes layers, it's a pane click
+    // If it's the viewport, reveal container, or the edges/nodes/edgelabel layers, it's a pane click
     if (
       target.classList.contains('xyflow__reveal-container') ||
       target.classList.contains('xyflow__viewport') ||
       target.classList.contains('xyflow__edges') ||
-      target.classList.contains('xyflow__nodes')
+      target.classList.contains('xyflow__nodes') ||
+      target.classList.contains('xyflow__edgelabel-renderer')
     )
       return true;
 
@@ -3705,6 +3990,8 @@ export class LitFlow extends (
   render() {
     const connectionInProgress = this._state.connectionInProgress.get();
     const visibleNodes = this.nodes.filter((n) => !n.hidden);
+    const preparedEdges = this._prepareEdges();
+    const labeledEdges = preparedEdges.filter((item) => item.label !== null);
 
     return html`
       <slot style="display: none;"></slot>
@@ -3878,12 +4165,37 @@ export class LitFlow extends (
                 </marker>
               </defs>
               ${repeat(
-                this.edges,
-                (edge) => edge.id,
-                (edge) => this._renderEdge(edge),
+                preparedEdges,
+                (item) => item.edge.id,
+                (item) => item.svgGroup,
               )}
               ${this._renderConnectionLine(connectionInProgress)}
             </svg>
+            <div class="xyflow__edgelabel-renderer">
+              ${repeat(
+                labeledEdges,
+                (item) => item.edge.id,
+                (item) => {
+                  const lbl = item.label!;
+                  const wrapperClass = [
+                    'xyflow__edge-label-wrapper',
+                    'nopan',
+                    lbl.className ?? '',
+                  ]
+                    .filter(Boolean)
+                    .join(' ');
+                  return html`
+                    <div
+                      class="${wrapperClass}"
+                      data-edge-id="${item.edge.id}"
+                      style="transform: translate(-50%, -50%) translate(${lbl.x}px, ${lbl.y}px);"
+                    >
+                      ${lbl.content}
+                    </div>
+                  `;
+                },
+              )}
+            </div>
           </div>
           ${
             this._selectionRect

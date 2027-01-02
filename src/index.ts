@@ -14,3 +14,8 @@ export * from './store';
 export * from './changes';
 export * from './utils';
 export * from './theme';
+export {
+  getBezierPath,
+  getSmoothStepPath,
+  getStraightPath,
+} from '@xyflow/system';
