@@ -106,8 +106,14 @@ export class LitSchemaNode extends LitElement {
           box-sizing: border-box;
           position: relative;
           transition:
-            border-color 0.2s,
-            box-shadow 0.2s;
+            border-color var(--lit-flow-transition-medium, 0.2s),
+            box-shadow var(--lit-flow-transition-medium, 0.2s);
+        }
+
+        @media (prefers-reduced-motion: reduce) {
+          lit-schema-node .node-container {
+            transition-duration: 0s;
+          }
         }
 
         lit-schema-node .node-container.working {

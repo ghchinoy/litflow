@@ -52,6 +52,16 @@ export class GroupNode extends LitElement {
 
   render() {
     return html`
+      <style>
+        group-node .group-node-container {
+          transition: background var(--lit-flow-transition-medium, 0.2s) ease;
+        }
+        @media (prefers-reduced-motion: reduce) {
+          group-node .group-node-container {
+            transition-duration: 0s;
+          }
+        }
+      </style>
       <div
         class="group-node-container"
         style="
@@ -64,7 +74,6 @@ export class GroupNode extends LitElement {
         display: flex;
         flex-direction: column;
         padding: ${this.collapsed ? '8px' : '12px'};
-        transition: background 0.2s ease;
         min-width: inherit;
         min-height: inherit;
       "

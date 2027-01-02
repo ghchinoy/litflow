@@ -156,8 +156,7 @@ export function renderBaseEdge(options: BaseEdgeOptions): SVGTemplateResult {
     .filter(Boolean)
     .join(' ');
 
-  const basePathStyle =
-    'pointer-events: none; transition: stroke 0.2s ease-in-out, stroke-width 0.2s ease-in-out;';
+  const basePathStyle = 'pointer-events: none;';
 
   const resolvedStyle =
     typeof style === 'string'
@@ -165,8 +164,6 @@ export function renderBaseEdge(options: BaseEdgeOptions): SVGTemplateResult {
       : style && typeof style === 'object'
         ? styleMap({
             'pointer-events': 'none',
-            transition:
-              'stroke 0.2s ease-in-out, stroke-width 0.2s ease-in-out',
             ...style,
           })
         : basePathStyle;

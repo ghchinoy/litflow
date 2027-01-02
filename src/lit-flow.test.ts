@@ -5643,4 +5643,175 @@ describe('pan-on-scroll, prevent-scrolling, and extent properties', () => {
     expect(draggedNode.internals.positionAbsolute).toEqual({x: 150, y: 120});
     expect((flow as any)._state.translateExtent).toEqual(translateExtent);
   });
+
+  test('fitView forces duration 0 when prefers-reduced-motion: reduce matches and guards missing matchMedia', async () => {
+    const flow = await fixture<LitFlow>(html`
+      <lit-flow fit-view-duration="400"></lit-flow>
+    `);
+
+    Object.defineProperty(flow, 'offsetWidth', {
+      value: 600,
+      configurable: true,
+    });
+    Object.defineProperty(flow, 'offsetHeight', {
+      value: 400,
+      configurable: true,
+    });
+
+    const setViewport = vi.fn().mockResolvedValue(true);
+    (flow as any)._panZoom = {
+      setViewport,
+      setScaleExtent: vi.fn(),
+      destroy: vi.fn(),
+    };
+
+    flow.nodes = [
+      {
+        id: '1',
+        position: {x: 0, y: 0},
+        measured: {width: 100, height: 50},
+        data: {label: 'Node 1'},
+      },
+    ];
+    await flow.updateComplete;
+
+    const originalMatchMedia = window.matchMedia;
+    try {
+      // 1. Reduced motion active -> overrides default fitViewDuration and explicit options.duration
+      Object.defineProperty(window, 'matchMedia', {
+        writable: true,
+        configurable: true,
+        value: vi.fn().mockImplementation((query: string) => ({
+          matches: query === '(prefers-reduced-motion: reduce)',
+          media: query,
+          onchange: null,
+          addListener: vi.fn(),
+          removeListener: vi.fn(),
+          addEventListener: vi.fn(),
+          removeEventListener: vi.fn(),
+          dispatchEvent: vi.fn(),
+        })),
+      });
+
+      await flow.fitView();
+      expect(setViewport).toHaveBeenLastCalledWith(expect.any(Object), {
+        duration: 0,
+      });
+
+      await flow.fitView({duration: 300});
+      expect(setViewport).toHaveBeenLastCalledWith(expect.any(Object), {
+        duration: 0,
+      });
+
+      // 2. matchMedia undefined -> does not throw and uses configured duration
+      Object.defineProperty(window, 'matchMedia', {
+        writable: true,
+        configurable: true,
+        value: undefined,
+      });
+
+      await flow.fitView({duration: 250});
+      expect(setViewport).toHaveBeenLastCalledWith(expect.any(Object), {
+        duration: 250,
+      });
+    } finally {
+      Object.defineProperty(window, 'matchMedia', {
+        writable: true,
+        configurable: true,
+        value: originalMatchMedia,
+      });
+    }
+  });
+
+  test('animationsPaused reflects to animations-paused attribute and respects boolConverter', async () => {
+    const flowDefault = await fixture<LitFlow>(html`<lit-flow></lit-flow>`);
+    expect(flowDefault.animationsPaused).toBe(false);
+    expect(flowDefault.hasAttribute('animations-paused')).toBe(false);
+
+    flowDefault.animationsPaused = true;
+    await flowDefault.updateComplete;
+    expect(flowDefault.hasAttribute('animations-paused')).toBe(true);
+
+    flowDefault.animationsPaused = false;
+    await flowDefault.updateComplete;
+    expect(flowDefault.hasAttribute('animations-paused')).toBe(false);
+
+    const flowAttrTrue = await fixture<LitFlow>(html`
+      <lit-flow animations-paused></lit-flow>
+    `);
+    expect(flowAttrTrue.animationsPaused).toBe(true);
+    expect(flowAttrTrue.hasAttribute('animations-paused')).toBe(true);
+
+    const flowAttrFalse = await fixture<LitFlow>(html`
+      <lit-flow animations-paused="false"></lit-flow>
+    `);
+    expect(flowAttrFalse.animationsPaused).toBe(false);
+  });
+
+  test('lit-controls toggle-animations button pauses/resumes animated edges and announces via live region', async () => {
+    const flow = await fixture<LitFlow>(html`
+      <lit-flow show-controls></lit-flow>
+    `);
+    flow.nodes = [
+      {id: '1', position: {x: 0, y: 0}, data: {label: 'A'}},
+      {id: '2', position: {x: 200, y: 0}, data: {label: 'B'}},
+    ];
+    flow.edges = [{id: 'e1', source: '1', target: '2', animated: false}];
+    await flow.updateComplete;
+
+    const controls = flow.shadowRoot?.querySelector(
+      'lit-controls',
+    ) as LitControls;
+    expect(controls).not.toBeNull();
+    await controls.updateComplete;
+
+    // Hidden when no animated edges and not paused
+    expect(controls.shadowRoot?.querySelector('.animations-toggle')).toBeNull();
+
+    // Appears when an animated edge is present
+    flow.edges = [{id: 'e1', source: '1', target: '2', animated: true}];
+    await flow.updateComplete;
+    await controls.updateComplete;
+
+    const toggleBtn = controls.shadowRoot?.querySelector(
+      'button.animations-toggle',
+    ) as HTMLButtonElement;
+    expect(toggleBtn).not.toBeNull();
+    expect(toggleBtn.getAttribute('type')).toBe('button');
+    expect(toggleBtn.getAttribute('aria-pressed')).toBe('false');
+    expect(toggleBtn.getAttribute('aria-label')).toBe('Pause Edge Animations');
+
+    const onToggle = vi.fn();
+    flow.addEventListener('toggle-animations', onToggle);
+
+    // Pause animations
+    toggleBtn.click();
+    await controls.updateComplete;
+    await flow.updateComplete;
+
+    expect(onToggle).toHaveBeenCalledTimes(1);
+    expect((onToggle.mock.calls[0][0] as CustomEvent).detail).toEqual({
+      paused: true,
+    });
+    expect(flow.animationsPaused).toBe(true);
+    expect(flow.hasAttribute('animations-paused')).toBe(true);
+    expect(toggleBtn.getAttribute('aria-pressed')).toBe('true');
+    expect(toggleBtn.getAttribute('aria-label')).toBe('Resume Edge Animations');
+
+    const liveRegion = flow.shadowRoot?.querySelector(
+      '[aria-live="polite"]',
+    ) as HTMLElement;
+    expect(liveRegion.textContent).toContain('Edge animations paused');
+
+    // Resume animations
+    toggleBtn.click();
+    await controls.updateComplete;
+    await flow.updateComplete;
+
+    expect(flow.animationsPaused).toBe(false);
+    expect(flow.hasAttribute('animations-paused')).toBe(false);
+    expect(toggleBtn.getAttribute('aria-pressed')).toBe('false');
+    expect(toggleBtn.getAttribute('aria-label')).toBe('Pause Edge Animations');
+    expect(liveRegion.textContent).toContain('Edge animations resumed');
+  });
 });

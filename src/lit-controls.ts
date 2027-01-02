@@ -79,8 +79,14 @@ export class LitControls extends (
         var(--md-sys-color-on-surface-variant)
       );
       transition:
-        background-color 0.2s ease,
-        color 0.2s ease;
+        background-color var(--lit-flow-transition-medium, 0.2s) ease,
+        color var(--lit-flow-transition-medium, 0.2s) ease;
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      button {
+        transition-duration: 0s;
+      }
     }
 
     button:hover {
@@ -149,6 +155,12 @@ export class LitControls extends (
 
   @property({type: Boolean})
   locked = false;
+
+  @property({type: Boolean, attribute: 'animations-paused'})
+  animationsPaused = false;
+
+  @property({type: Boolean, attribute: 'has-animated-edges'})
+  hasAnimatedEdges = false;
 
   @property({type: Number, attribute: 'pan-step'})
   panStep = 100;
@@ -233,6 +245,18 @@ export class LitControls extends (
     this.dispatchEvent(
       new CustomEvent('toggle-lock', {
         detail: {locked: nextLocked},
+        bubbles: true,
+        composed: true,
+      }),
+    );
+  }
+
+  private _toggleAnimations() {
+    const nextPaused = !this.animationsPaused;
+    this.animationsPaused = nextPaused;
+    this.dispatchEvent(
+      new CustomEvent('toggle-animations', {
+        detail: {paused: nextPaused},
         bubbles: true,
         composed: true,
       }),
@@ -431,6 +455,38 @@ export class LitControls extends (
                 </svg>`
           }
         </button>
+        ${
+          this.hasAnimatedEdges || this.animationsPaused
+            ? html`
+                <button
+                  type="button"
+                  class="animations-toggle"
+                  @click="${this._toggleAnimations}"
+                  aria-pressed="${this.animationsPaused ? 'true' : 'false'}"
+                  title="${
+                    this.animationsPaused
+                      ? 'Resume Edge Animations'
+                      : 'Pause Edge Animations'
+                  }"
+                  aria-label="${
+                    this.animationsPaused
+                      ? 'Resume Edge Animations'
+                      : 'Pause Edge Animations'
+                  }"
+                >
+                  ${
+                    this.animationsPaused
+                      ? html`<svg viewBox="0 0 24 24" aria-hidden="true">
+                          <path d="M8 5v14l11-7z" />
+                        </svg>`
+                      : html`<svg viewBox="0 0 24 24" aria-hidden="true">
+                          <path d="M6 19h4V5H6v14zm8-14v14h4V5h-4z" />
+                        </svg>`
+                  }
+                </button>
+              `
+            : ''
+        }
       </div>
     `;
   }

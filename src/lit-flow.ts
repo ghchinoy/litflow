@@ -261,6 +261,18 @@ export class LitFlow extends (
         font-family: var(--md-sys-typescale-body-medium-font);
       }
 
+      :host([animations-paused]) {
+        --lit-flow-edge-animation-play-state: paused;
+      }
+
+      .xyflow__reveal-container {
+        width: 100%;
+        height: 100%;
+        transition:
+          opacity var(--lit-flow-transition-slow, 0.4s) ease-in-out,
+          transform var(--lit-flow-transition-slow, 0.4s) ease-out;
+      }
+
       .xyflow__renderer {
         width: 100%;
         height: 100%;
@@ -377,11 +389,11 @@ export class LitFlow extends (
         color: var(--lit-flow-node-text);
         font-size: var(--md-sys-typescale-body-medium-size);
         transition:
-          transform 0.4s ease-out,
-          opacity 0.4s ease-in,
-          box-shadow 0.2s ease-in-out,
-          border-color 0.2s ease-in-out,
-          border-width 0.1s ease-in-out;
+          transform var(--lit-flow-transition-slow, 0.4s) ease-out,
+          opacity var(--lit-flow-transition-slow, 0.4s) ease-in,
+          box-shadow var(--lit-flow-transition-medium, 0.2s) ease-in-out,
+          border-color var(--lit-flow-transition-medium, 0.2s) ease-in-out,
+          border-width var(--lit-flow-transition-fast, 0.1s) ease-in-out;
       }
 
       .xyflow__node:active,
@@ -497,6 +509,10 @@ export class LitFlow extends (
 
       .lit-flow__handle:hover {
         z-index: 12;
+      }
+
+      .lit-flow__handle-dot {
+        transition: transform var(--lit-flow-transition-fast, 0.1s) ease-in-out;
       }
 
       .lit-flow__handle:hover .lit-flow__handle-dot {
@@ -619,8 +635,8 @@ export class LitFlow extends (
           var(--md-sys-color-on-surface)
         );
         transition:
-          background-color 0.15s ease,
-          color 0.15s ease;
+          background-color var(--lit-flow-transition-fast, 0.15s) ease,
+          color var(--lit-flow-transition-fast, 0.15s) ease;
       }
 
       .lit-flow__selection-toolbar button:hover {
@@ -687,8 +703,8 @@ export class LitFlow extends (
         fill: transparent;
         stroke: transparent;
         transition:
-          fill 0.15s ease-in-out,
-          stroke 0.15s ease-in-out;
+          fill var(--lit-flow-transition-fast, 0.15s) ease-in-out,
+          stroke var(--lit-flow-transition-fast, 0.15s) ease-in-out;
       }
 
       .xyflow__edgeupdater:hover {
@@ -707,9 +723,20 @@ export class LitFlow extends (
         stroke-width: 1.5;
       }
 
+      .xyflow__edge-path {
+        pointer-events: none;
+        transition:
+          stroke var(--lit-flow-transition-medium, 0.2s) ease-in-out,
+          stroke-width var(--lit-flow-transition-medium, 0.2s) ease-in-out;
+      }
+
       .xyflow__edge-path.animated {
         stroke-dasharray: 5;
         animation: lit-flow-dashdraw 0.5s linear infinite;
+        animation-play-state: var(
+          --lit-flow-edge-animation-play-state,
+          running
+        );
       }
 
       @keyframes lit-flow-dashdraw {
@@ -981,6 +1008,14 @@ export class LitFlow extends (
 
   @property({type: String, attribute: 'color-mode', reflect: true})
   colorMode: 'light' | 'dark' | 'system' = 'light';
+
+  @property({
+    type: Boolean,
+    attribute: 'animations-paused',
+    reflect: true,
+    converter: boolConverter,
+  })
+  animationsPaused = false;
 
   @property({
     type: Boolean,
@@ -2661,7 +2696,12 @@ export class LitFlow extends (
           };
 
     const padding = opts.padding ?? this.fitViewPadding;
-    const duration = opts.duration ?? this.fitViewDuration;
+    const prefersReducedMotion =
+      typeof window !== 'undefined' &&
+      !!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+    const duration = prefersReducedMotion
+      ? 0
+      : (opts.duration ?? this.fitViewDuration);
     const effectiveMinZoom = Math.max(
       this.minZoom,
       opts.minZoom ?? this.fitViewMinZoom ?? this.minZoom,
@@ -5352,6 +5392,9 @@ export class LitFlow extends (
     const moveStepY = this.snapToGrid ? this.snapGrid[1] : 20;
     const {edges: preparedEdges, customMarkers} = this._prepareEdges();
     const labeledEdges = preparedEdges.filter((item) => item.label !== null);
+    const hasAnimatedEdges = this.edges.some(
+      (edge) => !edge.hidden && !!edge.animated,
+    );
 
     return html`
       <slot style="display: none;"></slot>
@@ -5409,7 +5452,7 @@ export class LitFlow extends (
       >
         <div
           class="xyflow__reveal-container"
-          style="width: 100%; height: 100%; transition: opacity 0.4s ease-in-out, transform 0.4s ease-out; opacity: ${
+          style="opacity: ${
             this._isMeasuring ? '0' : '1'
           }; transform: ${this._isMeasuring ? 'scale(0.98)' : 'scale(1)'};"
         >
@@ -5841,6 +5884,8 @@ export class LitFlow extends (
                 .selectionMode="${this.selectionMode}"
                 .multiSelectMode="${this.multiSelectMode}"
                 .locked="${!this.nodesDraggable && !this.nodesConnectable}"
+                .animationsPaused="${this.animationsPaused}"
+                .hasAnimatedEdges="${hasAnimatedEdges}"
                 @fit-view="${() => this.fitView()}"
                 @pan-viewport="${(e: CustomEvent) => {
                   const dir = e.detail?.direction;
@@ -5867,6 +5912,18 @@ export class LitFlow extends (
                   const interactive = !e.detail?.locked;
                   this.nodesDraggable = interactive;
                   this.nodesConnectable = interactive;
+                }}"
+                @toggle-animations="${(e: CustomEvent) => {
+                  const nextPaused =
+                    typeof e.detail?.paused === 'boolean'
+                      ? e.detail.paused
+                      : !this.animationsPaused;
+                  this.animationsPaused = nextPaused;
+                  this._announce(
+                    nextPaused
+                      ? 'Edge animations paused'
+                      : 'Edge animations resumed',
+                  );
                 }}"
               ></lit-controls>`
             : ''
