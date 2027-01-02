@@ -95,7 +95,7 @@ Releases are automated via [.github/workflows/release.yml](.github/workflows/rel
 
 1. Run `pnpm run release:prep` (`scripts/release-prep.mjs`) to review commits since the last tag, and verify all quality gates pass (`pnpm run compile && pnpm run build && pnpm test && pnpm run test:e2e && pnpm run docs:build`).
 2. Add a `## [X.Y.Z] - YYYY-MM-DD` section to [CHANGELOG.md](./CHANGELOG.md) (used to auto-populate GitHub Release notes).
-3. Bump `version` in `package.json`, commit on `main`, and create an annotated tag `vX.Y.Z` matching `package.json`.
+3. Bump `version` in `package.json`, `.claude-plugin/plugin.json`, and `.cursor-plugin/plugin.json` (enforced by `src/skills-manifest.test.ts`), commit on `main`, and create an annotated tag `vX.Y.Z` matching `package.json`.
 4. Push `main` and the tag (`git push origin main --tags`). `.github/workflows/release.yml` verifies tag parity and runs the shared verification workflow ([.github/workflows/verify.yml](.github/workflows/verify.yml)) before publishing to npm with provenance and attaching the packed `.tgz` to a GitHub Release.
 5. **PR merge caveat**: PRs touching `.github/workflows/*.yml` may fail `gh pr merge` without OAuth `workflow` scope — merge them locally via `git merge --no-ff` and `git push origin main` over SSH.
 
