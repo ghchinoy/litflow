@@ -1386,7 +1386,14 @@
         hasJsonError = false;
         updateSyncIndicator();
         if (graph.nodes !== undefined) flow.nodes = graph.nodes;
-        if (graph.edges !== undefined) flow.edges = graph.edges;
+        if (graph.edges !== undefined) {
+          flow.edges = graph.edges;
+        } else if (graph.nodes !== undefined) {
+          const nodeIds = new Set(graph.nodes.map((n) => n.id));
+          flow.edges = flow.edges.filter(
+            (e) => nodeIds.has(e.source) && nodeIds.has(e.target),
+          );
+        }
       } catch (err) {
         hasJsonError = true;
         updateSyncIndicator();
