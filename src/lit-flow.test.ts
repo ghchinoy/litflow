@@ -29,6 +29,9 @@ import {
   type LayoutContext,
   type LayoutOptions,
   type LayoutResult,
+  FlowDiagnostics,
+  FLOW_ERROR_MESSAGES,
+  type FlowErrorDetail,
 } from './index';
 import {LitFlow} from './lit-flow';
 import {LitNode} from './lit-node';
@@ -5293,5 +5296,297 @@ describe('WCAG 2.2 target size and single-pointer controls', () => {
       '[aria-live="polite"]',
     ) as HTMLElement;
     expect(liveRegion.textContent).toContain('Added Input Node to canvas');
+  });
+});
+
+describe('runtime diagnostics and flow-error event', () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+    document.body.innerHTML = '';
+  });
+
+  test('exports FlowDiagnostics and FLOW_ERROR_MESSAGES from index', () => {
+    expect(typeof FlowDiagnostics).toBe('function');
+    expect(Object.keys(FLOW_ERROR_MESSAGES).sort()).toEqual([
+      '003',
+      '004',
+      '006',
+      '008',
+      'litflow-001',
+    ]);
+  });
+
+  test('emits 003 for unregistered node types and invalid tag mappings', async () => {
+    const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const flow = await fixture<LitFlow>(html`<lit-flow></lit-flow>`);
+    const errors: FlowErrorDetail[] = [];
+    flow.addEventListener('flow-error', (e) => {
+      errors.push((e as CustomEvent<FlowErrorDetail>).detail);
+    });
+
+    flow.nodeTypes = {
+      ...flow.nodeTypes,
+      badTag: 'div',
+    };
+    flow.nodes = [
+      {
+        id: '1',
+        type: 'unregistered-type',
+        position: {x: 0, y: 0},
+        data: {label: 'Missing'},
+      },
+      {
+        id: '2',
+        type: 'badTag',
+        position: {x: 100, y: 0},
+        data: {label: 'Invalid Tag'},
+      },
+    ];
+    await flow.updateComplete;
+
+    expect(errors.map((e) => e.id)).toEqual(['003', '003']);
+    expect(errors[0].message).toContain('unregistered-type');
+    expect(errors[0].context).toEqual({nodeType: 'unregistered-type'});
+    expect(errors[1].message).toContain('badTag');
+    expect(errors[1].context).toEqual({nodeType: 'badTag', tagName: 'div'});
+    expect(warnSpy).toHaveBeenCalledTimes(2);
+    expect(warnSpy.mock.calls[0][0]).toContain('[LitFlow:003]');
+
+    // Fallback rendering still uses lit-node
+    const rendered = flow.shadowRoot?.querySelectorAll('lit-node');
+    expect(rendered?.length).toBe(2);
+  });
+
+  test('emits 004 in fitView when container has zero width or height and deduplicates', async () => {
+    const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const flow = await fixture<LitFlow>(html`<lit-flow></lit-flow>`);
+    const errors: FlowErrorDetail[] = [];
+    flow.addEventListener('flow-error', (e) => {
+      errors.push((e as CustomEvent<FlowErrorDetail>).detail);
+    });
+
+    flow.nodes = [{id: '1', position: {x: 0, y: 0}, data: {label: 'One'}}];
+    await flow.updateComplete;
+
+    // In jsdom offsetWidth and offsetHeight default to 0
+    await flow.fitView();
+    await flow.fitView();
+
+    expect(errors).toHaveLength(1);
+    expect(errors[0].id).toBe('004');
+    expect(errors[0].message).toContain('width and a height');
+    expect(errors[0].context).toEqual({width: 0, height: 0});
+    expect(warnSpy).toHaveBeenCalledTimes(1);
+  });
+
+  test('emits 006 when an edge references a missing source or target node', async () => {
+    const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const flow = await fixture<LitFlow>(html`<lit-flow></lit-flow>`);
+    const errors: FlowErrorDetail[] = [];
+    flow.addEventListener('flow-error', (e) => {
+      errors.push((e as CustomEvent<FlowErrorDetail>).detail);
+    });
+
+    flow.nodes = [{id: '1', position: {x: 0, y: 0}, data: {label: 'One'}}];
+    flow.edges = [{id: 'e-missing', source: '1', target: 'does-not-exist'}];
+    await flow.updateComplete;
+
+    expect(errors).toHaveLength(1);
+    expect(errors[0].id).toBe('006');
+    expect(errors[0].message).toContain('e-missing');
+    expect(errors[0].context).toEqual({
+      edgeId: 'e-missing',
+      source: '1',
+      target: 'does-not-exist',
+      missingSource: false,
+      missingTarget: true,
+    });
+    expect(warnSpy).toHaveBeenCalledTimes(1);
+
+    // Edge is still omitted from rendered SVG
+    const renderedEdges = flow.shadowRoot?.querySelectorAll('.xyflow__edge');
+    expect(renderedEdges?.length).toBe(0);
+  });
+
+  test('emits 008 only after handleBounds is populated when explicit handle ID is missing', async () => {
+    const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const flow = await fixture<LitFlow>(html`<lit-flow></lit-flow>`);
+    const errors: FlowErrorDetail[] = [];
+    flow.addEventListener('flow-error', (e) => {
+      errors.push((e as CustomEvent<FlowErrorDetail>).detail);
+    });
+
+    flow.nodes = [
+      {id: '1', position: {x: 0, y: 0}, data: {label: 'Source'}},
+      {id: '2', position: {x: 200, y: 0}, data: {label: 'Target'}},
+    ];
+    flow.edges = [
+      {
+        id: 'e-bad-handles',
+        source: '1',
+        sourceHandle: 'missing-src',
+        target: '2',
+        targetHandle: 'missing-tgt',
+      },
+    ];
+    await flow.updateComplete;
+
+    // Before initial measurement (handleBounds is undefined), 008 must not fire
+    expect(errors).toHaveLength(0);
+    expect(warnSpy).not.toHaveBeenCalled();
+
+    // Populate handleBounds to simulate completed measurement
+    const state = (flow as any)._state;
+    state.nodeLookup.get('1').internals.handleBounds = {
+      source: [
+        {
+          id: 'real-src',
+          nodeId: '1',
+          type: 'source',
+          position: 'right',
+          x: 100,
+          y: 25,
+          width: 8,
+          height: 8,
+        },
+      ],
+      target: [],
+    };
+    state.nodeLookup.get('2').internals.handleBounds = {
+      source: [],
+      target: [
+        {
+          id: 'real-tgt',
+          nodeId: '2',
+          type: 'target',
+          position: 'left',
+          x: 0,
+          y: 25,
+          width: 8,
+          height: 8,
+        },
+      ],
+    };
+
+    flow.requestUpdate();
+    await flow.updateComplete;
+
+    expect(errors).toHaveLength(2);
+    expect(errors[0].id).toBe('008');
+    expect(errors[0].context).toEqual({
+      edgeId: 'e-bad-handles',
+      nodeId: '1',
+      handleType: 'source',
+      handleId: 'missing-src',
+    });
+    expect(errors[1].id).toBe('008');
+    expect(errors[1].context).toEqual({
+      edgeId: 'e-bad-handles',
+      nodeId: '2',
+      handleType: 'target',
+      handleId: 'missing-tgt',
+    });
+    expect(warnSpy).toHaveBeenCalledTimes(2);
+
+    // Fallback rendering still renders the edge
+    const renderedEdges = flow.shadowRoot?.querySelectorAll('.xyflow__edge');
+    expect(renderedEdges?.length).toBe(1);
+  });
+
+  test('emits litflow-001 when a custom node renders with Shadow DOM', async () => {
+    const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const tagName = 'test-shadow-dom-node';
+    if (!customElements.get(tagName)) {
+      class ShadowDomNode extends LitElement {
+        render() {
+          return html`<div class="shadow-node">Shadow Node</div>`;
+        }
+      }
+      customElements.define(tagName, ShadowDomNode);
+    }
+
+    const flow = await fixture<LitFlow>(html`<lit-flow></lit-flow>`);
+    const errors: FlowErrorDetail[] = [];
+    flow.addEventListener('flow-error', (e) => {
+      errors.push((e as CustomEvent<FlowErrorDetail>).detail);
+    });
+
+    flow.nodeTypes = {
+      ...flow.nodeTypes,
+      shadow: tagName,
+    };
+    flow.nodes = [
+      {id: 's1', type: 'shadow', position: {x: 0, y: 0}, data: {label: 'S1'}},
+    ];
+    await flow.updateComplete;
+
+    const nodeEl = flow.shadowRoot?.querySelector(
+      `${tagName}[data-id="s1"]`,
+    ) as HTMLElement;
+    expect(nodeEl).toBeTruthy();
+    expect(nodeEl.shadowRoot).not.toBeNull();
+
+    await (flow as any)._batchUpdateNodeDimensions([{id: 's1', el: nodeEl}]);
+
+    expect(errors).toHaveLength(1);
+    expect(errors[0].id).toBe('litflow-001');
+    expect(errors[0].message).toContain('createRenderRoot() { return this; }');
+    expect(errors[0].context).toEqual({
+      nodeId: 's1',
+      tagName,
+    });
+    expect(warnSpy).toHaveBeenCalledTimes(1);
+  });
+
+  test('supports preventDefault() to suppress console.warn, bubbles/composes, deduplicates per instance, and clears on disconnect', async () => {
+    const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const host = document.createElement('div');
+    document.body.appendChild(host);
+
+    const parentEvents: CustomEvent<FlowErrorDetail>[] = [];
+    host.addEventListener('flow-error', (e) => {
+      const ce = e as CustomEvent<FlowErrorDetail>;
+      parentEvents.push(ce);
+      ce.preventDefault();
+    });
+
+    render(
+      html`<lit-flow id="f1"></lit-flow><lit-flow id="f2"></lit-flow>`,
+      host,
+    );
+    const flow1 = host.querySelector('#f1') as LitFlow;
+    const flow2 = host.querySelector('#f2') as LitFlow;
+    await Promise.all([flow1.updateComplete, flow2.updateComplete]);
+
+    flow1.nodes = [{id: '1', position: {x: 0, y: 0}, data: {label: 'One'}}];
+    flow2.nodes = [{id: '1', position: {x: 0, y: 0}, data: {label: 'One'}}];
+    await Promise.all([flow1.updateComplete, flow2.updateComplete]);
+
+    // Trigger 004 twice on flow1 and once on flow2
+    await flow1.fitView();
+    await flow1.fitView();
+    await flow2.fitView();
+
+    expect(parentEvents).toHaveLength(2);
+    expect(parentEvents[0].bubbles).toBe(true);
+    expect(parentEvents[0].composed).toBe(true);
+    expect(parentEvents[0].cancelable).toBe(true);
+    expect(parentEvents[0].detail.id).toBe('004');
+    expect(parentEvents[1].detail.id).toBe('004');
+    // preventDefault() suppressed all console.warn calls
+    expect(warnSpy).not.toHaveBeenCalled();
+
+    // Disconnecting flow1 clears its deduplication cache
+    flow1.edges = [{id: 'e-broken', source: '1', target: 'missing'}];
+    await flow1.updateComplete;
+    expect(parentEvents).toHaveLength(3);
+    expect(parentEvents[2].detail.id).toBe('006');
+
+    flow1.remove();
+    host.appendChild(flow1);
+    flow1.requestUpdate();
+    await flow1.updateComplete;
+    expect(parentEvents).toHaveLength(4);
+    expect(parentEvents[3].detail.id).toBe('006');
   });
 });
