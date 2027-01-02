@@ -49,9 +49,12 @@ Technical documentation for the LitFlow API, components, and properties.
 | `zoomOnScroll` | `zoom-on-scroll` | `boolean` | `true` | Enable/disable zoom on scroll. |
 | `zoomOnPinch` | `zoom-on-pinch` | `boolean` | `true` | Enable/disable zoom on pinch. |
 | `zoomOnDoubleClick` | `zoom-on-double-click` | `boolean` | `true` | Enable/disable zoom on double click. |
-| `selectionMode` | `selection-mode` | `'pan' \| 'select'` | `'pan'` | Default interaction mode for background dragging. |
+| `selectionMode` | `selection-mode` | `'pan' \| 'select'` | `'pan'` | Default interaction mode for background dragging (`grab`/`grabbing` in `pan`, `crosshair` in `select`). |
+| `marqueeMode` | `marquee-mode` | `'partial' \| 'full'` | `'partial'` | Marquee selection intersection rule (`'partial'` intersects bounding boxes; `'full'` requires complete enclosure). |
+| `historyLimit` | `history-limit` | `number` | `50` | Maximum number of snapshots retained in the built-in undo/redo stack. |
+| `disableHistory` | `disable-history` | `boolean` | `false` | Disable built-in undo/redo history and keyboard shortcuts (recommended for controlled-state hosts). |
 | `colorMode` | `color-mode` | `'light' \| 'dark' \| 'system'` | `'light'` | Built-in Material 3 light/dark theme mode (`system` follows `prefers-color-scheme`). |
-| `promptOnDrop` | `prompt-on-drop` | `boolean` | `false` | Whether to prompt for a label when a node is dropped. |
+| `promptOnDrop` | `prompt-on-drop` | `boolean` | `false` | Opens an inline label editor on dropped nodes instead of calling `window.prompt()`. |
 | `snapToGrid` | `snap-to-grid` | `boolean` | `false` | Snap dragged, dropped, and keyboard-nudged node positions to `snapGrid`. |
 | `snapGrid` | - | `[number, number]` | `[15, 15]` | Grid `[x, y]` spacing used when `snapToGrid` is enabled. |
 | `isValidConnection` | - | `(conn: Connection) => boolean` | `undefined` | Optional predicate validating connections during drag and on connect. |
@@ -124,6 +127,8 @@ The `<lit-flow>` element exposes the following imperative methods:
 |--------|-----------|-------------|
 | `isolateSubgraph` | `(id: string, dir?: string)` | Programmatically hide all nodes not connected to the target ID. |
 | `clearIsolation` | - | Restores visibility to all hidden nodes and edges. |
+| `undo` | - | Restores the previous `{ nodes, edges }` history snapshot (`canUndo` reports availability). |
+| `redo` | - | Reapplies the next undone history snapshot (`canRedo` reports availability). |
 
 ## Events
 

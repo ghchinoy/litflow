@@ -67,6 +67,9 @@ You can control the flow's behavior using attributes or properties:
 | `layout-strategy` | `layoutStrategy` | `'hierarchical'` | Automatic layout engine (`'hierarchical'`, `'organic'`, `'tree'`) |
 | `layout-enabled` | `layoutEnabled` | `false` | Enable automatic layout positioning |
 | `selection-mode` | `selectionMode` | `'pan'` | Background drag mode (`'pan'` or `'select'`) |
+| `marquee-mode` | `marqueeMode` | `'partial'` | Marquee selection intersection mode (`'partial'` or `'full'`) |
+| `history-limit` | `historyLimit` | `50` | Maximum snapshots kept in built-in undo/redo history |
+| `disable-history` | `disableHistory` | `false` | Opt out of built-in undo/redo for controlled hosts |
 | `nodes-draggable` | `nodesDraggable` | `true` | Allow dragging nodes |
 | `pan-on-drag` | `panOnDrag` | `true` | Allow panning the canvas |
 | `auto-fit` | `autoFit` | `false` | Automatically fit view on graph changes |
@@ -140,6 +143,7 @@ Explore our comprehensive documentation following the [Diataxis](https://diataxi
 - **[Guides](./docs/src/guides/index.md)**: Practical instructions for common tasks.
 - **[Explanation](./docs/src/explanation/index.md)**: Deep dives into the architecture and concepts.
 - **[Reference](./docs/src/reference/index.md)**: Technical API documentation.
+- **[Usage & Interaction Conventions](./docs/USAGE_CONVENTIONS.md)**: Standardized selection, inline editing, undo/redo, and toolbar conventions.
 - **[Examples](./docs/src/examples/index.md)**: Live interactive showcases.
 
 - [AGENTS.md](./AGENTS.md): 🤖 Project conventions, architecture notes, and developer/agent workflows.

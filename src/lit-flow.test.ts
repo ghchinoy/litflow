@@ -1,4 +1,12 @@
-import {expect, test, describe, beforeAll, afterEach, vi} from 'vitest';
+import {
+  expect,
+  test,
+  describe,
+  beforeAll,
+  beforeEach,
+  afterEach,
+  vi,
+} from 'vitest';
 import {LitElement, html, render, type TemplateResult} from 'lit';
 import {
   getIncomers,
@@ -396,21 +404,69 @@ describe('LitNode and LitControls', () => {
     expect(headlineSpan?.textContent).toBe('Demo');
   });
 
-  test('LitControls exposes accessible buttons and dispatches fit-view', async () => {
+  test('LitControls exposes accessible buttons, live zoom readout, mode toggle, and lock toggle', async () => {
+    const state = createInitialState();
+    const scaleTo = vi.fn();
     const controls = await fixture<LitControls>(
-      html`<lit-controls></lit-controls>`,
+      html`<lit-controls
+        .transformSignal="${state.transform}"
+        .panZoom="${{scaleTo, scaleBy: vi.fn()} as any}"
+      ></lit-controls>`,
     );
     const buttons = controls.shadowRoot?.querySelectorAll('button');
-    expect(buttons?.length).toBe(3);
+    expect(buttons?.length).toBe(6);
     buttons?.forEach((btn) => {
       expect(btn.getAttribute('type')).toBe('button');
       expect(btn.getAttribute('aria-label')).toBeTruthy();
     });
 
+    // Live zoom readout bound to transform signal & resets to 100% on click
+    const zoomBtn = controls.shadowRoot?.querySelector(
+      'button.zoom-readout',
+    ) as HTMLButtonElement;
+    expect(zoomBtn.textContent?.trim()).toBe('100%');
+    state.transform.set([0, 0, 1.5]);
+    await controls.updateComplete;
+    expect(zoomBtn.textContent?.trim()).toBe('150%');
+    zoomBtn.click();
+    expect(scaleTo).toHaveBeenCalledWith(1);
+
+    // Fit view button
     const onFit = vi.fn();
     controls.addEventListener('fit-view', onFit);
-    (buttons?.[2] as HTMLButtonElement).click();
+    const fitBtn = controls.shadowRoot?.querySelector(
+      'button[aria-label="Fit View"]',
+    ) as HTMLButtonElement;
+    fitBtn.click();
     expect(onFit).toHaveBeenCalledTimes(1);
+
+    // Pan/select mode toggle
+    const onModeChange = vi.fn();
+    controls.addEventListener('selection-mode-change', onModeChange);
+    const modeBtn = controls.shadowRoot?.querySelector(
+      'button.mode-toggle',
+    ) as HTMLButtonElement;
+    expect(modeBtn.getAttribute('aria-pressed')).toBe('false');
+    modeBtn.click();
+    await controls.updateComplete;
+    expect(modeBtn.getAttribute('aria-pressed')).toBe('true');
+    expect(onModeChange).toHaveBeenCalledTimes(1);
+    expect(onModeChange.mock.calls[0][0].detail).toEqual({
+      selectionMode: 'select',
+    });
+
+    // Interactivity lock toggle
+    const onLockChange = vi.fn();
+    controls.addEventListener('toggle-lock', onLockChange);
+    const lockBtn = controls.shadowRoot?.querySelector(
+      'button.lock-toggle',
+    ) as HTMLButtonElement;
+    expect(lockBtn.getAttribute('aria-pressed')).toBe('false');
+    lockBtn.click();
+    await controls.updateComplete;
+    expect(lockBtn.getAttribute('aria-pressed')).toBe('true');
+    expect(onLockChange).toHaveBeenCalledTimes(1);
+    expect(onLockChange.mock.calls[0][0].detail).toEqual({locked: true});
   });
 });
 
@@ -2940,5 +2996,479 @@ describe('edgeTypes, BaseEdge, and HTML EdgeLabelRenderer', () => {
         '.xyflow__edge[data-edge-id="e-straight"] .xyflow__edge-path.overridden-straight',
       ),
     ).not.toBeNull();
+  });
+});
+
+describe('Standardized selection, marquee, cursor cues, inline editing, undo/redo, and controls', () => {
+  beforeEach(async () => {
+    await new Promise((resolve) => setTimeout(resolve, 0));
+  });
+
+  afterEach(async () => {
+    document.body.innerHTML = '';
+    vi.restoreAllMocks();
+    await new Promise((resolve) => setTimeout(resolve, 0));
+  });
+
+  test('single-clicking an already-selected node or edge keeps it selected; Ctrl/Meta/Shift toggles multi-select', async () => {
+    const flow = await fixture<LitFlow>(html`<lit-flow></lit-flow>`);
+    flow.nodes = [
+      {id: '1', position: {x: 0, y: 0}, data: {label: 'One'}},
+      {id: '2', position: {x: 200, y: 0}, data: {label: 'Two'}},
+    ];
+    flow.edges = [
+      {id: 'e1-2', source: '1', target: '2'},
+      {id: 'e2-1', source: '2', target: '1'},
+    ];
+    await flow.updateComplete;
+
+    const node1 = flow.shadowRoot?.querySelector(
+      '.xyflow__node[data-id="1"]',
+    ) as HTMLElement;
+    const node2 = flow.shadowRoot?.querySelector(
+      '.xyflow__node[data-id="2"]',
+    ) as HTMLElement;
+
+    // First single-click selects node 1
+    node1.dispatchEvent(new MouseEvent('click', {bubbles: true}));
+    await flow.updateComplete;
+    expect(flow.nodes[0].selected).toBe(true);
+
+    // Second single-click on already-selected node 1 keeps it selected
+    node1.dispatchEvent(new MouseEvent('click', {bubbles: true}));
+    await flow.updateComplete;
+    expect(flow.nodes[0].selected).toBe(true);
+
+    // Ctrl+Click adds node 2 to multi-selection (Windows/Linux)
+    node2.dispatchEvent(
+      new MouseEvent('click', {bubbles: true, ctrlKey: true}),
+    );
+    await flow.updateComplete;
+    expect(flow.nodes[0].selected).toBe(true);
+    expect(flow.nodes[1].selected).toBe(true);
+
+    // Ctrl+Enter toggles node 1 off while preserving node 2
+    node1.dispatchEvent(
+      new KeyboardEvent('keydown', {
+        key: 'Enter',
+        ctrlKey: true,
+        bubbles: true,
+      }),
+    );
+    await flow.updateComplete;
+    expect(flow.nodes[0].selected).toBe(false);
+    expect(flow.nodes[1].selected).toBe(true);
+
+    // Single-click edge selects it and clicking again keeps it selected
+    const hit1 = flow.shadowRoot?.querySelector(
+      '.xyflow__edge[data-edge-id="e1-2"] .xyflow__edge-interaction',
+    ) as SVGPathElement;
+    const edge2Group = flow.shadowRoot?.querySelector(
+      '.xyflow__edge[data-edge-id="e2-1"]',
+    ) as SVGGElement;
+
+    hit1.dispatchEvent(new MouseEvent('click', {bubbles: true}));
+    await flow.updateComplete;
+    expect(flow.edges[0].selected).toBe(true);
+    expect(flow.nodes[1].selected).toBe(false);
+
+    hit1.dispatchEvent(new MouseEvent('click', {bubbles: true}));
+    await flow.updateComplete;
+    expect(flow.edges[0].selected).toBe(true);
+
+    // Ctrl+Enter on edge 2 adds it to multi-selection
+    edge2Group.dispatchEvent(
+      new KeyboardEvent('keydown', {
+        key: 'Enter',
+        ctrlKey: true,
+        bubbles: true,
+      }),
+    );
+    await flow.updateComplete;
+    expect(flow.edges[0].selected).toBe(true);
+    expect(flow.edges[1].selected).toBe(true);
+
+    // Ctrl+Click on edge 1 toggles it off
+    hit1.dispatchEvent(new MouseEvent('click', {bubbles: true, ctrlKey: true}));
+    await flow.updateComplete;
+    expect(flow.edges[0].selected).toBe(false);
+    expect(flow.edges[1].selected).toBe(true);
+  });
+
+  test('marqueeMode defaults to partial intersection and supports full enclosure', async () => {
+    const flow = await fixture<LitFlow>(html`<lit-flow></lit-flow>`);
+    expect(flow.marqueeMode).toBe('partial');
+
+    flow.nodes = [
+      {
+        id: '1',
+        position: {x: 100, y: 100},
+        measured: {width: 100, height: 50},
+        data: {label: 'One'},
+      },
+      {
+        id: '2',
+        position: {x: 350, y: 350},
+        measured: {width: 100, height: 50},
+        data: {label: 'Two'},
+      },
+    ];
+    await flow.updateComplete;
+
+    // Selection rect partially overlaps node 1 (100..200, 100..150) via (50..120, 50..120)
+    (flow as any)._selectionRect = {x: 50, y: 50, width: 70, height: 70};
+    (flow as any)._performSelection(false);
+    expect(flow.nodes[0].selected).toBe(true);
+    expect(!!flow.nodes[1].selected).toBe(false);
+
+    // Switching to marqueeMode="full" requires complete enclosure
+    flow.marqueeMode = 'full';
+    (flow as any)._selectionRect = {x: 50, y: 50, width: 70, height: 70};
+    (flow as any)._performSelection(false);
+    expect(flow.nodes[0].selected).toBe(false);
+
+    // Full enclosure box (90..210, 90..160) selects node 1 in full mode
+    (flow as any)._selectionRect = {x: 90, y: 90, width: 120, height: 70};
+    (flow as any)._performSelection(false);
+    expect(flow.nodes[0].selected).toBe(true);
+  });
+
+  test('applies mode-pan and mode-select classes on renderer and wires LitControls mode & lock toggles', async () => {
+    const flow = await fixture<LitFlow>(
+      html`<lit-flow show-controls></lit-flow>`,
+    );
+    await flow.updateComplete;
+
+    const renderer = flow.shadowRoot?.querySelector(
+      '.xyflow__renderer',
+    ) as HTMLElement;
+    expect(renderer.classList.contains('mode-pan')).toBe(true);
+    expect(renderer.classList.contains('mode-select')).toBe(false);
+
+    const controls = flow.shadowRoot?.querySelector(
+      'lit-controls',
+    ) as LitControls;
+    expect(controls).toBeTruthy();
+    await controls.updateComplete;
+
+    const modeBtn = controls.shadowRoot?.querySelector(
+      'button.mode-toggle',
+    ) as HTMLButtonElement;
+    modeBtn.click();
+    await flow.updateComplete;
+    expect(flow.selectionMode).toBe('select');
+    expect(renderer.classList.contains('mode-select')).toBe(true);
+
+    const lockBtn = controls.shadowRoot?.querySelector(
+      'button.lock-toggle',
+    ) as HTMLButtonElement;
+    lockBtn.click();
+    await flow.updateComplete;
+    expect(flow.nodesDraggable).toBe(false);
+    expect(flow.nodesConnectable).toBe(false);
+
+    lockBtn.click();
+    await flow.updateComplete;
+    expect(flow.nodesDraggable).toBe(true);
+    expect(flow.nodesConnectable).toBe(true);
+  });
+
+  test('replaces window.prompt with inline editing on drop, double-click, and F2, emitting nodes-change on commit', async () => {
+    const promptSpy = vi
+      .spyOn(window, 'prompt')
+      .mockImplementation(() => 'bad');
+    const flow = await fixture<LitFlow>(
+      html`<lit-flow prompt-on-drop></lit-flow>`,
+    );
+    await flow.updateComplete;
+
+    const nodesChangeSpy = vi.fn();
+    const dropSpy = vi.fn();
+    flow.addEventListener('nodes-change', nodesChangeSpy);
+    flow.addEventListener('node-drop', dropSpy);
+
+    const renderer = flow.shadowRoot?.querySelector(
+      '.xyflow__renderer',
+    ) as HTMLElement;
+    const dropEvent = new Event('drop', {bubbles: true, cancelable: true});
+    Object.defineProperty(dropEvent, 'dataTransfer', {
+      value: {getData: () => 'default'},
+    });
+    Object.defineProperty(dropEvent, 'clientX', {value: 120});
+    Object.defineProperty(dropEvent, 'clientY', {value: 80});
+    renderer.dispatchEvent(dropEvent);
+    await flow.updateComplete;
+
+    expect(promptSpy).not.toHaveBeenCalled();
+    expect(dropSpy).toHaveBeenCalledTimes(1);
+    expect(flow.nodes).toHaveLength(1);
+
+    const nodeEl = flow.shadowRoot?.querySelector('.xyflow__node') as LitNode;
+    await nodeEl.updateComplete;
+    const input = nodeEl.querySelector(
+      'input.node-label-input',
+    ) as HTMLInputElement;
+    expect(input).not.toBeNull();
+
+    // Commit via Enter
+    input.value = 'Custom Dropped Node';
+    input.dispatchEvent(new Event('input', {bubbles: true}));
+    input.dispatchEvent(
+      new KeyboardEvent('keydown', {key: 'Enter', bubbles: true}),
+    );
+    await flow.updateComplete;
+    await nodeEl.updateComplete;
+
+    expect((flow.nodes[0].data as any).label).toBe('Custom Dropped Node');
+    expect(nodeEl.querySelector('input.node-label-input')).toBeNull();
+    expect(nodesChangeSpy).toHaveBeenCalled();
+    const lastChanges =
+      nodesChangeSpy.mock.calls[nodesChangeSpy.mock.calls.length - 1][0].detail
+        .changes;
+    expect(lastChanges[0]).toMatchObject({
+      id: flow.nodes[0].id,
+      type: 'replace',
+    });
+
+    // Double-click opens inline editor and Escape cancels/reverts
+    nodeEl.dispatchEvent(new MouseEvent('dblclick', {bubbles: true}));
+    await flow.updateComplete;
+    await nodeEl.updateComplete;
+    const dblInput = nodeEl.querySelector(
+      'input.node-label-input',
+    ) as HTMLInputElement;
+    expect(dblInput).not.toBeNull();
+    dblInput.value = 'Should Revert';
+    dblInput.dispatchEvent(new Event('input', {bubbles: true}));
+    dblInput.dispatchEvent(
+      new KeyboardEvent('keydown', {key: 'Escape', bubbles: true}),
+    );
+    await flow.updateComplete;
+    await nodeEl.updateComplete;
+    expect((flow.nodes[0].data as any).label).toBe('Custom Dropped Node');
+
+    // F2 opens inline editor and blur commits
+    nodeEl.dispatchEvent(
+      new KeyboardEvent('keydown', {key: 'F2', bubbles: true}),
+    );
+    await flow.updateComplete;
+    await nodeEl.updateComplete;
+    const f2Input = nodeEl.querySelector(
+      'input.node-label-input',
+    ) as HTMLInputElement;
+    expect(f2Input).not.toBeNull();
+    f2Input.value = 'Committed On Blur';
+    f2Input.dispatchEvent(new Event('input', {bubbles: true}));
+    f2Input.dispatchEvent(new FocusEvent('blur'));
+    await flow.updateComplete;
+    expect((flow.nodes[0].data as any).label).toBe('Committed On Blur');
+  });
+
+  test('supports bounded undo/redo across delete, drag, connect, drop, and label edits with shortcuts, focus guards, and aria-live announcements', async () => {
+    const flow = await fixture<LitFlow>(html`<lit-flow></lit-flow>`);
+    flow.nodes = [
+      {
+        id: '1',
+        type: 'input',
+        position: {x: 10, y: 20},
+        selected: true,
+        data: {label: 'One'},
+      },
+      {
+        id: '2',
+        type: 'output',
+        position: {x: 200, y: 20},
+        data: {label: 'Two'},
+      },
+    ];
+    flow.edges = [{id: 'e1-2', source: '1', target: '2'}];
+    await flow.updateComplete;
+
+    expect(flow.canUndo).toBe(false);
+    expect(flow.canRedo).toBe(false);
+
+    const renderer = flow.shadowRoot?.querySelector(
+      '.xyflow__renderer',
+    ) as HTMLElement;
+
+    // Delete selected node 1 + connected edge
+    renderer.dispatchEvent(
+      new KeyboardEvent('keydown', {key: 'Delete', bubbles: true}),
+    );
+    await flow.updateComplete;
+    expect(flow.nodes.map((n) => n.id)).toEqual(['2']);
+    expect(flow.edges).toEqual([]);
+    expect(flow.canUndo).toBe(true);
+
+    // Ctrl+Z undoes deletion and announces via aria-live
+    renderer.dispatchEvent(
+      new KeyboardEvent('keydown', {key: 'z', ctrlKey: true, bubbles: true}),
+    );
+    await flow.updateComplete;
+    expect(flow.nodes.map((n) => n.id)).toEqual(['1', '2']);
+    expect(flow.edges.map((e) => e.id)).toEqual(['e1-2']);
+    expect(flow.canRedo).toBe(true);
+    expect(
+      flow.shadowRoot?.querySelector('[aria-live="polite"]')?.textContent,
+    ).toContain('Undid');
+
+    // Ctrl+Shift+Z redoes deletion
+    renderer.dispatchEvent(
+      new KeyboardEvent('keydown', {
+        key: 'z',
+        ctrlKey: true,
+        shiftKey: true,
+        bubbles: true,
+      }),
+    );
+    await flow.updateComplete;
+    expect(flow.nodes.map((n) => n.id)).toEqual(['2']);
+    expect(flow.edges).toEqual([]);
+    expect(
+      flow.shadowRoot?.querySelector('[aria-live="polite"]')?.textContent,
+    ).toContain('Redid');
+
+    // Cmd+Z undoes again, Ctrl+Y redoes
+    renderer.dispatchEvent(
+      new KeyboardEvent('keydown', {key: 'z', metaKey: true, bubbles: true}),
+    );
+    await flow.updateComplete;
+    expect(flow.nodes.map((n) => n.id)).toEqual(['1', '2']);
+
+    renderer.dispatchEvent(
+      new KeyboardEvent('keydown', {key: 'y', ctrlKey: true, bubbles: true}),
+    );
+    await flow.updateComplete;
+    expect(flow.nodes.map((n) => n.id)).toEqual(['2']);
+
+    // Focus guard: Cmd/Ctrl+Z inside an input or contenteditable does NOT undo
+    const input = document.createElement('input');
+    renderer.appendChild(input);
+    input.dispatchEvent(
+      new KeyboardEvent('keydown', {
+        key: 'z',
+        ctrlKey: true,
+        bubbles: true,
+        composed: true,
+      }),
+    );
+    await flow.updateComplete;
+    expect(flow.nodes.map((n) => n.id)).toEqual(['2']);
+    input.remove();
+
+    const editableDiv = document.createElement('div');
+    editableDiv.setAttribute('contenteditable', 'true');
+    renderer.appendChild(editableDiv);
+    editableDiv.dispatchEvent(
+      new KeyboardEvent('keydown', {
+        key: 'z',
+        metaKey: true,
+        bubbles: true,
+        composed: true,
+      }),
+    );
+    await flow.updateComplete;
+    expect(flow.nodes.map((n) => n.id)).toEqual(['2']);
+    editableDiv.remove();
+
+    // Public API undo restores nodes
+    expect(flow.undo()).toBe(true);
+    expect(flow.nodes.map((n) => n.id)).toEqual(['1', '2']);
+  });
+
+  test('batches a multi-frame drag into a single undo entry and respects historyLimit and disableHistory', async () => {
+    const makeMouseEvent = (type: string, clientX: number, clientY: number) => {
+      const ev = new MouseEvent(type, {
+        bubbles: true,
+        cancelable: true,
+        clientX,
+        clientY,
+        button: 0,
+      });
+      Object.defineProperty(ev, 'view', {value: window});
+      return ev;
+    };
+
+    const flow = await fixture<LitFlow>(
+      html`<lit-flow history-limit="2"></lit-flow>`,
+    );
+    expect(flow.historyLimit).toBe(2);
+    flow.nodes = [
+      {
+        id: '1',
+        position: {x: 10, y: 20},
+        measured: {width: 120, height: 40},
+        data: {label: 'One'},
+      },
+    ];
+    await flow.updateComplete;
+
+    vi.spyOn(flow._renderer!, 'getBoundingClientRect').mockReturnValue({
+      x: 0,
+      y: 0,
+      left: 0,
+      top: 0,
+      right: 800,
+      bottom: 600,
+      width: 800,
+      height: 600,
+      toJSON: () => ({}),
+    });
+
+    const nodeEl = flow.shadowRoot?.querySelector(
+      '.xyflow__node[data-id="1"]',
+    ) as HTMLElement;
+
+    // Drag across 5 mousemove frames -> must produce only 1 undo entry
+    nodeEl.dispatchEvent(makeMouseEvent('mousedown', 100, 100));
+    for (let step = 1; step <= 5; step++) {
+      window.dispatchEvent(
+        makeMouseEvent('mousemove', 100 + step * 10, 100 + step * 5),
+      );
+    }
+    window.dispatchEvent(makeMouseEvent('mouseup', 150, 125));
+    await flow.updateComplete;
+
+    expect(flow.nodes[0].position).toEqual({x: 60, y: 45});
+    expect(flow.canUndo).toBe(true);
+    expect(flow.undo()).toBe(true);
+    expect(flow.nodes[0].position).toEqual({x: 10, y: 20});
+    expect(flow.canUndo).toBe(false);
+
+    // Bounded historyLimit = 2: 3 drops should only allow 2 undos
+    const renderer = flow.shadowRoot?.querySelector(
+      '.xyflow__renderer',
+    ) as HTMLElement;
+    for (let i = 0; i < 3; i++) {
+      const dropEv = new Event('drop', {bubbles: true, cancelable: true});
+      Object.defineProperty(dropEv, 'dataTransfer', {
+        value: {getData: () => 'default'},
+      });
+      Object.defineProperty(dropEv, 'clientX', {value: 50 + i * 20});
+      Object.defineProperty(dropEv, 'clientY', {value: 50});
+      renderer.dispatchEvent(dropEv);
+    }
+    expect(flow.undo()).toBe(true);
+    expect(flow.undo()).toBe(true);
+    expect(flow.undo()).toBe(false);
+
+    // disable-history opts out cleanly
+    const controlled = await fixture<LitFlow>(
+      html`<lit-flow disable-history></lit-flow>`,
+    );
+    expect(controlled.disableHistory).toBe(true);
+    controlled.nodes = [
+      {id: 'a', position: {x: 0, y: 0}, selected: true, data: {label: 'A'}},
+    ];
+    await controlled.updateComplete;
+    const controlledRenderer = controlled.shadowRoot?.querySelector(
+      '.xyflow__renderer',
+    ) as HTMLElement;
+    controlledRenderer.dispatchEvent(
+      new KeyboardEvent('keydown', {key: 'Delete', bubbles: true}),
+    );
+    expect(controlled.nodes).toHaveLength(0);
+    expect(controlled.canUndo).toBe(false);
+    expect(controlled.undo()).toBe(false);
   });
 });

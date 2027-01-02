@@ -217,6 +217,18 @@ export class LitFlow extends (
         outline: none;
       }
 
+      .xyflow__renderer.mode-pan {
+        cursor: grab;
+      }
+
+      .xyflow__renderer.mode-pan.dragging {
+        cursor: grabbing;
+      }
+
+      .xyflow__renderer.mode-select {
+        cursor: crosshair;
+      }
+
       .xyflow__renderer:focus-visible {
         box-shadow: inset 0 0 0 2px var(--md-sys-color-primary);
       }
@@ -698,6 +710,20 @@ export class LitFlow extends (
   @property({type: String, attribute: 'selection-mode'})
   selectionMode: 'pan' | 'select' = 'pan';
 
+  @property({type: String, attribute: 'marquee-mode'})
+  marqueeMode: 'partial' | 'full' = 'partial';
+
+  @property({type: Number, attribute: 'history-limit'})
+  historyLimit = 50;
+
+  @property({
+    type: Boolean,
+    attribute: 'disable-history',
+    reflect: true,
+    converter: boolConverter,
+  })
+  disableHistory = false;
+
   @property({type: String, attribute: 'color-mode', reflect: true})
   colorMode: 'light' | 'dark' | 'system' = 'light';
 
@@ -766,6 +792,13 @@ export class LitFlow extends (
 
   @state()
   private _reconnectingEdgeId: string | null = null;
+
+  @state()
+  private _editingNodeId: string | null = null;
+
+  private _undoStack: Array<{nodes: NodeBase[]; edges: EdgeBase[]}> = [];
+  private _redoStack: Array<{nodes: NodeBase[]; edges: EdgeBase[]}> = [];
+  private _dragSnapshot: {nodes: NodeBase[]; edges: EdgeBase[]} | null = null;
 
   private _selectionStart: {x: number; y: number} | null = null;
   private _ignoreNextPaneClick = false;
@@ -1349,11 +1382,89 @@ export class LitFlow extends (
     );
   }
 
+  private _cloneSnapshot(
+    nodes: NodeBase[],
+    edges: EdgeBase[],
+  ): {nodes: NodeBase[]; edges: EdgeBase[]} {
+    try {
+      return structuredClone({nodes, edges});
+    } catch {
+      return {
+        nodes: nodes.map((n) => ({
+          ...n,
+          position: n.position ? {...n.position} : {x: 0, y: 0},
+          data: n.data ? {...(n.data as Record<string, unknown>)} : {},
+        })),
+        edges: edges.map((e) => ({...e})),
+      };
+    }
+  }
+
+  private _captureSnapshot(): {nodes: NodeBase[]; edges: EdgeBase[]} {
+    return this._cloneSnapshot(this.nodes, this.edges);
+  }
+
+  private _pushHistorySnapshot(snapshot?: {
+    nodes: NodeBase[];
+    edges: EdgeBase[];
+  }) {
+    if (this.disableHistory || this.historyLimit <= 0) return;
+    this._undoStack.push(snapshot ?? this._captureSnapshot());
+    while (this._undoStack.length > this.historyLimit) {
+      this._undoStack.shift();
+    }
+    this._redoStack = [];
+  }
+
+  get canUndo(): boolean {
+    return !this.disableHistory && this._undoStack.length > 0;
+  }
+
+  get canRedo(): boolean {
+    return !this.disableHistory && this._redoStack.length > 0;
+  }
+
+  undo(): boolean {
+    if (!this.canUndo) return false;
+    const previous = this._undoStack.pop()!;
+    this._redoStack.push(this._captureSnapshot());
+    while (this._redoStack.length > this.historyLimit) {
+      this._redoStack.shift();
+    }
+    this._editingNodeId = null;
+    const restored = this._cloneSnapshot(previous.nodes, previous.edges);
+    this.nodes = restored.nodes;
+    this.edges = restored.edges;
+    this._announce('Undid last change');
+    return true;
+  }
+
+  redo(): boolean {
+    if (!this.canRedo) return false;
+    const next = this._redoStack.pop()!;
+    this._undoStack.push(this._captureSnapshot());
+    while (this._undoStack.length > this.historyLimit) {
+      this._undoStack.shift();
+    }
+    this._editingNodeId = null;
+    const restored = this._cloneSnapshot(next.nodes, next.edges);
+    this.nodes = restored.nodes;
+    this.edges = restored.edges;
+    this._announce('Redid change');
+    return true;
+  }
+
   private _selectNode(id: string, multi: boolean) {
     const nodeChanges: NodeChange[] = [];
     for (const node of this.nodes) {
       const nextSelected =
-        node.id === id ? !node.selected : multi ? !!node.selected : false;
+        node.id === id
+          ? multi
+            ? !node.selected
+            : true
+          : multi
+            ? !!node.selected
+            : false;
       if (nextSelected !== !!node.selected) {
         nodeChanges.push({id: node.id, type: 'select', selected: nextSelected});
       }
@@ -1385,7 +1496,13 @@ export class LitFlow extends (
     const edgeChanges: EdgeChange[] = [];
     for (const edge of this.edges) {
       const nextSelected =
-        edge.id === id ? !edge.selected : multi ? !!edge.selected : false;
+        edge.id === id
+          ? multi
+            ? !edge.selected
+            : true
+          : multi
+            ? !!edge.selected
+            : false;
       if (nextSelected !== !!edge.selected) {
         edgeChanges.push({id: edge.id, type: 'select', selected: nextSelected});
       }
@@ -2135,7 +2252,9 @@ export class LitFlow extends (
         maxZoom: this.maxZoom,
         translateExtent: this._state.nodeExtent,
         viewport: this._viewportState,
-        onDraggingChange: () => {},
+        onDraggingChange: (dragging: boolean) => {
+          this._renderer?.classList.toggle('dragging', dragging);
+        },
         onPanZoom: (_, {x, y, zoom}) => {
           this._applyViewportState({x, y, zoom});
         },
@@ -2333,7 +2452,7 @@ export class LitFlow extends (
         this._dragElements.set(id, nodeEl);
         nodeEl.onclick = (e) => {
           e.stopPropagation();
-          this._selectNode(id, e.shiftKey || e.metaKey);
+          this._selectNode(id, e.shiftKey || e.metaKey || e.ctrlKey);
         };
       }
 
@@ -2379,6 +2498,14 @@ export class LitFlow extends (
             },
             updateNodePositions: (dragItems, dragging = false) => {
               const isDragging = dragging !== false;
+              if (
+                isDragging &&
+                !this._dragSnapshot &&
+                !this.disableHistory &&
+                this.historyLimit > 0
+              ) {
+                this._dragSnapshot = this._captureSnapshot();
+              }
               const posChanges: NodeChange[] = [];
               const draggedIds: string[] = [];
 
@@ -2417,6 +2544,23 @@ export class LitFlow extends (
               if (isDragging) {
                 this._updateMinimapNodes(affectedIds);
               } else {
+                if (this._dragSnapshot) {
+                  const snapshot = this._dragSnapshot;
+                  this._dragSnapshot = null;
+                  const moved = draggedIds.some((dragId) => {
+                    const prev = snapshot.nodes.find((n) => n.id === dragId);
+                    const curr = this._userNodeMap.get(dragId);
+                    return (
+                      prev &&
+                      curr &&
+                      (prev.position.x !== curr.position.x ||
+                        prev.position.y !== curr.position.y)
+                    );
+                  });
+                  if (moved) {
+                    this._pushHistorySnapshot(snapshot);
+                  }
+                }
                 this._graphVersion++;
                 this._state.nodes.set([...this.nodes]);
               }
@@ -3003,13 +3147,13 @@ export class LitFlow extends (
           aria-selected="${selected ? 'true' : 'false'}"
           @click="${(e: MouseEvent) => {
             e.stopPropagation();
-            this._selectEdge(edge.id, e.shiftKey || e.metaKey);
+            this._selectEdge(edge.id, e.shiftKey || e.metaKey || e.ctrlKey);
           }}"
           @keydown="${(e: KeyboardEvent) => {
             if (e.key === 'Enter' || e.key === ' ') {
               e.preventDefault();
               e.stopPropagation();
-              this._selectEdge(edge.id, e.shiftKey || e.metaKey);
+              this._selectEdge(edge.id, e.shiftKey || e.metaKey || e.ctrlKey);
             }
           }}"
         >
@@ -3128,14 +3272,14 @@ export class LitFlow extends (
       this._selectionRect = {x, y, width, height};
 
       // Live selection
-      this._performSelection(e.shiftKey);
+      this._performSelection(e.shiftKey || e.metaKey || e.ctrlKey);
     }
   }
 
   private _onPointerUp(e: PointerEvent) {
     if (this._selectionStart) {
       // Final selection (already updated live, but good to ensure final state)
-      this._performSelection(e.shiftKey);
+      this._performSelection(e.shiftKey || e.metaKey || e.ctrlKey);
 
       if (
         this._selectionRect &&
@@ -3188,10 +3332,15 @@ export class LitFlow extends (
       const height = internalNode.measured.height || 0;
 
       const isInside =
-        pos.x >= selectionBox.x &&
-        pos.y >= selectionBox.y &&
-        pos.x + width <= selectionBox.x + selectionBox.width &&
-        pos.y + height <= selectionBox.y + selectionBox.height;
+        this.marqueeMode === 'full'
+          ? pos.x >= selectionBox.x &&
+            pos.y >= selectionBox.y &&
+            pos.x + width <= selectionBox.x + selectionBox.width &&
+            pos.y + height <= selectionBox.y + selectionBox.height
+          : pos.x <= selectionBox.x + selectionBox.width &&
+            pos.x + width >= selectionBox.x &&
+            pos.y <= selectionBox.y + selectionBox.height &&
+            pos.y + height >= selectionBox.y;
 
       const nextSelected = isInside || (multi && node.selected);
 
@@ -3584,6 +3733,7 @@ export class LitFlow extends (
       }),
     );
     const newEdge: EdgeBase = {...(connection as any), id};
+    this._pushHistorySnapshot();
     this.edges = applyEdgeChanges([{type: 'add', item: newEdge}], this.edges);
     this._emitEdgeChanges([{type: 'add', item: newEdge}]);
     this._announce(
@@ -3804,13 +3954,7 @@ export class LitFlow extends (
       ? snapPosition(rawPosition, this.snapGrid)
       : rawPosition;
 
-    let label = `${type} node`;
-    if (this.promptOnDrop) {
-      const userLabel = window.prompt('Enter node label:', label);
-      if (userLabel === null) return; // Cancelled
-      label = userLabel || label;
-    }
-
+    const label = `${type} node`;
     const newNode = {
       id: `node_${Date.now()}`,
       type,
@@ -3818,13 +3962,60 @@ export class LitFlow extends (
       data: {label},
     };
 
+    this._pushHistorySnapshot();
     this.nodes = [...this.nodes, newNode];
+
+    if (this.promptOnDrop) {
+      this._editingNodeId = newNode.id;
+    }
 
     this.dispatchEvent(
       new CustomEvent('node-drop', {
         detail: {node: newNode, event: e},
       }),
     );
+  }
+
+  private _onNodeEditStart(e: CustomEvent) {
+    const {nodeId} = e.detail || {};
+    if (nodeId) {
+      this._editingNodeId = nodeId;
+    }
+  }
+
+  private _onNodeLabelCommit(e: CustomEvent) {
+    const {nodeId, label} = e.detail || {};
+    if (this._editingNodeId === nodeId) {
+      this._editingNodeId = null;
+    }
+    if (!nodeId || typeof label !== 'string') return;
+
+    const existing = this.nodes.find((n) => n.id === nodeId);
+    if (!existing) return;
+    const prevLabel = (existing.data as Record<string, unknown> | undefined)
+      ?.label;
+    if (prevLabel === label) return;
+
+    this._pushHistorySnapshot();
+    const updatedNode: NodeBase = {
+      ...existing,
+      data: {
+        ...((existing.data as Record<string, unknown>) || {}),
+        label,
+      },
+    };
+    const changes: NodeChange[] = [
+      {id: nodeId, type: 'replace', item: updatedNode},
+    ];
+    this.nodes = applyNodeChanges(changes, this.nodes);
+    this._emitNodeChanges(changes);
+  }
+
+  private _onNodeLabelCancel(e: CustomEvent) {
+    const {nodeId} = e.detail || {};
+    if (this._editingNodeId === nodeId) {
+      this._editingNodeId = null;
+    }
   }
 
   private _renderConnectionLine(conn: any) {
@@ -3871,9 +4062,30 @@ export class LitFlow extends (
       activeEl instanceof HTMLInputElement ||
       activeEl instanceof HTMLTextAreaElement ||
       activeEl instanceof HTMLSelectElement ||
-      activeEl?.isContentEditable
+      activeEl?.isContentEditable ||
+      activeEl?.getAttribute?.('contenteditable') === 'true' ||
+      activeEl?.getAttribute?.('contenteditable') === ''
     ) {
       return;
+    }
+
+    const hasMod = e.metaKey || e.ctrlKey;
+    const lowerKey = e.key.toLowerCase();
+    if (hasMod && !e.altKey) {
+      if (lowerKey === 'z' && !e.shiftKey) {
+        if (!this.disableHistory) {
+          e.preventDefault();
+          this.undo();
+        }
+        return;
+      }
+      if ((lowerKey === 'z' && e.shiftKey) || (e.ctrlKey && lowerKey === 'y')) {
+        if (!this.disableHistory) {
+          e.preventDefault();
+          this.redo();
+        }
+        return;
+      }
     }
 
     if (e.key === 'Escape') {
@@ -3897,6 +4109,7 @@ export class LitFlow extends (
       const selectedEdges = this.edges.filter((edge) => edge.selected);
 
       if (selectedNodes.length > 0 || selectedEdges.length > 0) {
+        this._pushHistorySnapshot();
         this._deleteElements({nodes: selectedNodes, edges: selectedEdges});
       }
     }
@@ -3996,7 +4209,9 @@ export class LitFlow extends (
     return html`
       <slot style="display: none;"></slot>
       <div
-        class="xyflow__renderer ${this.showGrid ? 'has-grid' : ''}"
+        class="xyflow__renderer ${this.showGrid ? 'has-grid' : ''} mode-${
+          this.selectionMode
+        }"
         role="region"
         aria-label="Flow graph canvas"
         tabindex="0"
@@ -4034,6 +4249,9 @@ export class LitFlow extends (
               @handle-pointer-down="${this._onHandlePointerDown}"
               @handle-activate="${this._onHandleActivate}"
               @node-resize-start="${this._onNodeResizeStart}"
+              @node-edit-start="${this._onNodeEditStart}"
+              @node-label-commit="${this._onNodeLabelCommit}"
+              @node-label-cancel="${this._onNodeLabelCancel}"
             >
               ${repeat(
                 visibleNodes,
@@ -4071,6 +4289,7 @@ export class LitFlow extends (
                   .type="${node.type || 'default'}"
                   ?selected="${node.selected}"
                   ?resizable="${(node as any).resizable}"
+                  ?editing="${this._editingNodeId === node.id}"
                   .orientation="${orientation}"
                   @keydown="${(e: KeyboardEvent) => {
                     if (e.key !== 'Enter' && e.key !== ' ') return;
@@ -4083,13 +4302,17 @@ export class LitFlow extends (
                         activeEl instanceof HTMLTextAreaElement ||
                         activeEl instanceof HTMLSelectElement ||
                         activeEl instanceof HTMLButtonElement ||
-                        activeEl?.isContentEditable)
+                        activeEl?.isContentEditable ||
+                        activeEl?.getAttribute?.('contenteditable') === 'true')
                     ) {
                       return;
                     }
                     e.preventDefault();
                     e.stopPropagation();
-                    this._selectNode(node.id, e.shiftKey || e.metaKey);
+                    this._selectNode(
+                      node.id,
+                      e.shiftKey || e.metaKey || e.ctrlKey,
+                    );
                   }}"
                 >
                 </${tag}>
@@ -4216,7 +4439,21 @@ export class LitFlow extends (
           this.showControls
             ? html`<lit-controls
                 .panZoom="${this._panZoom}"
+                .transformSignal="${this._state.transform}"
+                .selectionMode="${this.selectionMode}"
+                .locked="${!this.nodesDraggable && !this.nodesConnectable}"
                 @fit-view="${() => this.fitView()}"
+                @selection-mode-change="${(e: CustomEvent) => {
+                  const nextMode = e.detail?.selectionMode;
+                  if (nextMode === 'pan' || nextMode === 'select') {
+                    this.selectionMode = nextMode;
+                  }
+                }}"
+                @toggle-lock="${(e: CustomEvent) => {
+                  const interactive = !e.detail?.locked;
+                  this.nodesDraggable = interactive;
+                  this.nodesConnectable = interactive;
+                }}"
               ></lit-controls>`
             : ''
         }
