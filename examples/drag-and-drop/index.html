@@ -13,6 +13,7 @@
     .app-container { display: flex; flex-grow: 1; overflow: hidden; }
     .flow-container { flex-grow: 1; height: 100%; position: relative; }
   </style>
+  <link rel="stylesheet" href="../shared/responsive.css" />
 </head>
 <body>
   <div id="app">
@@ -34,6 +35,13 @@
 
     const flow = document.getElementById('flow');
     const sidebar = document.getElementById('sidebar');
+
+    const narrowViewport = window.matchMedia('(max-width: 420px)');
+    const syncMinimapForViewport = () => {
+      flow.showMinimap = !narrowViewport.matches;
+    };
+    syncMinimapForViewport();
+    narrowViewport.addEventListener('change', syncMinimapForViewport);
 
     flow.nodes = [
       { id: '1', type: 'input', position: { x: 200, y: 180 }, data: { label: 'Start (drop nodes nearby)' } },

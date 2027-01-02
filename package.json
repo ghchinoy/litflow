@@ -32,6 +32,8 @@
   "type": "module",
   "sideEffects": [
     "./dist/litflow.js",
+    "./dist/src-*.js",
+    "./dist/lit-handle-*.js",
     "./dist/all.js",
     "./dist/sidebar.js",
     "./dist/node-toolbar.js",

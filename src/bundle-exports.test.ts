@@ -7,6 +7,33 @@ const repoRoot = resolve(import.meta.dirname, '..');
 const distDir = resolve(repoRoot, 'dist');
 const litflowBundlePath = resolve(distDir, 'litflow.js');
 
+function readStaticBundleGraph(entryPath: string): string {
+  const visited = new Set<string>();
+  const chunks: string[] = [];
+
+  const visit = (filePath: string) => {
+    const normalized = resolve(filePath);
+    if (visited.has(normalized)) return;
+    visited.add(normalized);
+
+    const content = readFileSync(normalized, 'utf8');
+    chunks.push(content);
+
+    const staticImportRe =
+      /\b(?:import|export)\s+(?:[^'"]*?\s+from\s+)?["'](\.[^"']+)["']/g;
+    for (const match of content.matchAll(staticImportRe)) {
+      const specifier = match[1];
+      const nextPath = resolve(normalized, '..', specifier);
+      if (existsSync(nextPath)) {
+        visit(nextPath);
+      }
+    }
+  };
+
+  visit(entryPath);
+  return chunks.join('\n');
+}
+
 describe('Package subpath exports and bundle regression checks', () => {
   test('importing each optional subpath registers its custom element(s) and required children', async () => {
     await import('./lit-sidebar');
@@ -38,7 +65,7 @@ describe('Package subpath exports and bundle regression checks', () => {
       'dist/litflow.js must exist (run pnpm run build before tests)',
     ).toBe(true);
 
-    const bundle = readFileSync(litflowBundlePath, 'utf8');
+    const bundle = readStaticBundleGraph(litflowBundlePath);
 
     // No unused TypeScript decorator metadata calls
     expect(bundle).not.toMatch(/design:type|design:paramtypes/);

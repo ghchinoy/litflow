@@ -1,20 +1,15 @@
 import {LitElement, css, svg} from 'lit';
 import {customElement, property} from 'lit/decorators.js';
-import {SignalWatcher} from '@lit-labs/signals';
 import {getBezierPath, Position} from '@xyflow/system';
 
 export * from './base-edge';
-
-type Constructor<T> = new (...args: any[]) => T;
 
 /**
  * @deprecated Use `renderBaseEdge` / `BaseEdge` with `LitFlow.edgeTypes` instead.
  * HTML custom elements cannot be upgraded directly inside an `<svg>` namespace.
  */
 @customElement('lit-edge')
-export class LitEdge extends (
-  SignalWatcher as <T extends Constructor<LitElement>>(base: T) => T
-)(LitElement) {
+export class LitEdge extends LitElement {
   static styles = css`
     :host {
       display: contents;

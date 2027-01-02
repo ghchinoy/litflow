@@ -20,7 +20,7 @@ export default defineConfig({
       },
       formats: ['es'],
     },
-    rollupOptions: {
+    rolldownOptions: {
       // Externalize dependencies that should be provided by the consumer
       // or are large enough to be shared.
       external: [
