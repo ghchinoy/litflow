@@ -35,6 +35,7 @@
   <body>
     <div id="app">
       <litflow-example-shell></litflow-example-shell>
+      <main id="main-content" tabindex="-1">
       <div class="toolbar">
         <button id="add-node">Add Random Node</button>
         <button id="remove-node" class="secondary">Remove Last Node</button>
@@ -45,6 +46,7 @@
       <div class="flow-container">
         <lit-flow id="my-flow" layout-direction="LR" show-controls></lit-flow>
       </div>
+      </main>
     </div>
     <script type="module">
       import '../../src/index.ts';

@@ -2,6 +2,17 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.16.1] - 2027-01-02
+
+### Fixed
+- **Core Controls Accessibility & Alert Region (`#84`, `litflow-gjs.1`)**: Aligned visible labels, accessible names, `aria-pressed` toggle states, and live connection error alert announcements across `<lit-controls>` and `<lit-flow>`.
+- **Accessible Edge Reconnection (`#83`, `litflow-gjs.2`)**: Added focusable, zoom-compensated edge reconnect anchors with keyboard and single-pointer click-to-connect support meeting WCAG 2.2 AA `>=24×24px` target sizes.
+- **Node Editing Focus & Portaled Toolbar Handoff (`#81`, `litflow-gjs.3`)**: Restored focus to `<lit-node>` after inline editing completes or cancels, and added keyboard handoff for portaled `<lit-node-toolbar>` actions.
+- **Example Border Contrast & Collapse Target Size (`#78`, `litflow-gjs.4`)**: Raised shared example border contrast tokens (`>=3:1`) and enlarged `.pane-collapse-btn` targets in Designer.
+- **Example Landmarks & Predictable Navigation (`#76`, `litflow-gjs.5`)**: Upgraded `<litflow-example-shell>` with skip links, `<main id="main-content" tabindex="-1">` landmarks across example pages, and explicit Go button navigation.
+- **Gemini Workflow Keyboard Scroll, Reflow & Heading (`#74`, `litflow-gjs.6`)**: Added semantic `<h1>`, keyboard-focusable scrollable `#snippets-drawer` and `<pre>` regions, and `320px` responsive wrapping CSS.
+- **Keyhive Examples Accessibility (`#77`, `litflow-gjs.7`)**: Fixed ARIA roles, focus handling, and link underlines across `keyhive-beekem-paths` and `keyhive-inspector`.
+
 ## [0.16.0] - 2027-01-01
 
 ### Breaking Changes

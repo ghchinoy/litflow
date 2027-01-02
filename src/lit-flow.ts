@@ -35,6 +35,7 @@ import {
   type SetCenterOptions,
   type FitBoundsOptions,
   type FinalConnectionState,
+  type Align,
   type HandleType,
   type IsValidConnection,
   type XYResizerChange,
@@ -66,6 +67,10 @@ import {
 import {SignalLitElement} from './signal-lit-element';
 import type {LitMinimap} from './lit-minimap';
 import type {LitNodeToolbar} from './lit-node-toolbar';
+import {
+  NodeToolbarFocusController,
+  type FocusableElement,
+} from './controllers/node-toolbar-focus-controller';
 import './lit-background';
 import type {LitBackground} from './lit-background';
 import './lit-panel';
@@ -307,6 +312,7 @@ export interface FocusSubgraphOptions {
  * @fires {CustomEvent<Connection>} connect-invalid - Dispatched when a proposed connection is rejected by `isValidConnection`.
  * @fires {CustomEvent<Connection>} connect - Dispatched when a valid new connection between two handles is completed.
  * @fires {CustomEvent<{edge: EdgeBase, oldEdge: EdgeBase, connection: Connection, newEdge: EdgeBase, handleType: 'source' | 'target'}>} reconnect - Dispatched when an existing edge is reconnected to a new handle.
+ * @fires {CustomEvent<{nodeId: string, width: number, height: number}>} node-resize-start - Dispatched when pointer resizing of a node begins.
  * @fires {CustomEvent<{nodeId: string, width: number, height: number}>} node-resize-end - Dispatched when pointer or keyboard resizing of a node finishes.
  * @fires {CustomEvent<{event: MouseEvent | TouchEvent, node: NodeBase, nodes: NodeBase[]}>} node-drag-start - Dispatched when dragging one or more nodes begins.
  * @fires {CustomEvent<{event: MouseEvent | TouchEvent, node: NodeBase, nodes: NodeBase[]}>} node-drag-stop - Dispatched when dragging one or more nodes ends.
@@ -661,6 +667,11 @@ export class LitFlow extends SignalLitElement {
           var(--lit-flow-node-selected-shadow, var(--md-sys-elevation-3));
       }
 
+      .node-label-input:focus-visible {
+        outline: 2px solid var(--md-sys-color-primary, #005ac1);
+        outline-offset: 2px;
+      }
+
       .xyflow__edge {
         transition: opacity 0.2s ease-in-out;
       }
@@ -1012,7 +1023,13 @@ export class LitFlow extends SignalLitElement {
           stroke var(--lit-flow-transition-fast, 0.15s) ease-in-out;
       }
 
-      .xyflow__edgeupdater:hover {
+      .xyflow__edgeupdater.reconnecting {
+        opacity: 0.25;
+      }
+
+      .xyflow__edgeupdater:hover,
+      .xyflow__edgeupdater:focus-visible,
+      .xyflow__edgeupdater.pending-reconnect {
         fill: var(
           --lit-flow-edge-updater-hover-fill,
           color-mix(
@@ -1025,7 +1042,37 @@ export class LitFlow extends SignalLitElement {
           --lit-flow-edge-selected-stroke,
           var(--md-sys-color-primary, #005ac1)
         );
-        stroke-width: 1.5;
+        stroke-width: 2;
+        vector-effect: non-scaling-stroke;
+      }
+
+      .xyflow__edgeupdater:focus-visible {
+        outline: none;
+        fill: var(
+          --lit-flow-edge-updater-focus-fill,
+          color-mix(
+            in srgb,
+            var(--md-sys-color-primary, #005ac1) 30%,
+            transparent
+          )
+        );
+        stroke: var(
+          --lit-flow-focus-ring-color,
+          var(--md-sys-color-primary, #005ac1)
+        );
+        stroke-width: 2.5;
+      }
+
+      .xyflow__edgeupdater.pending-reconnect {
+        fill: var(
+          --lit-flow-edge-updater-active-fill,
+          color-mix(
+            in srgb,
+            var(--md-sys-color-primary, #005ac1) 35%,
+            transparent
+          )
+        );
+        stroke-width: 2.5;
       }
 
       .xyflow__edge-path {
@@ -1117,10 +1164,17 @@ export class LitFlow extends SignalLitElement {
           color: CanvasText;
           border: 1px solid Highlight;
         }
+
+        .xyflow__edgeupdater:focus-visible,
+        .xyflow__edgeupdater.pending-reconnect {
+          stroke: Highlight;
+          fill: color-mix(in srgb, Highlight 25%, transparent);
+        }
       }
 
       @media (prefers-reduced-motion: reduce) {
-        .lit-flow__handle {
+        .lit-flow__handle,
+        .xyflow__edgeupdater {
           transition: none;
         }
 
@@ -1163,6 +1217,18 @@ export class LitFlow extends SignalLitElement {
   private _selectionPointerId: number | null = null;
 
   private _nodeToolbars = new Set<LitNodeToolbar>();
+  private _nodeToolbarFocusController = new NodeToolbarFocusController({
+    getToolbars: () => this._nodeToolbars,
+    getNodeElement: (nodeId) => this._getNodeElementById(nodeId),
+    getNextFocusableAfterNode: (nodeEl) =>
+      this._getNextFocusableAfterNode(nodeEl),
+  });
+  private _toolbarPortals = new Map<LitNodeToolbar, HTMLElement>();
+  private _portalDimensions = new Map<
+    HTMLElement,
+    {width: number; height: number}
+  >();
+  private _selectedNodeCount = 0;
   private _resizerSnapshot: {nodes: NodeBase[]; edges: EdgeBase[]} | null =
     null;
 
@@ -1246,7 +1312,7 @@ export class LitFlow extends SignalLitElement {
 
   /** Hit-target radius in pixels around edge endpoints for initiating edge reconnection. */
   @property({type: Number, attribute: 'reconnect-radius'})
-  reconnectRadius = 10;
+  reconnectRadius = 12;
 
   /** Whether dragging on the empty canvas pane pans the viewport. */
   @property({
@@ -1539,6 +1605,9 @@ export class LitFlow extends SignalLitElement {
   private _connectionErrorMessage = '';
 
   private _connectionErrorTimer: ReturnType<typeof setTimeout> | null = null;
+  private _connectionErrorReannounceTimer: ReturnType<
+    typeof setTimeout
+  > | null = null;
   private _connectionErrorShakeTimer: ReturnType<typeof setTimeout> | null =
     null;
   private _connectionErrorHandle: HTMLElement | null = null;
@@ -1585,6 +1654,17 @@ export class LitFlow extends SignalLitElement {
     type: 'source' | 'target';
     el: HTMLElement;
   } | null = null;
+  @state()
+  private _pendingReconnect: {
+    edgeId: string;
+    edge: EdgeBase;
+    handleType: HandleType;
+    fixedNodeId: string;
+    fixedHandleId: string | null;
+    fixedHandleType: HandleType;
+  } | null = null;
+  private _edgeUpdaterDownPos: {x: number; y: number} | null = null;
+  private _edgeUpdaterDragged = false;
   private _dragElements = new Map<string, HTMLElement>();
   private _userNodeMap = new Map<string, NodeBase>();
   private _nodeIndexMap = new Map<string, number>();
@@ -1611,6 +1691,9 @@ export class LitFlow extends SignalLitElement {
     }
   >();
   private _edgeElementsDirty = false;
+  private _edgeBundles = new Map<string, {index: number; count: number}>();
+  private _edgeBundlesDirty = true;
+  private _endpointVisited = new Set<string>();
   private _minimapEl: LitMinimap | null = null;
   private _resizingNodeId: string | null = null;
   private _activeResizeCleanup: (() => void) | null = null;
@@ -1733,18 +1816,38 @@ export class LitFlow extends SignalLitElement {
       this._isMeasuring = true;
     }
 
+    const prevUserNodeSize = this._userNodeMap.size;
+    let bundleTopologyChanged = nodesWithPosition.length !== prevUserNodeSize;
+    if (!bundleTopologyChanged) {
+      for (const node of nodesWithPosition) {
+        const prev = this._userNodeMap.get(node.id);
+        if (!prev || prev.parentId !== node.parentId) {
+          bundleTopologyChanged = true;
+          break;
+        }
+      }
+    }
+
     this._graphVersion++;
     this._userNodeMap.clear();
     this._nodeIndexMap.clear();
     this._selectedNodeIds.clear();
+    let selectedCount = 0;
     for (let i = 0; i < nodesWithPosition.length; i++) {
       const node = nodesWithPosition[i];
       this._userNodeMap.set(node.id, node);
       this._nodeIndexMap.set(node.id, i);
       if (node.selected) {
         this._selectedNodeIds.add(node.id);
+        if (!node.hidden) {
+          selectedCount++;
+        }
       }
     }
+    if (bundleTopologyChanged || this._userNodeMap.size !== prevUserNodeSize) {
+      this._edgeBundlesDirty = true;
+    }
+    this._selectedNodeCount = selectedCount;
     this._state.nodes.set(nodesWithPosition);
     adoptUserNodes(
       nodesWithPosition,
@@ -2276,7 +2379,14 @@ export class LitFlow extends SignalLitElement {
         list.push(edge);
       }
     }
+    if (
+      this._pendingReconnect &&
+      !validEdges.some((edge) => edge.id === this._pendingReconnect?.edgeId)
+    ) {
+      this._clearPendingReconnect();
+    }
     this._edgeElementsDirty = true;
+    this._edgeBundlesDirty = true;
     this._notifyChange();
   }
 
@@ -2288,14 +2398,19 @@ export class LitFlow extends SignalLitElement {
   private _viewportState: Viewport = {x: 0, y: 0, zoom: 1};
 
   private _applyViewportState(val: Viewport) {
+    const prevZoom = this._viewportState.zoom;
     this._viewportState = val;
     this._state.transform.set([val.x, val.y, val.zoom]);
+    this._state.zoomPercent.set(Math.round(val.zoom * 100));
     if (this._viewport) {
       this._viewport.style.transform = `translate(${val.x}px, ${val.y}px) scale(${val.zoom})`;
       this._viewport.style.setProperty(
         '--lit-flow-zoom',
         String(val.zoom || 1),
       );
+    }
+    if (val.zoom !== prevZoom) {
+      this._syncEdgeUpdaterRadii(val.zoom);
     }
     this._syncConnectionOverlay();
     this._updateNodeToolbars();
@@ -2331,15 +2446,29 @@ export class LitFlow extends SignalLitElement {
     this._discoverNodes();
     this._resizeObserver = new ResizeObserver((entries) => {
       const nodeTargets: Array<{id: string; el: HTMLElement}> = [];
+      let portalResized = false;
       for (const entry of entries) {
         if (entry.target === this) {
           this._width = entry.contentRect.width;
           this._height = entry.contentRect.height;
         } else {
           const el = entry.target as HTMLElement;
-          const id = el.dataset.id;
-          if (id) {
-            nodeTargets.push({id, el});
+          if (el.hasAttribute('data-portal')) {
+            const borderBox = entry.borderBoxSize?.[0];
+            const width = borderBox?.inlineSize ?? entry.contentRect.width;
+            const height = borderBox?.blockSize ?? entry.contentRect.height;
+            if (width > 0 || height > 0) {
+              const prev = this._portalDimensions.get(el);
+              if (!prev || prev.width !== width || prev.height !== height) {
+                this._portalDimensions.set(el, {width, height});
+                portalResized = true;
+              }
+            }
+          } else {
+            const id = el.dataset.id;
+            if (id) {
+              nodeTargets.push({id, el});
+            }
           }
         }
       }
@@ -2347,6 +2476,9 @@ export class LitFlow extends SignalLitElement {
         this._batchUpdateNodeDimensions(nodeTargets).catch((err) => {
           console.warn('Failed to update node dimensions:', err);
         });
+      }
+      if (portalResized) {
+        this._updateNodeToolbars();
       }
     });
     this._resizeObserver.observe(this);
@@ -2364,6 +2496,7 @@ export class LitFlow extends SignalLitElement {
     this._teardownConnectionWatcher();
     this._cancelPendingLayout();
     this._clearPendingConnect();
+    this._clearPendingReconnect();
     this._clearConnectionErrorFeedback();
     if (this._selectionStart || this._selectionRect) {
       if (this._selectionPointerId !== null && this._renderer) {
@@ -2401,6 +2534,8 @@ export class LitFlow extends SignalLitElement {
     this._imperativelyPatchedEdgeIds.clear();
     this._selectionToolbarKey = '';
     this._nodeToolbars.clear();
+    this._toolbarPortals.clear();
+    this._portalDimensions.clear();
     this._minimapEl = null;
     this._diagnostics.clear();
   }
@@ -2409,11 +2544,12 @@ export class LitFlow extends SignalLitElement {
     node: InternalNodeBase,
     el: HTMLElement,
     zoom: number,
+    existingNodeRect?: DOMRect,
   ) {
     const handles = el.querySelectorAll('lit-handle');
     if (!handles || handles.length === 0) return;
 
-    const nodeRect = el.getBoundingClientRect();
+    const nodeRect = existingNodeRect ?? el.getBoundingClientRect();
     if (nodeRect.width === 0 && nodeRect.height === 0) return;
 
     const sourceBounds: any[] = [];
@@ -2481,10 +2617,10 @@ export class LitFlow extends SignalLitElement {
         });
       }
 
-      const {width, height} = el.getBoundingClientRect();
+      const nodeRect = el.getBoundingClientRect();
       node.measured = {
-        width: width / zoom,
-        height: height / zoom,
+        width: nodeRect.width / zoom,
+        height: nodeRect.height / zoom,
       };
 
       const userNode = this._userNodeMap.get(id);
@@ -2492,7 +2628,7 @@ export class LitFlow extends SignalLitElement {
         userNode.measured = node.measured;
       }
 
-      this._measureNodeHandles(node, el, zoom);
+      this._measureNodeHandles(node, el, zoom, nodeRect);
 
       updatedIds.push(id);
       anyUpdated = true;
@@ -2904,9 +3040,7 @@ export class LitFlow extends SignalLitElement {
                   type="button"
                   class="move-mode-toggle"
                   aria-pressed="${this._pendingMoveNodeId ? 'true' : 'false'}"
-                  aria-label="${
-                    this._pendingMoveNodeId ? 'Cancel Move Node' : 'Move Node'
-                  }"
+                  aria-label="Move node"
                   title="Click to activate Move mode, then click destination on canvas"
                   @click="${() => {
                     if (this._pendingMoveNodeId) {
@@ -2972,7 +3106,7 @@ export class LitFlow extends SignalLitElement {
                 <button
                   type="button"
                   class="resize-w-minus"
-                  aria-label="Decrease Width"
+                  aria-label="W-, decrease width"
                   title="Decrease Width"
                   @click="${() => {
                     if (this._resizableSelectedNodeId) {
@@ -2985,7 +3119,7 @@ export class LitFlow extends SignalLitElement {
                 <button
                   type="button"
                   class="resize-w-plus"
-                  aria-label="Increase Width"
+                  aria-label="W+, increase width"
                   title="Increase Width"
                   @click="${() => {
                     if (this._resizableSelectedNodeId) {
@@ -2998,7 +3132,7 @@ export class LitFlow extends SignalLitElement {
                 <button
                   type="button"
                   class="resize-h-minus"
-                  aria-label="Decrease Height"
+                  aria-label="H-, decrease height"
                   title="Decrease Height"
                   @click="${() => {
                     if (this._resizableSelectedNodeId) {
@@ -3011,7 +3145,7 @@ export class LitFlow extends SignalLitElement {
                 <button
                   type="button"
                   class="resize-h-plus"
-                  aria-label="Increase Height"
+                  aria-label="H+, increase height"
                   title="Increase Height"
                   @click="${() => {
                     if (this._resizableSelectedNodeId) {
@@ -3061,6 +3195,7 @@ export class LitFlow extends SignalLitElement {
 
     for (const change of nodeChanges) {
       const userNode = this._userNodeMap.get(change.id);
+      const prevSelected = !!userNode?.selected;
       if (userNode) {
         userNode.selected = change.selected;
       }
@@ -3072,6 +3207,9 @@ export class LitFlow extends SignalLitElement {
         this._selectedNodeIds.add(change.id);
       } else {
         this._selectedNodeIds.delete(change.id);
+      }
+      if (userNode && !userNode.hidden && prevSelected !== change.selected) {
+        this._selectedNodeCount += change.selected ? 1 : -1;
       }
 
       const nodeEl = this._dragElements.get(change.id);
@@ -4291,6 +4429,14 @@ export class LitFlow extends SignalLitElement {
     return DEFAULT_PARENT_PADDING;
   }
 
+  private _setsEqual(a: Set<string>, b: Set<string>): boolean {
+    if (a.size !== b.size) return false;
+    for (const value of a) {
+      if (!b.has(value)) return false;
+    }
+    return true;
+  }
+
   private _recomputeCollapsedHiddenIds(nodesList: NodeBase[] = this.nodes) {
     const collapsedIds = new Set<string>();
     const userHiddenIds = new Set<string>();
@@ -4321,19 +4467,34 @@ export class LitFlow extends SignalLitElement {
       }
     }
 
+    const nextHiddenIds = new Set<string>([...userHiddenIds, ...derivedHidden]);
+    if (
+      !this._setsEqual(this._collapsedNodeIds, collapsedIds) ||
+      !this._setsEqual(this._hiddenNodeIds, nextHiddenIds)
+    ) {
+      this._edgeBundlesDirty = true;
+    }
     this._collapsedNodeIds = collapsedIds;
-    this._hiddenNodeIds = new Set<string>([...userHiddenIds, ...derivedHidden]);
+    this._hiddenNodeIds = nextHiddenIds;
   }
 
   private _resolveEdgeEndpoint(nodeId: string): {
     nodeId: string;
     proxied: boolean;
   } | null {
-    if (!this._state.nodeLookup.has(nodeId)) return null;
+    const node = this._state.nodeLookup.get(nodeId);
+    if (!node) return null;
+
+    if (this._collapsedNodeIds.size === 0 || !node.parentId) {
+      if (this._hiddenNodeIds.has(nodeId)) return null;
+      return {nodeId, proxied: false};
+    }
 
     let highestCollapsedAncestor: string | null = null;
-    const visited = new Set<string>([nodeId]);
-    let parentId = this._state.nodeLookup.get(nodeId)?.parentId;
+    const visited = this._endpointVisited;
+    visited.clear();
+    visited.add(nodeId);
+    let parentId: string | undefined = node.parentId;
 
     while (parentId && !visited.has(parentId)) {
       visited.add(parentId);
@@ -4342,6 +4503,7 @@ export class LitFlow extends SignalLitElement {
       }
       parentId = this._state.nodeLookup.get(parentId)?.parentId;
     }
+    visited.clear();
 
     if (highestCollapsedAncestor !== null) {
       const ancestorUserNode = this._userNodeMap.get(highestCollapsedAncestor);
@@ -5249,6 +5411,39 @@ export class LitFlow extends SignalLitElement {
     }
   }
 
+  private _getEdgeUpdaterRadius(zoom?: number): number {
+    const currentZoom =
+      zoom ?? (this._viewportState.zoom || this._state.transform.get()[2] || 1);
+    const safeZoom = currentZoom > 0 ? currentZoom : 1;
+    return Math.max(this.reconnectRadius, 12 / safeZoom);
+  }
+
+  private _syncEdgeUpdaterRadii(zoom: number) {
+    const radius = String(this._getEdgeUpdaterRadius(zoom));
+    if (this._edgeElementsDirty || this._edgeElements.size === 0) {
+      this.shadowRoot
+        ?.querySelectorAll<SVGCircleElement>('.xyflow__edgeupdater')
+        .forEach((el) => el.setAttribute('r', radius));
+      return;
+    }
+    for (const entry of this._edgeElements.values()) {
+      entry.sourceUpdater?.setAttribute('r', radius);
+      entry.targetUpdater?.setAttribute('r', radius);
+    }
+  }
+
+  private _getReconnectAnchorLabel(
+    edge: EdgeBase,
+    handleType: HandleType,
+  ): string {
+    const rawLabel = (edge as EdgeBase & {label?: unknown}).label;
+    const label =
+      typeof rawLabel === 'string' && rawLabel.trim().length > 0
+        ? `${rawLabel.trim()} (${edge.id})`
+        : `${edge.source} to ${edge.target} (${edge.id})`;
+    return `Reconnect ${handleType} of edge ${label}`;
+  }
+
   private _syncEdgeElementCache() {
     this._edgeElements.clear();
     const labelMap = new Map<string, HTMLElement>();
@@ -5259,6 +5454,26 @@ export class LitFlow extends SignalLitElement {
       const id = el.getAttribute('data-edge-id');
       if (id) labelMap.set(id, el);
     });
+
+    const sourceUpdaterMap = new Map<string, SVGCircleElement>();
+    this.shadowRoot
+      ?.querySelectorAll<SVGCircleElement>(
+        '.xyflow__edgeupdater-source[data-edge-id]',
+      )
+      .forEach((el) => {
+        const id = el.getAttribute('data-edge-id');
+        if (id) sourceUpdaterMap.set(id, el);
+      });
+
+    const targetUpdaterMap = new Map<string, SVGCircleElement>();
+    this.shadowRoot
+      ?.querySelectorAll<SVGCircleElement>(
+        '.xyflow__edgeupdater-target[data-edge-id]',
+      )
+      .forEach((el) => {
+        const id = el.getAttribute('data-edge-id');
+        if (id) targetUpdaterMap.set(id, el);
+      });
 
     const groups = this.shadowRoot?.querySelectorAll<SVGGElement>(
       'g.xyflow__edge[data-edge-id]',
@@ -5273,12 +5488,8 @@ export class LitFlow extends SignalLitElement {
           ),
           edgePath: g.querySelector<SVGPathElement>('.xyflow__edge-path'),
           labelEl: labelMap.get(id) ?? null,
-          sourceUpdater: g.querySelector<SVGCircleElement>(
-            '.xyflow__edgeupdater-source',
-          ),
-          targetUpdater: g.querySelector<SVGCircleElement>(
-            '.xyflow__edgeupdater-target',
-          ),
+          sourceUpdater: sourceUpdaterMap.get(id) ?? null,
+          targetUpdater: targetUpdaterMap.get(id) ?? null,
         });
       }
     });
@@ -5422,6 +5633,10 @@ export class LitFlow extends SignalLitElement {
   }
 
   private _computeEdgeBundles(): Map<string, {index: number; count: number}> {
+    if (!this._edgeBundlesDirty) {
+      return this._edgeBundles;
+    }
+
     const groups = new Map<string, any[]>();
     for (const edge of this.edges as any[]) {
       if (!edge || edge.hidden) continue;
@@ -5452,6 +5667,8 @@ export class LitFlow extends SignalLitElement {
         bundles.set(list[i].id, {index: i, count});
       }
     }
+    this._edgeBundles = bundles;
+    this._edgeBundlesDirty = false;
     return bundles;
   }
 
@@ -6168,7 +6385,13 @@ export class LitFlow extends SignalLitElement {
       const isReconnecting = this._reconnectingEdgeId === edge.id;
       const canReconnectSource = this._isEndpointReconnectable(edge, 'source');
       const canReconnectTarget = this._isEndpointReconnectable(edge, 'target');
-      const updaterRadius = Math.max(0, this.reconnectRadius);
+      const updaterRadius = this._getEdgeUpdaterRadius();
+      const isPendingSource =
+        this._pendingReconnect?.edgeId === edge.id &&
+        this._pendingReconnect?.handleType === 'source';
+      const isPendingTarget =
+        this._pendingReconnect?.edgeId === edge.id &&
+        this._pendingReconnect?.handleType === 'target';
       const groupClasses = [
         'xyflow__edge',
         selected ? 'selected' : '',
@@ -6234,43 +6457,61 @@ export class LitFlow extends SignalLitElement {
           }}"
         >
           ${svgContent}
-          ${
-            canReconnectSource
-              ? svg`
-              <circle
-                class="xyflow__edgeupdater xyflow__edgeupdater-source"
-                cx="${geom.sourceX}"
-                cy="${geom.sourceY}"
-                r="${updaterRadius}"
-                stroke="transparent"
-                fill="transparent"
-                @mousedown="${(e: MouseEvent) =>
-                  this._onEdgeReconnectPointerDown(e, edge, 'source')}"
-                @touchstart="${(e: TouchEvent) =>
-                  this._onEdgeReconnectPointerDown(e, edge, 'source')}"
-              />
-            `
-              : ''
-          }
-          ${
-            canReconnectTarget
-              ? svg`
-              <circle
-                class="xyflow__edgeupdater xyflow__edgeupdater-target"
-                cx="${geom.targetX}"
-                cy="${geom.targetY}"
-                r="${updaterRadius}"
-                stroke="transparent"
-                fill="transparent"
-                @mousedown="${(e: MouseEvent) =>
-                  this._onEdgeReconnectPointerDown(e, edge, 'target')}"
-                @touchstart="${(e: TouchEvent) =>
-                  this._onEdgeReconnectPointerDown(e, edge, 'target')}"
-              />
-            `
-              : ''
-          }
         </g>
+        ${
+          canReconnectSource
+            ? svg`
+            <circle
+              class="xyflow__edgeupdater xyflow__edgeupdater-source${isPendingSource ? ' pending-reconnect' : ''}${isReconnecting ? ' reconnecting' : ''}"
+              data-edge-id="${edge.id}"
+              cx="${geom.sourceX}"
+              cy="${geom.sourceY}"
+              r="${updaterRadius}"
+              role="button"
+              tabindex="0"
+              aria-pressed="${isPendingSource ? 'true' : 'false'}"
+              aria-label="${this._getReconnectAnchorLabel(edge, 'source')}"
+              @mousedown="${(e: MouseEvent) => {
+                this._edgeUpdaterDownPos = {x: e.clientX, y: e.clientY};
+                this._onEdgeReconnectPointerDown(e, edge, 'source');
+              }}"
+              @touchstart="${(e: TouchEvent) =>
+                this._onEdgeReconnectPointerDown(e, edge, 'source')}"
+              @click="${(e: MouseEvent) =>
+                this._onEdgeReconnectClick(e, edge, 'source')}"
+              @keydown="${(e: KeyboardEvent) =>
+                this._onEdgeReconnectKeyDown(e, edge, 'source')}"
+            />
+          `
+            : ''
+        }
+        ${
+          canReconnectTarget
+            ? svg`
+            <circle
+              class="xyflow__edgeupdater xyflow__edgeupdater-target${isPendingTarget ? ' pending-reconnect' : ''}${isReconnecting ? ' reconnecting' : ''}"
+              data-edge-id="${edge.id}"
+              cx="${geom.targetX}"
+              cy="${geom.targetY}"
+              r="${updaterRadius}"
+              role="button"
+              tabindex="0"
+              aria-pressed="${isPendingTarget ? 'true' : 'false'}"
+              aria-label="${this._getReconnectAnchorLabel(edge, 'target')}"
+              @mousedown="${(e: MouseEvent) => {
+                this._edgeUpdaterDownPos = {x: e.clientX, y: e.clientY};
+                this._onEdgeReconnectPointerDown(e, edge, 'target');
+              }}"
+              @touchstart="${(e: TouchEvent) =>
+                this._onEdgeReconnectPointerDown(e, edge, 'target')}"
+              @click="${(e: MouseEvent) =>
+                this._onEdgeReconnectClick(e, edge, 'target')}"
+              @keydown="${(e: KeyboardEvent) =>
+                this._onEdgeReconnectKeyDown(e, edge, 'target')}"
+            />
+          `
+            : ''
+        }
       `;
 
       prepared.push({
@@ -6690,6 +6931,7 @@ export class LitFlow extends SignalLitElement {
       (event.currentTarget as Element | null) || this._renderer;
 
     let reconnected = false;
+    this._edgeUpdaterDragged = false;
 
     XYHandle.onPointerDown(event, {
       handleId: fixedHandleId,
@@ -6743,6 +6985,10 @@ export class LitFlow extends SignalLitElement {
       },
       onConnect: (connection) => {
         reconnected = this._completeReconnection(edge, connection, handleType);
+        if (reconnected) {
+          this._edgeUpdaterDragged = true;
+          this._clearPendingReconnect();
+        }
       },
       onConnectEnd: (evt, connectionState) => {
         this.dispatchEvent(
@@ -6755,6 +7001,17 @@ export class LitFlow extends SignalLitElement {
       },
       onReconnectEnd: (evt, connectionState) => {
         this._reconnectingEdgeId = null;
+        if (
+          this._edgeUpdaterDownPos &&
+          evt instanceof MouseEvent &&
+          Math.hypot(
+            evt.clientX - this._edgeUpdaterDownPos.x,
+            evt.clientY - this._edgeUpdaterDownPos.y,
+          ) > 5
+        ) {
+          this._edgeUpdaterDragged = true;
+          this._clearPendingReconnect();
+        }
         if (!reconnected) {
           if (connectionState.isValid === false && connectionState.toNode) {
             this._emitInvalidFromConnectionState(connectionState);
@@ -6907,6 +7164,10 @@ export class LitFlow extends SignalLitElement {
       clearTimeout(this._connectionErrorTimer);
       this._connectionErrorTimer = null;
     }
+    if (this._connectionErrorReannounceTimer !== null) {
+      clearTimeout(this._connectionErrorReannounceTimer);
+      this._connectionErrorReannounceTimer = null;
+    }
     if (this._connectionErrorShakeTimer !== null) {
       clearTimeout(this._connectionErrorShakeTimer);
       this._connectionErrorShakeTimer = null;
@@ -6926,7 +7187,19 @@ export class LitFlow extends SignalLitElement {
       clearTimeout(this._connectionErrorTimer);
       this._connectionErrorTimer = null;
     }
-    this._connectionErrorMessage = message;
+    if (this._connectionErrorReannounceTimer !== null) {
+      clearTimeout(this._connectionErrorReannounceTimer);
+      this._connectionErrorReannounceTimer = null;
+    }
+    if (this._connectionErrorMessage === message && message !== '') {
+      this._connectionErrorMessage = '';
+      this._connectionErrorReannounceTimer = setTimeout(() => {
+        this._connectionErrorReannounceTimer = null;
+        this._connectionErrorMessage = message;
+      }, 0);
+    } else {
+      this._connectionErrorMessage = message;
+    }
     this._connectionErrorTimer = setTimeout(() => {
       this._connectionErrorTimer = null;
       this._connectionErrorMessage = '';
@@ -6959,6 +7232,136 @@ export class LitFlow extends SignalLitElement {
       this._pendingConnectHandle = null;
     }
     this._clearConnectCandidates();
+  }
+
+  private _clearPendingReconnect() {
+    if (this._pendingReconnect) {
+      this._pendingReconnect = null;
+    }
+    this._clearConnectCandidates();
+  }
+
+  private _cancelPendingReconnect(event?: Event) {
+    const pending = this._pendingReconnect;
+    if (!pending) return;
+    this._clearPendingReconnect();
+    this._announce('Reconnection cancelled');
+    this.dispatchEvent(
+      new CustomEvent('reconnect-end', {
+        detail: {
+          event: event ?? null,
+          edge: pending.edge,
+          handleType: pending.handleType,
+          connectionState: {
+            inProgress: false,
+            isValid: null,
+            from: null,
+            fromHandle: null,
+            fromPosition: null,
+            fromNode: this._state.nodeLookup.get(pending.fixedNodeId) ?? null,
+            to: null,
+            toHandle: null,
+            toPosition: null,
+            toNode: null,
+          },
+        },
+        bubbles: true,
+        composed: true,
+      }),
+    );
+  }
+
+  private _onEdgeReconnectClick(
+    event: MouseEvent,
+    edge: EdgeBase,
+    handleType: HandleType,
+  ) {
+    event.stopPropagation();
+    const moved =
+      this._edgeUpdaterDragged ||
+      (this._edgeUpdaterDownPos !== null &&
+        Math.hypot(
+          event.clientX - this._edgeUpdaterDownPos.x,
+          event.clientY - this._edgeUpdaterDownPos.y,
+        ) > 5);
+    this._edgeUpdaterDownPos = null;
+    this._edgeUpdaterDragged = false;
+    if (moved) {
+      return;
+    }
+    this._onEdgeReconnectActivate(edge, handleType, event);
+  }
+
+  private _onEdgeReconnectKeyDown(
+    event: KeyboardEvent,
+    edge: EdgeBase,
+    handleType: HandleType,
+  ) {
+    if (event.key === 'Enter' || event.key === ' ') {
+      event.preventDefault();
+      event.stopPropagation();
+      this._onEdgeReconnectActivate(edge, handleType, event);
+    }
+  }
+
+  private _onEdgeReconnectActivate(
+    edge: EdgeBase,
+    handleType: HandleType,
+    event: Event,
+  ) {
+    if (!this._isEndpointReconnectable(edge, handleType)) {
+      return;
+    }
+
+    if (
+      this._pendingReconnect &&
+      this._pendingReconnect.edgeId === edge.id &&
+      this._pendingReconnect.handleType === handleType
+    ) {
+      this._cancelPendingReconnect(event);
+      return;
+    }
+
+    if (this._pendingReconnect) {
+      this._cancelPendingReconnect(event);
+    }
+    if (this._pendingConnectHandle) {
+      this._clearPendingConnect();
+    }
+
+    const isSourceAnchor = handleType === 'source';
+    const fixedNodeId = isSourceAnchor ? edge.target : edge.source;
+    const fixedHandleId = isSourceAnchor
+      ? (edge.targetHandle ?? null)
+      : (edge.sourceHandle ?? null);
+    const fixedHandleType: HandleType = isSourceAnchor ? 'target' : 'source';
+
+    this._pendingReconnect = {
+      edgeId: edge.id,
+      edge,
+      handleType,
+      fixedNodeId,
+      fixedHandleId,
+      fixedHandleType,
+    };
+
+    this._markConnectCandidates({
+      nodeId: fixedNodeId,
+      handleId: fixedHandleId,
+      type: fixedHandleType,
+    });
+
+    this.dispatchEvent(
+      new CustomEvent('reconnect-start', {
+        detail: {event, edge, handleType},
+        bubbles: true,
+        composed: true,
+      }),
+    );
+
+    this._announce(
+      `Reconnecting ${handleType} of edge ${edge.id}. Activate a ${handleType} handle to reconnect, or press Escape to cancel.`,
+    );
   }
 
   private _emitConnectInvalid(
@@ -7029,12 +7432,13 @@ export class LitFlow extends SignalLitElement {
     oldEdge: EdgeBase,
     newConnection: Connection,
     handleType: HandleType,
+    rejectedHandleEl?: HTMLElement | null,
   ): boolean {
     if (
       this.isValidConnection &&
       !this.isValidConnection(newConnection as any)
     ) {
-      this._emitConnectInvalid(newConnection);
+      this._emitConnectInvalid(newConnection, rejectedHandleEl);
       return false;
     }
 
@@ -7069,6 +7473,7 @@ export class LitFlow extends SignalLitElement {
       type: 'replace',
       item: updatedEdge,
     };
+    this._pushHistorySnapshot();
     this.edges = applyEdgeChanges([replaceChange], this.edges);
     this._emitChanges('edges-change', [replaceChange]);
     this.dispatchEvent(
@@ -7091,9 +7496,75 @@ export class LitFlow extends SignalLitElement {
   }
 
   private _onHandleActivate(e: CustomEvent) {
-    if (!this.nodesConnectable) return;
     const {handleId, nodeId, type, handleDomNode} = e.detail;
     if (!nodeId || !(handleDomNode instanceof HTMLElement)) return;
+
+    if (this._pendingReconnect) {
+      const pending = this._pendingReconnect;
+      if (type !== pending.handleType) {
+        this._announce('Invalid connection');
+        this._showConnectionError('Invalid connection', handleDomNode);
+        return;
+      }
+
+      const newConnection: Connection =
+        pending.handleType === 'target'
+          ? {
+              source: pending.fixedNodeId,
+              sourceHandle: pending.fixedHandleId,
+              target: nodeId,
+              targetHandle: handleId || null,
+            }
+          : {
+              source: nodeId,
+              sourceHandle: handleId || null,
+              target: pending.fixedNodeId,
+              targetHandle: pending.fixedHandleId,
+            };
+
+      const edge =
+        this.edges.find((item) => item.id === pending.edgeId) ?? pending.edge;
+      const isInvalid =
+        !!this.isValidConnection &&
+        !this.isValidConnection(newConnection as any);
+
+      this._clearPendingReconnect();
+      const reconnected = this._completeReconnection(
+        edge,
+        newConnection,
+        pending.handleType,
+        handleDomNode,
+      );
+      if (!reconnected && !isInvalid) {
+        this._announce('Reconnection cancelled');
+      }
+      this.dispatchEvent(
+        new CustomEvent('reconnect-end', {
+          detail: {
+            event: e,
+            edge,
+            handleType: pending.handleType,
+            connectionState: {
+              inProgress: false,
+              isValid: reconnected ? true : isInvalid ? false : null,
+              from: null,
+              fromHandle: null,
+              fromPosition: null,
+              fromNode: this._state.nodeLookup.get(pending.fixedNodeId) ?? null,
+              to: null,
+              toHandle: null,
+              toPosition: null,
+              toNode: this._state.nodeLookup.get(nodeId) ?? null,
+            },
+          },
+          bubbles: true,
+          composed: true,
+        }),
+      );
+      return;
+    }
+
+    if (!this.nodesConnectable) return;
 
     const current = this._pendingConnectHandle;
     if (!current) {
@@ -7139,10 +7610,72 @@ export class LitFlow extends SignalLitElement {
     );
   }
 
+  private _updateHandleBoundsForResize(
+    node: InternalNodeBase,
+    prevWidth: number,
+    prevHeight: number,
+    newWidth: number,
+    newHeight: number,
+    domEl?: HTMLElement,
+    zoom = 1,
+  ) {
+    const hb = node.internals.handleBounds;
+    if (!hb) {
+      if (domEl) {
+        this._measureNodeHandles(node, domEl, zoom);
+      }
+      return;
+    }
+
+    if (prevWidth === newWidth && prevHeight === newHeight) {
+      return;
+    }
+
+    const dw = newWidth - prevWidth;
+    const dh = newHeight - prevHeight;
+    const scaleX = prevWidth > 0 ? newWidth / prevWidth : 1;
+    const scaleY = prevHeight > 0 ? newHeight / prevHeight : 1;
+
+    type HandleBound = NonNullable<
+      NonNullable<InternalNodeBase['internals']['handleBounds']>['source']
+    >[number];
+    const projectHandle = (h: HandleBound): HandleBound => {
+      let x = h.x;
+      let y = h.y;
+      switch (h.position) {
+        case Position.Top:
+          x = (h.x + h.width / 2) * scaleX - h.width / 2;
+          break;
+        case Position.Bottom:
+          x = (h.x + h.width / 2) * scaleX - h.width / 2;
+          y = h.y + dh;
+          break;
+        case Position.Left:
+          y = (h.y + h.height / 2) * scaleY - h.height / 2;
+          break;
+        case Position.Right:
+          x = h.x + dw;
+          y = (h.y + h.height / 2) * scaleY - h.height / 2;
+          break;
+        default:
+          x = (h.x + h.width / 2) * scaleX - h.width / 2;
+          y = (h.y + h.height / 2) * scaleY - h.height / 2;
+          break;
+      }
+      return {...h, x, y};
+    };
+
+    node.internals.handleBounds = {
+      source: hb.source ? hb.source.map(projectHandle) : [],
+      target: hb.target ? hb.target.map(projectHandle) : [],
+    };
+  }
+
   private _applyNodeResizeDimensions(
     nodeId: string,
     rawWidth: number,
     rawHeight: number,
+    skipToolbarUpdate = false,
   ): {width: number; height: number} | null {
     const node = this._state.nodeLookup.get(nodeId);
     if (!node) return null;
@@ -7151,6 +7684,12 @@ export class LitFlow extends SignalLitElement {
     const domEl = this._dragElements.get(nodeId);
     const newWidth = Math.max(120, rawWidth);
     const newHeight = Math.max(30, rawHeight);
+    const prevWidth =
+      node.measured.width ??
+      (typeof userNode?.width === 'number' ? userNode.width : newWidth);
+    const prevHeight =
+      node.measured.height ??
+      (typeof userNode?.height === 'number' ? userNode.height : newHeight);
     const zoom = this._state.transform.get()[2] || 1;
 
     node.measured = {width: newWidth, height: newHeight};
@@ -7167,13 +7706,23 @@ export class LitFlow extends SignalLitElement {
     if (domEl) {
       domEl.style.width = `${newWidth}px`;
       domEl.style.height = `${newHeight}px`;
-      this._measureNodeHandles(node, domEl, zoom);
+      this._updateHandleBoundsForResize(
+        node,
+        prevWidth,
+        prevHeight,
+        newWidth,
+        newHeight,
+        domEl,
+        zoom,
+      );
     }
 
     const affectedIds = this._updateDescendantPositions([nodeId]);
     this._updateIncidentEdges(affectedIds);
     this._updateMinimapNodes(affectedIds);
-    this._updateNodeToolbars();
+    if (!skipToolbarUpdate) {
+      this._updateNodeToolbars();
+    }
     this._notifyChange();
 
     return {width: newWidth, height: newHeight};
@@ -7184,6 +7733,32 @@ export class LitFlow extends SignalLitElement {
     return this._nodeToolbarsContainer ?? null;
   }
 
+  private _observeToolbarPortal(toolbar: LitNodeToolbar, portal: HTMLElement) {
+    const prevPortal = this._toolbarPortals.get(toolbar);
+    if (prevPortal === portal) return;
+    if (prevPortal) {
+      this._resizeObserver?.unobserve(prevPortal);
+      this._portalDimensions.delete(prevPortal);
+    }
+    this._toolbarPortals.set(toolbar, portal);
+    this._resizeObserver?.observe(portal);
+  }
+
+  private _cleanupToolbarPortal(
+    toolbar: LitNodeToolbar,
+    portal?: HTMLElement | null,
+  ) {
+    const trackedPortal =
+      this._toolbarPortals.get(toolbar) ??
+      portal ??
+      toolbar._getPortalElement();
+    if (trackedPortal) {
+      this._resizeObserver?.unobserve(trackedPortal);
+      this._portalDimensions.delete(trackedPortal);
+    }
+    this._toolbarPortals.delete(toolbar);
+  }
+
   /** @internal */
   _registerNodeToolbar(toolbar: LitNodeToolbar) {
     this._nodeToolbars.add(toolbar);
@@ -7192,32 +7767,96 @@ export class LitFlow extends SignalLitElement {
   /** @internal */
   _unregisterNodeToolbar(toolbar: LitNodeToolbar) {
     this._nodeToolbars.delete(toolbar);
+    this._cleanupToolbarPortal(toolbar);
+  }
+
+  /** @internal */
+  _handleNodeToolbarKeyDown(portal: LitNodeToolbar, e: KeyboardEvent): boolean {
+    return this._nodeToolbarFocusController.handleToolbarKeyDown(portal, e);
+  }
+
+  private _getNodeElementById(nodeId: string): HTMLElement | null {
+    if (!this.shadowRoot) return null;
+    const nodes =
+      this.shadowRoot.querySelectorAll<HTMLElement>('.xyflow__node');
+    for (const el of nodes) {
+      if (el.dataset.id === nodeId) return el;
+    }
+    return null;
+  }
+
+  private _getNextFocusableAfterNode(
+    nodeEl: HTMLElement,
+  ): FocusableElement | null {
+    const root = this._renderer ?? this.shadowRoot;
+    if (!root) return null;
+    const selector = [
+      'button:not([disabled])',
+      'a[href]',
+      'input:not([disabled]):not([type="hidden"])',
+      'select:not([disabled])',
+      'textarea:not([disabled])',
+      '[tabindex]:not([tabindex="-1"])',
+    ].join(', ');
+    const candidates = Array.from(
+      root.querySelectorAll<FocusableElement>(selector),
+    ).filter((el) => {
+      if (el.closest('.xyflow__node-toolbars')) return false;
+      if (el.hasAttribute('hidden')) return false;
+      if (el.getAttribute('aria-hidden') === 'true') return false;
+      if (el.closest('[hidden]')) return false;
+      if (el.style.display === 'none' || el.style.visibility === 'hidden') {
+        return false;
+      }
+      return typeof el.focus === 'function';
+    });
+
+    const nodeIndex = candidates.indexOf(nodeEl);
+    if (nodeIndex === -1) return null;
+
+    for (let i = nodeIndex + 1; i < candidates.length; i++) {
+      const candidate = candidates[i];
+      if (!nodeEl.contains(candidate)) {
+        return candidate;
+      }
+    }
+    return null;
   }
 
   /** @internal */
   _updateNodeToolbars() {
     if (this._nodeToolbars.size === 0) return;
 
+    // Phase 1: Read geometry & compute layout without mutating portal styles.
     const [tx, ty, zoom] = this._state.transform.get();
     const viewport: Viewport = {x: tx, y: ty, zoom: zoom || 1};
-    let selectedCount = 0;
-    for (const id of this._selectedNodeIds) {
-      const node = this._userNodeMap.get(id);
-      if (node && !node.hidden && node.selected) {
-        selectedCount++;
-      }
-    }
+    const selectedCount = this._selectedNodeCount;
+    const containerWidth =
+      this._width || this.offsetWidth || this._renderer?.clientWidth || 0;
+    const containerHeight =
+      this._height || this.offsetHeight || this._renderer?.clientHeight || 0;
+
+    const disconnected: Array<{
+      toolbar: LitNodeToolbar;
+      portal: HTMLElement | null;
+    }> = [];
+    const toHide: HTMLElement[] = [];
+    const toShow: Array<{
+      portal: HTMLElement;
+      position: Position;
+      align: Align;
+      transform: string;
+    }> = [];
 
     for (const toolbar of Array.from(this._nodeToolbars)) {
       if (!toolbar.isConnected) {
-        const portal = toolbar._getPortalElement();
-        portal?.remove();
-        this._nodeToolbars.delete(toolbar);
+        disconnected.push({toolbar, portal: toolbar._getPortalElement()});
         continue;
       }
 
       const portal = toolbar._ensurePortalMounted();
       if (!portal) continue;
+      this._observeToolbarPortal(toolbar, portal);
 
       const targetIds = toolbar._getResolvedNodeIds();
       const targetNodes = targetIds
@@ -7225,8 +7864,7 @@ export class LitFlow extends SignalLitElement {
         .filter((n): n is InternalNodeBase => !!n && !n.hidden);
 
       if (targetNodes.length === 0) {
-        portal.style.display = 'none';
-        portal.hidden = true;
+        toHide.push(portal);
         continue;
       }
 
@@ -7238,8 +7876,7 @@ export class LitFlow extends SignalLitElement {
             selectedCount === 1;
 
       if (!isActive) {
-        portal.style.display = 'none';
-        portal.hidden = true;
+        toHide.push(portal);
         continue;
       }
 
@@ -7248,22 +7885,19 @@ export class LitFlow extends SignalLitElement {
         nodeOrigin: this._state.nodeOrigin,
       });
 
-      portal.hidden = false;
-      portal.style.display = 'flex';
-
       const requestedPosition = toolbar.position || Position.Top;
-      const resolvedAlign = toolbar.align || 'center';
+      const resolvedAlign: Align = toolbar.align || 'center';
       const baseOffset =
         typeof toolbar.offset === 'number' ? toolbar.offset : 10;
 
       const hasHandleOnEdge = (pos: Position): boolean =>
         targetNodes.some((n) => {
           const hb = n.internals.handleBounds;
-          if (
-            hb?.source?.some((h) => h.position === pos) ||
-            hb?.target?.some((h) => h.position === pos)
-          ) {
-            return true;
+          if (hb) {
+            return Boolean(
+              hb.source?.some((h) => h.position === pos) ||
+              hb.target?.some((h) => h.position === pos),
+            );
           }
           const domEl = this._dragElements.get(n.id);
           return !!domEl?.querySelector(`lit-handle[data-handlepos="${pos}"]`);
@@ -7276,15 +7910,11 @@ export class LitFlow extends SignalLitElement {
         return Math.max(baseOffset, handleClearance);
       };
 
-      const containerWidth =
-        this._width || this.offsetWidth || this._renderer?.clientWidth || 0;
-      const containerHeight =
-        this._height || this.offsetHeight || this._renderer?.clientHeight || 0;
-
       let resolvedPosition = requestedPosition;
       if (containerWidth > 0 && containerHeight > 0) {
-        const toolbarWidth = portal.offsetWidth || 120;
-        const toolbarHeight = portal.offsetHeight || 36;
+        const cachedDims = this._portalDimensions.get(portal);
+        const toolbarWidth = cachedDims?.width || 120;
+        const toolbarHeight = cachedDims?.height || 36;
         const screenLeft = nodeRect.x * viewport.zoom + viewport.x;
         const screenTop = nodeRect.y * viewport.zoom + viewport.y;
         const screenRight =
@@ -7350,8 +7980,39 @@ export class LitFlow extends SignalLitElement {
         resolvedAlign,
       );
 
-      portal.dataset.position = resolvedPosition;
-      portal.dataset.align = resolvedAlign;
+      toShow.push({
+        portal,
+        position: resolvedPosition,
+        align: resolvedAlign,
+        transform,
+      });
+    }
+
+    // Phase 2: Apply all DOM mutations in a single write batch.
+    for (const {toolbar, portal} of disconnected) {
+      portal?.remove();
+      this._nodeToolbars.delete(toolbar);
+      this._cleanupToolbarPortal(toolbar, portal);
+    }
+
+    for (const portal of toHide) {
+      if (portal.style.display !== 'none') {
+        portal.style.display = 'none';
+      }
+      if (!portal.hidden) {
+        portal.hidden = true;
+      }
+    }
+
+    for (const {portal, position, align, transform} of toShow) {
+      if (portal.hidden) {
+        portal.hidden = false;
+      }
+      if (portal.style.display !== 'flex') {
+        portal.style.display = 'flex';
+      }
+      portal.dataset.position = position;
+      portal.dataset.align = align;
       portal.style.transform = transform;
     }
   }
@@ -7422,15 +8083,39 @@ export class LitFlow extends SignalLitElement {
       this._resizerSnapshot = this._captureSnapshot();
     }
 
-    this._resizingNodeId = nodeId;
-
     const userNode = this._userNodeMap.get(nodeId) as any;
+    const isResizeStart = this._resizingNodeId !== nodeId;
+    this._resizingNodeId = nodeId;
+    if (isResizeStart) {
+      const startWidth =
+        node.measured.width ??
+        (typeof userNode?.width === 'number' ? userNode.width : 150);
+      const startHeight =
+        node.measured.height ??
+        (typeof userNode?.height === 'number' ? userNode.height : 50);
+      this.dispatchEvent(
+        new CustomEvent('node-resize-start', {
+          detail: {
+            nodeId,
+            width: startWidth,
+            height: startHeight,
+          },
+        }),
+      );
+    }
+
     const domEl = this._dragElements.get(nodeId);
     const zoom = this._state.transform.get()[2] || 1;
     const nodeChanges: NodeChange[] = [];
 
-    const nextWidth = change.width ?? node.measured.width ?? 150;
-    const nextHeight = change.height ?? node.measured.height ?? 50;
+    const prevWidth =
+      node.measured.width ??
+      (typeof userNode?.width === 'number' ? userNode.width : 150);
+    const prevHeight =
+      node.measured.height ??
+      (typeof userNode?.height === 'number' ? userNode.height : 50);
+    const nextWidth = change.width ?? prevWidth;
+    const nextHeight = change.height ?? prevHeight;
 
     if (change.x !== undefined || change.y !== undefined) {
       const nextPos = {
@@ -7502,7 +8187,15 @@ export class LitFlow extends SignalLitElement {
     }
 
     if (domEl) {
-      this._measureNodeHandles(node, domEl, zoom);
+      this._updateHandleBoundsForResize(
+        node,
+        prevWidth,
+        prevHeight,
+        nextWidth,
+        nextHeight,
+        domEl,
+        zoom,
+      );
     }
 
     const affectedIds = this._updateDescendantPositions([nodeId]);
@@ -7559,6 +8252,7 @@ export class LitFlow extends SignalLitElement {
   }
 
   private _onNodeResizeStart(e: CustomEvent) {
+    e.stopPropagation();
     const {nodeId, event} = e.detail;
     const startX = event.clientX;
     const startY = event.clientY;
@@ -7575,6 +8269,16 @@ export class LitFlow extends SignalLitElement {
     this._activeResizeCleanup?.();
     this._resizingNodeId = nodeId;
 
+    this.dispatchEvent(
+      new CustomEvent('node-resize-start', {
+        detail: {
+          nodeId,
+          width: startWidth,
+          height: startHeight,
+        },
+      }),
+    );
+
     let ended = false;
     const removeListeners = () => {
       window.removeEventListener('pointermove', onPointerMove);
@@ -7590,6 +8294,7 @@ export class LitFlow extends SignalLitElement {
         nodeId,
         startWidth + deltaX,
         startHeight + deltaY,
+        true,
       );
       const expandedParentIds = this._expandParentBounds([nodeId], {
         syncDom: true,
@@ -7750,6 +8455,7 @@ export class LitFlow extends SignalLitElement {
       nodeId,
       currentWidth + dw,
       currentHeight + dh,
+      true,
     );
     if (!applied) return;
 
@@ -7911,17 +8617,36 @@ export class LitFlow extends SignalLitElement {
   }
 
   private _onNodeLabelCommit(e: CustomEvent) {
-    const {nodeId, label} = e.detail || {};
-    if (this._editingNodeId === nodeId) {
+    const {nodeId, label, restoreFocus} = e.detail || {};
+    const hadEditingNode = this._editingNodeId === nodeId;
+    if (hadEditingNode) {
       this._editingNodeId = null;
     }
-    if (!nodeId || typeof label !== 'string') return;
+    if (restoreFocus && nodeId) {
+      this._pendingFocusTarget = {type: 'node', id: nodeId};
+    }
+    if (!nodeId || typeof label !== 'string') {
+      if (restoreFocus && nodeId && !hadEditingNode) {
+        this.requestUpdate();
+      }
+      return;
+    }
 
     const existing = this.nodes.find((n) => n.id === nodeId);
-    if (!existing) return;
+    if (!existing) {
+      if (restoreFocus && !hadEditingNode) {
+        this.requestUpdate();
+      }
+      return;
+    }
     const prevLabel = (existing.data as Record<string, unknown> | undefined)
       ?.label;
-    if (prevLabel === label) return;
+    if (prevLabel === label) {
+      if (restoreFocus && !hadEditingNode) {
+        this.requestUpdate();
+      }
+      return;
+    }
 
     this._pushHistorySnapshot();
     const updatedNode: NodeBase = {
@@ -7939,9 +8664,16 @@ export class LitFlow extends SignalLitElement {
   }
 
   private _onNodeLabelCancel(e: CustomEvent) {
-    const {nodeId} = e.detail || {};
-    if (this._editingNodeId === nodeId) {
+    const {nodeId, restoreFocus} = e.detail || {};
+    const hadEditingNode = this._editingNodeId === nodeId;
+    if (hadEditingNode) {
       this._editingNodeId = null;
+    }
+    if (restoreFocus && nodeId) {
+      this._pendingFocusTarget = {type: 'node', id: nodeId};
+      if (!hadEditingNode) {
+        this.requestUpdate();
+      }
     }
   }
 
@@ -8595,6 +9327,9 @@ export class LitFlow extends SignalLitElement {
         this._clearPendingConnect();
         this._announce('Connection cancelled');
       }
+      if (this._pendingReconnect) {
+        this._cancelPendingReconnect(e);
+      }
       this._clearSelection();
       return;
     }
@@ -8919,6 +9654,16 @@ export class LitFlow extends SignalLitElement {
                     this._emitNodeEvent('node-contextmenu', node.id, e, true);
                   }}"
                   @keydown="${(e: KeyboardEvent) => {
+                    if (
+                      e.key === 'Tab' &&
+                      this._nodeToolbarFocusController.handleNodeKeyDown(
+                        e.currentTarget as HTMLElement,
+                        node.id,
+                        e,
+                      )
+                    ) {
+                      return;
+                    }
                     if (e.key !== 'Enter' && e.key !== ' ') return;
                     if (this._isNestedInteractiveEvent(e, e.currentTarget)) {
                       return;
@@ -9119,7 +9864,7 @@ export class LitFlow extends SignalLitElement {
                 class="nopan nowheel"
                 .position="${this.controlsPosition}"
                 .panZoom="${this._panZoom}"
-                .transformSignal="${this._state.transform}"
+                .zoomPercentSignal="${this._state.zoomPercent}"
                 .selectionMode="${this.selectionMode}"
                 .multiSelectMode="${this.multiSelectMode}"
                 .locked="${!this.nodesDraggable && !this.nodesConnectable}"
@@ -9184,17 +9929,19 @@ export class LitFlow extends SignalLitElement {
               `
             : ''
         }
-        ${
-          this._connectionErrorMessage
-            ? html`<div
-                class="lit-flow__connection-error-toast"
-                role="status"
-                aria-live="assertive"
-              >
-                ${this._connectionErrorMessage}
-              </div>`
-            : ''
-        }
+        <div
+          class="lit-flow__connection-error-region"
+          role="alert"
+          aria-atomic="true"
+        >
+          ${
+            this._connectionErrorMessage
+              ? html`<div class="lit-flow__connection-error-toast">
+                  ${this._connectionErrorMessage}
+                </div>`
+              : ''
+          }
+        </div>
         <span id="lit-flow-state-selected" class="sr-only">Selected</span>
         <span id="lit-flow-state-unselected" class="sr-only">Not selected</span>
         <div

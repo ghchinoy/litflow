@@ -169,7 +169,7 @@ pre {
     font-size: 0.95rem;
     color: var(--text-color);
     background: var(--background-color);
-    border: 1px solid #cbbfe0;
+    border: 1px solid #766f85;
     border-radius: 8px;
     transition: border-color 0.15s ease, box-shadow 0.15s ease;
 }
@@ -216,7 +216,7 @@ pre {
     line-height: 1.2;
     color: var(--text-color);
     background: var(--background-color);
-    border: 1px solid #d5cbe4;
+    border: 1px solid #766f85;
     border-radius: 999px;
     cursor: pointer;
     transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease;
