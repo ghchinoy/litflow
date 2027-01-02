@@ -31,11 +31,14 @@ describe('theme', () => {
     const systemDecls = parseDeclarations(systemDarkMatch![1]);
 
     expect(explicitDecls).toEqual(systemDecls);
-    expect(explicitDecls).toHaveLength(36);
+    expect(explicitDecls).toHaveLength(37);
     expect(explicitDecls).toContain('color-scheme: dark');
     expect(explicitDecls).toContain('--md-sys-color-primary: #adc6ff');
     expect(explicitDecls).toContain('--md-sys-color-surface: #1b1b1f');
     expect(explicitDecls).toContain('--md-sys-color-background: #131316');
+    expect(explicitDecls).toContain(
+      '--lit-flow-edge-hover-stroke: var(--md-sys-color-primary)',
+    );
     expect(explicitDecls).toContain(
       '--lit-flow-status-success-text: var(--lit-flow-connection-valid, #4ade80)',
     );
