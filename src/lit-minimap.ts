@@ -193,8 +193,8 @@ export class LitMinimap extends SignalLitElement {
         id,
         x,
         y,
-        w: node.measured.width || 0,
-        h: node.measured.height || 0,
+        w: node.measured?.width || node.width || node.initialWidth || 150,
+        h: node.measured?.height || node.height || node.initialHeight || 50,
       });
       this._rectIndexById.set(id, idx++);
     }

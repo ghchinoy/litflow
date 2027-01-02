@@ -117,6 +117,12 @@ import {
   type EdgeTypes,
 } from './base-edge';
 import {getFloatingEdgeParams, type EdgeRoutingMode} from './floating-edges';
+import {
+  SpatialGrid,
+  getNodeBoundingRect,
+  getViewportRect,
+  rectsIntersect,
+} from './spatial-grid';
 import type {LitControls} from './lit-controls';
 import type {
   LayoutAdapterMap,
@@ -1329,6 +1335,7 @@ export class LitFlow extends SignalLitElement {
       nodeExtent: this._state.nodeExtent,
     });
     this._graphVersion++;
+    this._spatialGridDirty = true;
   }
 
   /** Whether mouse-wheel / trackpad scroll gestures zoom the viewport. */
@@ -1519,6 +1526,25 @@ export class LitFlow extends SignalLitElement {
   @property({type: String, attribute: 'edge-routing', reflect: true})
   edgeRouting: EdgeRoutingMode = 'handles';
 
+  /**
+   * When `true`, only mounts nodes and edges intersecting the padded viewport
+   * (plus pinned interactive elements) using a spatial grid index.
+   */
+  @property({
+    type: Boolean,
+    attribute: 'only-render-visible-elements',
+    reflect: true,
+    converter: boolConverter,
+  })
+  onlyRenderVisibleElements = false;
+
+  /**
+   * Overscan margin in screen pixels added around the viewport when
+   * `onlyRenderVisibleElements` is enabled.
+   */
+  @property({type: Number, attribute: 'viewport-padding'})
+  viewportPadding = 200;
+
   @state()
   private _isMeasuring = false;
 
@@ -1601,6 +1627,14 @@ export class LitFlow extends SignalLitElement {
   private _resizingNodeId: string | null = null;
   private _activeResizeCleanup: (() => void) | null = null;
   private _diagnostics = new FlowDiagnostics(this);
+  private _spatialGrid = new SpatialGrid();
+  private _spatialGridDirty = true;
+  private _lastCullViewport: Viewport | null = null;
+  private _cullRafId: number | null = null;
+  private _draggingNodeIds = new Set<string>();
+
+  @state()
+  private _cullRevision = 0;
 
   @state()
   private _width = 0;
@@ -1739,6 +1773,7 @@ export class LitFlow extends SignalLitElement {
       nodeExtent: this._state.nodeExtent,
     });
     this._recomputeCollapsedHiddenIds(nodesWithPosition);
+    this._spatialGridDirty = true;
     this._notifyChange();
   }
 
@@ -2267,6 +2302,140 @@ export class LitFlow extends SignalLitElement {
     }
     this._syncConnectionOverlay();
     this._updateNodeToolbars();
+    this._scheduleViewportCullReconcile(val);
+  }
+
+  private _getNormalizedViewportPadding(): number {
+    return typeof this.viewportPadding === 'number' &&
+      Number.isFinite(this.viewportPadding)
+      ? Math.max(0, this.viewportPadding)
+      : 200;
+  }
+
+  private _getViewportDimensions(): {width: number; height: number} {
+    let width =
+      this._width || this.offsetWidth || this._renderer?.clientWidth || 0;
+    let height =
+      this._height || this.offsetHeight || this._renderer?.clientHeight || 0;
+    if (width <= 0 || height <= 0) {
+      const rect = (this._renderer ?? this).getBoundingClientRect();
+      if (width <= 0 && rect.width > 0) width = rect.width;
+      if (height <= 0 && rect.height > 0) height = rect.height;
+    }
+    return {width, height};
+  }
+
+  private _getVisibleViewportRect(): Rect | null {
+    if (!this.onlyRenderVisibleElements || this._isMeasuring) {
+      return null;
+    }
+    const {width, height} = this._getViewportDimensions();
+    if (width <= 0 || height <= 0) {
+      return null;
+    }
+    return getViewportRect(
+      this._viewportState,
+      width,
+      height,
+      this._getNormalizedViewportPadding(),
+    );
+  }
+
+  private _ensureSpatialGrid(): void {
+    if (!this._spatialGridDirty) return;
+    this._spatialGrid.rebuild(this._state.nodeLookup, this._state.nodeOrigin);
+    this._spatialGridDirty = false;
+  }
+
+  private _syncSpatialGridNodes(ids: Iterable<string>): void {
+    if (!this.onlyRenderVisibleElements) {
+      this._spatialGridDirty = true;
+      return;
+    }
+    if (this._spatialGridDirty) {
+      return;
+    }
+    for (const id of ids) {
+      const node = this._state.nodeLookup.get(id);
+      if (node) {
+        this._spatialGrid.upsert(
+          id,
+          getNodeBoundingRect(node, this._state.nodeOrigin),
+        );
+      } else {
+        this._spatialGrid.remove(id);
+      }
+    }
+  }
+
+  private _collectPinnedNodeIds(): Set<string> {
+    const pinned = new Set<string>();
+    for (const node of this.nodes) {
+      if (node.selected) {
+        pinned.add(node.id);
+      }
+    }
+    for (const id of this._draggingNodeIds) {
+      pinned.add(id);
+    }
+    if (this._resizingNodeId) {
+      pinned.add(this._resizingNodeId);
+    }
+    if (this._editingNodeId) {
+      pinned.add(this._editingNodeId);
+    }
+    if (this._pendingConnectHandle?.nodeId) {
+      pinned.add(this._pendingConnectHandle.nodeId);
+    }
+    if (this._pendingFocusTarget?.type === 'node') {
+      pinned.add(this._pendingFocusTarget.id);
+    }
+    const conn = this._state.connectionInProgress.get();
+    if (conn?.inProgress) {
+      if (conn.fromNode?.id) {
+        pinned.add(conn.fromNode.id);
+      }
+      if (conn.toNode?.id) {
+        pinned.add(conn.toNode.id);
+      }
+    }
+    if (this._reconnectingEdgeId) {
+      const edge = this.edges.find((e) => e.id === this._reconnectingEdgeId);
+      if (edge) {
+        if (edge.source) pinned.add(edge.source);
+        if (edge.target) pinned.add(edge.target);
+      }
+    }
+    return pinned;
+  }
+
+  private _scheduleViewportCullReconcile(nextViewport: Viewport): void {
+    if (!this.onlyRenderVisibleElements || this._isMeasuring) {
+      return;
+    }
+    const last = this._lastCullViewport;
+    if (last) {
+      const padding = this._getNormalizedViewportPadding();
+      const moveThreshold = padding > 0 ? Math.min(50, padding * 0.25) : 0;
+      const dx = Math.abs(nextViewport.x - last.x);
+      const dy = Math.abs(nextViewport.y - last.y);
+      const baseZoom = last.zoom > 0 ? last.zoom : 1;
+      const dZoom = Math.abs(nextViewport.zoom - last.zoom) / baseZoom;
+      if (dx < moveThreshold && dy < moveThreshold && dZoom < 0.05) {
+        return;
+      }
+    }
+    if (this._cullRafId !== null) {
+      return;
+    }
+    this._cullRafId = requestAnimationFrame(() => {
+      this._cullRafId = null;
+      if (!this.isConnected || !this.onlyRenderVisibleElements) {
+        return;
+      }
+      this._lastCullViewport = {...this._viewportState};
+      this._cullRevision++;
+    });
   }
 
   set viewport(val: Viewport) {
@@ -2329,6 +2498,11 @@ export class LitFlow extends SignalLitElement {
   disconnectedCallback() {
     super.disconnectedCallback();
     this._activeResizeCleanup?.();
+    if (this._cullRafId !== null) {
+      cancelAnimationFrame(this._cullRafId);
+      this._cullRafId = null;
+    }
+    this._draggingNodeIds.clear();
     this._teardownConnectionWatcher();
     this._cancelPendingLayout();
     this._clearPendingConnect();
@@ -2464,7 +2638,7 @@ export class LitFlow extends SignalLitElement {
     }
 
     if (anyUpdated) {
-      this._expandParentBounds(updatedIds);
+      const expandedParentIds = this._expandParentBounds(updatedIds);
       updateAbsolutePositions(
         this._state.nodeLookup,
         this._state.parentLookup,
@@ -2473,6 +2647,7 @@ export class LitFlow extends SignalLitElement {
           nodeExtent: this._state.nodeExtent,
         },
       );
+      this._syncSpatialGridNodes([...updatedIds, ...expandedParentIds]);
       this._graphVersion++;
       this._state.nodes.set([...this.nodes]);
       this._updateNodeToolbars();
@@ -4293,9 +4468,18 @@ export class LitFlow extends SignalLitElement {
   }
 
   updated(changedProperties: Map<string, any>) {
+    const cullingLayoutChanged =
+      changedProperties.has('onlyRenderVisibleElements') ||
+      changedProperties.has('viewportPadding') ||
+      changedProperties.has('_cullRevision') ||
+      changedProperties.has('_isMeasuring') ||
+      (this.onlyRenderVisibleElements &&
+        (changedProperties.has('_width') || changedProperties.has('_height')));
+
     if (
       changedProperties.has('nodes') ||
-      changedProperties.has('nodesDraggable')
+      changedProperties.has('nodesDraggable') ||
+      cullingLayoutChanged
     ) {
       this._setupDrags();
     }
@@ -4304,7 +4488,8 @@ export class LitFlow extends SignalLitElement {
       this._edgeElementsDirty ||
       changedProperties.has('edges') ||
       changedProperties.has('edgeTypes') ||
-      changedProperties.has('nodes')
+      changedProperties.has('nodes') ||
+      cullingLayoutChanged
     ) {
       this._syncEdgeElementCache();
     }
@@ -4611,6 +4796,14 @@ export class LitFlow extends SignalLitElement {
                 [...draggedIds, ...expandedParentIds],
                 isDragging,
               );
+              if (isDragging) {
+                for (const id of affectedIds) {
+                  this._draggingNodeIds.add(id);
+                }
+              } else {
+                this._draggingNodeIds.clear();
+              }
+              this._syncSpatialGridNodes(affectedIds);
               this._updateIncidentEdges(affectedIds);
               this._updateNodeToolbars();
 
@@ -4653,6 +4846,14 @@ export class LitFlow extends SignalLitElement {
             unselectNodesAndEdges: () => {},
           }),
           onDragStart: (event, _dragItems, node, nodes) => {
+            if (node?.id) {
+              this._draggingNodeIds.add(node.id);
+            }
+            if (Array.isArray(nodes)) {
+              for (const n of nodes) {
+                if (n?.id) this._draggingNodeIds.add(n.id);
+              }
+            }
             this.dispatchEvent(
               new CustomEvent('node-drag-start', {
                 detail: {event, node, nodes},
@@ -4662,6 +4863,7 @@ export class LitFlow extends SignalLitElement {
             );
           },
           onDragStop: (event, _dragItems, node, nodes) => {
+            this._draggingNodeIds.clear();
             this.dispatchEvent(
               new CustomEvent('node-drag-stop', {
                 detail: {event, node, nodes},
@@ -4873,9 +5075,11 @@ export class LitFlow extends SignalLitElement {
     }
   }
 
-  private _computeEdgeBundles(): Map<string, {index: number; count: number}> {
+  private _computeEdgeBundles(
+    edgesList: readonly any[] = this.edges,
+  ): Map<string, {index: number; count: number}> {
     const groups = new Map<string, any[]>();
-    for (const edge of this.edges as any[]) {
+    for (const edge of edgesList) {
       if (!edge || edge.hidden) continue;
       const resolvedSource = this._resolveEdgeEndpoint(edge.source);
       const resolvedTarget = this._resolveEdgeEndpoint(edge.target);
@@ -5453,9 +5657,60 @@ export class LitFlow extends SignalLitElement {
     return null;
   }
 
+  private _isEdgeVisibleInViewport(
+    edge: any,
+    viewportRect: Rect,
+    visibleNodeIds: ReadonlySet<string>,
+  ): boolean {
+    if (!edge || edge.hidden) return false;
+    if (edge.selected || this._reconnectingEdgeId === edge.id) return true;
+
+    const resolvedSource = this._resolveEdgeEndpoint(edge.source);
+    const resolvedTarget = this._resolveEdgeEndpoint(edge.target);
+    if (!resolvedSource || !resolvedTarget) {
+      // Preserve missing-endpoint diagnostic reporting in _computeEdgeGeometry().
+      return true;
+    }
+
+    const sourceId = resolvedSource.nodeId;
+    const targetId = resolvedTarget.nodeId;
+    if (visibleNodeIds.has(sourceId) || visibleNodeIds.has(targetId)) {
+      return true;
+    }
+
+    const sourceNode = this._state.nodeLookup.get(sourceId);
+    const targetNode = this._state.nodeLookup.get(targetId);
+    if (!sourceNode || !targetNode) return false;
+
+    const sourceRect =
+      this._spatialGrid.getRect(sourceId) ??
+      getNodeBoundingRect(sourceNode, this._state.nodeOrigin);
+    const targetRect =
+      this._spatialGrid.getRect(targetId) ??
+      getNodeBoundingRect(targetNode, this._state.nodeOrigin);
+
+    const minX = Math.min(sourceRect.x, targetRect.x);
+    const minY = Math.min(sourceRect.y, targetRect.y);
+    const maxX = Math.max(
+      sourceRect.x + sourceRect.width,
+      targetRect.x + targetRect.width,
+    );
+    const maxY = Math.max(
+      sourceRect.y + sourceRect.height,
+      targetRect.y + targetRect.height,
+    );
+
+    return rectsIntersect(
+      {x: minX, y: minY, width: maxX - minX, height: maxY - minY},
+      viewportRect,
+    );
+  }
+
   private _prepareEdges(
     hasEmphasis = false,
     highlightedEdgeSet: ReadonlySet<string> = new Set(),
+    viewportRect: Rect | null = null,
+    visibleNodeIds: ReadonlySet<string> | null = null,
   ): {
     edges: Array<{
       edge: any;
@@ -5485,9 +5740,15 @@ export class LitFlow extends SignalLitElement {
       string,
       {id: string; type: string; color: string}
     >();
-    const edgeBundles = this._computeEdgeBundles();
+    const candidateEdges =
+      viewportRect && visibleNodeIds
+        ? (this.edges as any[]).filter((edge) =>
+            this._isEdgeVisibleInViewport(edge, viewportRect, visibleNodeIds),
+          )
+        : (this.edges as any[]);
+    const edgeBundles = this._computeEdgeBundles(candidateEdges);
 
-    for (const edge of this.edges as any[]) {
+    for (const edge of candidateEdges) {
       const geom = this._computeEdgeGeometry(edge, edgeBundles.get(edge.id));
       if (!geom) continue;
 
@@ -6967,6 +7228,7 @@ export class LitFlow extends SignalLitElement {
     }
 
     const affectedIds = this._updateDescendantPositions([nodeId]);
+    this._syncSpatialGridNodes(affectedIds);
     this._updateIncidentEdges(affectedIds);
     this._updateMinimapNodes(affectedIds);
     this._updateNodeToolbars();
@@ -7094,6 +7356,7 @@ export class LitFlow extends SignalLitElement {
           nodeExtent: this._state.nodeExtent,
         },
       );
+      this._spatialGridDirty = true;
 
       this._graphVersion++;
       this._state.nodes.set([...this.nodes]);
@@ -7171,6 +7434,7 @@ export class LitFlow extends SignalLitElement {
           nodeExtent: this._state.nodeExtent,
         },
       );
+      this._spatialGridDirty = true;
       this._graphVersion++;
       this._state.nodes.set([...this.nodes]);
       this._notifyChange();
@@ -8197,9 +8461,25 @@ export class LitFlow extends SignalLitElement {
   }
 
   render() {
-    const visibleNodes = this.nodes.filter(
-      (n) => !this._hiddenNodeIds.has(n.id),
-    );
+    const viewportRect = this._getVisibleViewportRect();
+    let visibleNodeIds: Set<string> | null = null;
+    let visibleNodes: LitFlowNode[];
+
+    if (viewportRect) {
+      this._ensureSpatialGrid();
+      visibleNodeIds = this._spatialGrid.query(viewportRect);
+      const pinnedIds = this._collectPinnedNodeIds();
+      for (const id of pinnedIds) {
+        visibleNodeIds.add(id);
+      }
+      this._lastCullViewport = {...this._viewportState};
+      visibleNodes = this.nodes.filter(
+        (n) => !this._hiddenNodeIds.has(n.id) && visibleNodeIds!.has(n.id),
+      );
+    } else {
+      visibleNodes = this.nodes.filter((n) => !this._hiddenNodeIds.has(n.id));
+    }
+
     const selectedNodes = visibleNodes.filter((n) => n.selected);
     const primarySelectedNode = selectedNodes[0];
     const resizableSelectedNode = selectedNodes.find(
@@ -8217,6 +8497,8 @@ export class LitFlow extends SignalLitElement {
     const {edges: preparedEdges, customMarkers} = this._prepareEdges(
       hasEmphasis,
       highlightedEdgeSet,
+      viewportRect,
+      visibleNodeIds,
     );
     const labeledEdges = preparedEdges.filter((item) => item.label !== null);
     const hasAnimatedEdges = this.edges.some(

@@ -2189,6 +2189,27 @@
             },
             {
               "kind": "field",
+              "name": "onlyRenderVisibleElements",
+              "type": {
+                "text": "boolean"
+              },
+              "default": "false",
+              "description": "When `true`, only mounts nodes and edges intersecting the padded viewport\n(plus pinned interactive elements) using a spatial grid index.",
+              "attribute": "only-render-visible-elements",
+              "reflects": true
+            },
+            {
+              "kind": "field",
+              "name": "viewportPadding",
+              "type": {
+                "text": "number"
+              },
+              "default": "200",
+              "description": "Overscan margin in screen pixels added around the viewport when\n`onlyRenderVisibleElements` is enabled.",
+              "attribute": "viewport-padding"
+            },
+            {
+              "kind": "field",
               "name": "_isMeasuring",
               "type": {
                 "text": "boolean"
@@ -2471,6 +2492,54 @@
             },
             {
               "kind": "field",
+              "name": "_spatialGrid",
+              "privacy": "private",
+              "default": "new SpatialGrid()"
+            },
+            {
+              "kind": "field",
+              "name": "_spatialGridDirty",
+              "type": {
+                "text": "boolean"
+              },
+              "privacy": "private",
+              "default": "true"
+            },
+            {
+              "kind": "field",
+              "name": "_lastCullViewport",
+              "type": {
+                "text": "Viewport | null"
+              },
+              "privacy": "private",
+              "default": "null"
+            },
+            {
+              "kind": "field",
+              "name": "_cullRafId",
+              "type": {
+                "text": "number | null"
+              },
+              "privacy": "private",
+              "default": "null"
+            },
+            {
+              "kind": "field",
+              "name": "_draggingNodeIds",
+              "privacy": "private",
+              "default": "new Set<string>()"
+            },
+            {
+              "kind": "field",
+              "name": "_cullRevision",
+              "type": {
+                "text": "number"
+              },
+              "privacy": "private",
+              "default": "0"
+            },
+            {
+              "kind": "field",
               "name": "_width",
               "type": {
                 "text": "number"
@@ -2625,6 +2694,92 @@
               "parameters": [
                 {
                   "name": "val",
+                  "type": {
+                    "text": "Viewport"
+                  }
+                }
+              ]
+            },
+            {
+              "kind": "method",
+              "name": "_getNormalizedViewportPadding",
+              "privacy": "private",
+              "return": {
+                "type": {
+                  "text": "number"
+                }
+              }
+            },
+            {
+              "kind": "method",
+              "name": "_getViewportDimensions",
+              "privacy": "private",
+              "return": {
+                "type": {
+                  "text": "{width: number; height: number}"
+                }
+              }
+            },
+            {
+              "kind": "method",
+              "name": "_getVisibleViewportRect",
+              "privacy": "private",
+              "return": {
+                "type": {
+                  "text": "Rect | null"
+                }
+              }
+            },
+            {
+              "kind": "method",
+              "name": "_ensureSpatialGrid",
+              "privacy": "private",
+              "return": {
+                "type": {
+                  "text": "void"
+                }
+              }
+            },
+            {
+              "kind": "method",
+              "name": "_syncSpatialGridNodes",
+              "privacy": "private",
+              "return": {
+                "type": {
+                  "text": "void"
+                }
+              },
+              "parameters": [
+                {
+                  "name": "ids",
+                  "type": {
+                    "text": "Iterable<string>"
+                  }
+                }
+              ]
+            },
+            {
+              "kind": "method",
+              "name": "_collectPinnedNodeIds",
+              "privacy": "private",
+              "return": {
+                "type": {
+                  "text": "Set<string>"
+                }
+              }
+            },
+            {
+              "kind": "method",
+              "name": "_scheduleViewportCullReconcile",
+              "privacy": "private",
+              "return": {
+                "type": {
+                  "text": "void"
+                }
+              },
+              "parameters": [
+                {
+                  "name": "nextViewport",
                   "type": {
                     "text": "Viewport"
                   }
@@ -4052,7 +4207,16 @@
                 "type": {
                   "text": "Map<string, {index: number; count: number}>"
                 }
-              }
+              },
+              "parameters": [
+                {
+                  "name": "edgesList",
+                  "default": "this.edges",
+                  "type": {
+                    "text": "readonly any[]"
+                  }
+                }
+              ]
             },
             {
               "kind": "method",
@@ -4398,6 +4562,36 @@
             },
             {
               "kind": "method",
+              "name": "_isEdgeVisibleInViewport",
+              "privacy": "private",
+              "return": {
+                "type": {
+                  "text": "boolean"
+                }
+              },
+              "parameters": [
+                {
+                  "name": "edge",
+                  "type": {
+                    "text": "any"
+                  }
+                },
+                {
+                  "name": "viewportRect",
+                  "type": {
+                    "text": "Rect"
+                  }
+                },
+                {
+                  "name": "visibleNodeIds",
+                  "type": {
+                    "text": "ReadonlySet<string>"
+                  }
+                }
+              ]
+            },
+            {
+              "kind": "method",
               "name": "_prepareEdges",
               "privacy": "private",
               "return": {
@@ -4415,6 +4609,20 @@
                   "default": "new Set()",
                   "type": {
                     "text": "ReadonlySet<string>"
+                  }
+                },
+                {
+                  "name": "viewportRect",
+                  "default": "null",
+                  "type": {
+                    "text": "Rect | null"
+                  }
+                },
+                {
+                  "name": "visibleNodeIds",
+                  "default": "null",
+                  "type": {
+                    "text": "ReadonlySet<string> | null"
                   }
                 }
               ]
@@ -5945,6 +6153,24 @@
               "default": "'handles'",
               "description": "Edge attachment strategy (`handles` for fixed handle ports or `floating` for dynamic perimeter anchors).",
               "fieldName": "edgeRouting"
+            },
+            {
+              "name": "only-render-visible-elements",
+              "type": {
+                "text": "boolean"
+              },
+              "default": "false",
+              "description": "When `true`, only mounts nodes and edges intersecting the padded viewport\n(plus pinned interactive elements) using a spatial grid index.",
+              "fieldName": "onlyRenderVisibleElements"
+            },
+            {
+              "name": "viewport-padding",
+              "type": {
+                "text": "number"
+              },
+              "default": "200",
+              "description": "Overscan margin in screen pixels added around the viewport when\n`onlyRenderVisibleElements` is enabled.",
+              "fieldName": "viewportPadding"
             },
             {
               "name": "nodes",
