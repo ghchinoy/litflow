@@ -7974,7 +7974,6 @@ describe('runtime diagnostics and flow-error event', () => {
       '006',
       '008',
       'litflow-001',
-      'litflow-002',
     ]);
   });
 

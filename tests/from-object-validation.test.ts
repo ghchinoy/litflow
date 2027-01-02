@@ -62,7 +62,8 @@ describe('fromObject() optional validation mode', () => {
     expect(warnSpy).not.toHaveBeenCalled();
   });
 
-  test('emits litflow-002 warning when validate: true is passed without a validator', async () => {
+  test('validates synchronously out of the box when validate: true is passed without a custom validator', async () => {
+    registerFlowValidator(null);
     const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
     const flow = await fixture<LitFlow>(html`<lit-flow></lit-flow>`);
     const events: FlowErrorDetail[] = [];
@@ -72,20 +73,36 @@ describe('fromObject() optional validation mode', () => {
 
     const result = flow.fromObject(
       {
-        nodes: [{id: '1', position: {x: 0, y: 0}, data: {label: 'Node 1'}}],
-        edges: [],
+        nodes: [
+          {
+            id: '1',
+            position: {x: 0, y: 0},
+            data: {label: 'Node 1'},
+            style: {position: 'fixed', backgroundColor: '#fff'},
+          },
+        ],
+        edges: [
+          {
+            id: 'e1',
+            source: '1',
+            target: 'missing-node',
+            style: {fill: 'red'},
+          },
+        ],
         viewport: {x: 0, y: 0, zoom: 1},
       },
       {validate: true},
     );
 
-    expect(result).toBeUndefined();
+    expect(result).toBeDefined();
+    expect(result?.valid).toBe(false);
     expect(flow.nodes).toHaveLength(1);
-    expect(events).toHaveLength(1);
-    expect(events[0].id).toBe('litflow-002');
-    expect(events[0].message).toContain('@ghchinoy/litflow/validate');
-    expect(events[0].message).toContain('fromObjectValidated');
-    expect(warnSpy).toHaveBeenCalledTimes(1);
+    expect(events.map((e) => [e.id, e.context?.path])).toEqual([
+      ['NODE_DISALLOWED_STYLE_PROP', '/nodes/0/style/position'],
+      ['EDGE_MISSING_TARGET', '/edges/0/target'],
+      ['EDGE_DISALLOWED_STYLE_PROP', '/edges/0/style/fill'],
+    ]);
+    expect(warnSpy).toHaveBeenCalledTimes(3);
   });
 
   test('emits structured FlowDiagnostics when explicit validator is passed to fromObject()', async () => {

@@ -98,7 +98,11 @@ import {
   type LitFlowNode,
   type LitFlowObject,
 } from './flow-contract';
-import type {FlowValidationResult, ValidateFlowOptions} from './validate';
+import {
+  validateFlow,
+  type FlowValidationResult,
+  type ValidateFlowOptions,
+} from './validate';
 import {
   getRegisteredFlowValidator,
   type FlowValidator,
@@ -228,10 +232,10 @@ export interface FitViewOptions {
 
 export interface FromObjectOptions {
   /**
-   * When `true` or a `ValidateFlowOptions` object, validates the snapshot with
-   * the provided `validator` (or a validator registered via
-   * `@ghchinoy/litflow/validate` / `registerFlowValidator()`) and emits
-   * structured diagnostics through `FlowDiagnostics`.
+   * When `true` or a `ValidateFlowOptions` object, validates the snapshot
+   * synchronously with `options.validator`, a validator registered via
+   * `registerFlowValidator()`, or the built-in `validateFlow()` fallback, and
+   * emits structured diagnostics through `FlowDiagnostics`.
    * Defaults to `false` for backward compatibility.
    */
   validate?: boolean | ValidateFlowOptions;
@@ -3356,9 +3360,10 @@ export class LitFlow extends SignalLitElement {
 
   /**
    * Restores `nodes`, `edges`, and `viewport` from a snapshot produced by `toObject()`.
-   * Pass `{ validate: true }` (or `ValidateFlowOptions`) along with an explicit
-   * `validator` or after importing `@ghchinoy/litflow/validate` to emit structured
+   * Pass `{ validate: true }` (or `ValidateFlowOptions`) to emit structured
    * validation diagnostics through `FlowDiagnostics` (`flow-error` events).
+   * Optionally pass a custom `validator` or register one with
+   * `registerFlowValidator()`.
    */
   fromObject(
     snapshot: Partial<LitFlowObject>,
@@ -3366,23 +3371,20 @@ export class LitFlow extends SignalLitElement {
   ): FlowValidationResult | undefined {
     let validationResult: FlowValidationResult | undefined;
     if (options?.validate) {
-      const validator = options.validator ?? getRegisteredFlowValidator();
-      if (!validator) {
-        this._diagnostics.warn('litflow-002', 'fromObject');
-      } else {
-        const validateOptions: ValidateFlowOptions = {
-          nodeTypes: this.nodeTypes,
-          edgeTypes: this.edgeTypes,
-          partial: true,
-          ...(typeof options.validate === 'object' ? options.validate : {}),
-        };
-        validationResult = validator(snapshot, validateOptions);
-        for (const diagnostic of [
-          ...validationResult.errors,
-          ...validationResult.warnings,
-        ]) {
-          this._diagnostics.reportValidation(diagnostic);
-        }
+      const validator =
+        options.validator ?? getRegisteredFlowValidator() ?? validateFlow;
+      const validateOptions: ValidateFlowOptions = {
+        nodeTypes: this.nodeTypes,
+        edgeTypes: this.edgeTypes,
+        partial: true,
+        ...(typeof options.validate === 'object' ? options.validate : {}),
+      };
+      validationResult = validator(snapshot, validateOptions);
+      for (const diagnostic of [
+        ...validationResult.errors,
+        ...validationResult.warnings,
+      ]) {
+        this._diagnostics.reportValidation(diagnostic);
       }
     }
     if (!snapshot || typeof snapshot !== 'object') {

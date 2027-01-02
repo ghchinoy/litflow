@@ -16,11 +16,14 @@ export * from './changes';
 export * from './diagnostics';
 export * from './flow-contract';
 export {registerFlowValidator, type FlowValidator} from './validator-registry';
-export type {
-  FlowValidationCode,
-  FlowValidationDiagnostic,
-  FlowValidationResult,
-  ValidateFlowOptions,
+export {
+  validateFlow,
+  type ValidationSeverity,
+  type FlowValidationCode,
+  type FlowValidationDiagnostic,
+  type FlowValidationResult,
+  type NodeHandleSpec,
+  type ValidateFlowOptions,
 } from './validate';
 export * from './utils';
 export * from './theme';
