@@ -3477,7 +3477,32 @@
                   }
                 }
               ],
-              "description": "Restores `nodes`, `edges`, and `viewport` from a snapshot produced by `toObject()`.\nPass `{ validate: true }` (or `ValidateFlowOptions`) to emit structured\nvalidation diagnostics through `FlowDiagnostics` (`flow-error` events)."
+              "description": "Restores `nodes`, `edges`, and `viewport` from a snapshot produced by `toObject()`.\nPass `{ validate: true }` (or `ValidateFlowOptions`) along with an explicit\n`validator` or after importing `@ghchinoy/litflow/validate` to emit structured\nvalidation diagnostics through `FlowDiagnostics` (`flow-error` events)."
+            },
+            {
+              "kind": "method",
+              "name": "fromObjectValidated",
+              "return": {
+                "type": {
+                  "text": "Promise<FlowValidationResult>"
+                }
+              },
+              "parameters": [
+                {
+                  "name": "snapshot",
+                  "type": {
+                    "text": "Partial<LitFlowObject>"
+                  }
+                },
+                {
+                  "name": "options",
+                  "optional": true,
+                  "type": {
+                    "text": "ValidateFlowOptions | FromObjectOptions"
+                  }
+                }
+              ],
+              "description": "Lazily imports `@ghchinoy/litflow/validate` and restores `nodes`, `edges`,\nand `viewport` from a snapshot with validation enabled."
             },
             {
               "kind": "method",

@@ -169,7 +169,8 @@ The `<lit-flow>` element exposes the following imperative methods:
 | `deleteElements` | `(params: { nodes?: (Partial<NodeBase> & {id: string})[]; edges?: (Partial<EdgeBase> & {id: string})[]; }, options?: DeleteElementsOptions)` | Deletes nodes and edges (cascading removal to connected edges) and emits `nodes-change`, `edges-change`, `selection-change`, `nodes-delete`, `edges-delete`, and `change`. Resolves to `{ deletedNodes, deletedEdges }`. |
 | `addNodeFromPalette` | `(type = 'default', label?: string)` | Adds a new node of the given type near the visible canvas center (staggered to avoid stacking) as a single-pointer alternative to dragging from `<lit-sidebar>`. |
 | `toObject` | - | Serializes the current graph and camera into `{ nodes, edges, viewport }` (`LitFlowObject`). |
-| `fromObject` | `(snapshot: Partial<LitFlowObject>, options?: FromObjectOptions)` | Restores `nodes`, `edges`, and synchronized `viewport` from a snapshot. |
+| `fromObject` | `(snapshot: Partial<LitFlowObject>, options?: FromObjectOptions)` | Restores `nodes`, `edges`, and synchronized `viewport` from a snapshot. Pass `{ validate: true, validator: validateFlow }` (or import `@ghchinoy/litflow/validate`) for synchronous validation diagnostics. |
+| `fromObjectValidated` | `(snapshot: Partial<LitFlowObject>, options?: ValidateFlowOptions \| FromObjectOptions)` | Lazily imports `@ghchinoy/litflow/validate` and restores `nodes`, `edges`, and synchronized `viewport` from a snapshot with validation enabled. |
 
 ### Viewport, Camera & Coordinates
 
@@ -213,6 +214,16 @@ The `<lit-flow>` element exposes the following imperative methods:
 |--------|-----------|-------------|
 | `selectAll` | - | Selects all visible (non-hidden) nodes and edges, emitting `nodes-change`, `edges-change`, and `selection-change` events and announcing the selection. |
 <!-- API-REF:LIT-FLOW-METHODS:END -->
+
+### Snapshot Validation & Migration (`@ghchinoy/litflow/validate`)
+
+> **Breaking change:** `validateFlow()` is no longer re-exported from the root `@ghchinoy/litflow` entry point, and calling `flow.fromObject(snapshot, { validate: true })` without a configured validator now emits a `litflow-002` diagnostic warning instead of bundling the validator eagerly.
+
+Choose one of three opt-in patterns for runtime snapshot validation:
+
+- **Lazy async validation (smallest initial bundle):** call `await flow.fromObjectValidated(snapshot, options)` to dynamically import `@ghchinoy/litflow/validate` on demand.
+- **Explicit synchronous injection:** import `validateFlow` from `@ghchinoy/litflow/validate` and pass `flow.fromObject(snapshot, { validate: true, validator: validateFlow })`.
+- **Upfront synchronous registration:** import `'@ghchinoy/litflow/validate'` (which automatically calls `registerFlowValidator(validateFlow)`) before calling `flow.fromObject(snapshot, { validate: true })`.
 
 ## Events
 

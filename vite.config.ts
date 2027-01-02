@@ -11,6 +11,10 @@ export default defineConfig({
         litflow: resolve(import.meta.dirname, 'src/index.ts'),
         theme: resolve(import.meta.dirname, 'src/theme.ts'),
         validate: resolve(import.meta.dirname, 'src/validate.ts'),
+        'internal/schema-generator': resolve(
+          import.meta.dirname,
+          'src/schema-generator.ts',
+        ),
         'cli/litflow-validate': resolve(
           import.meta.dirname,
           'src/cli/litflow-validate.ts',

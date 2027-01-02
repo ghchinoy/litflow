@@ -1,6 +1,7 @@
 import type {FlowValidationCode, FlowValidationDiagnostic} from './validate';
 
-export type FlowErrorCode = '003' | '004' | '006' | '008' | 'litflow-001';
+export type FlowErrorCode =
+  '003' | '004' | '006' | '008' | 'litflow-001' | 'litflow-002';
 
 export interface FlowErrorDetail {
   id: FlowErrorCode | FlowValidationCode;
@@ -53,6 +54,8 @@ export const FLOW_ERROR_MESSAGES: Record<
     const tagName = context?.tagName ? ` (<${String(context.tagName)}>)` : '';
     return `Custom node${nodeId}${tagName} uses Shadow DOM, which hides <lit-handle> elements from LitFlow handle measurement. Override createRenderRoot() { return this; } on custom node classes to render in Light DOM.`;
   },
+  'litflow-002': () =>
+    'fromObject() was called with { validate: true }, but no flow validator is registered. Import "@ghchinoy/litflow/validate", pass { validator } in FromObjectOptions, or call await flow.fromObjectValidated(snapshot, options).',
 };
 
 export class FlowDiagnostics {

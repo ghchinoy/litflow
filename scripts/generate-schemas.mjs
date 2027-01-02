@@ -4,7 +4,7 @@ import {fileURLToPath} from 'node:url';
 import {
   generateFlowSchemas,
   validateJsonSchemaDraft202012,
-} from '../dist/validate.js';
+} from '../dist/internal/schema-generator.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);

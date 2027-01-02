@@ -15,7 +15,13 @@ export * from './store';
 export * from './changes';
 export * from './diagnostics';
 export * from './flow-contract';
-export * from './validate';
+export {registerFlowValidator, type FlowValidator} from './validator-registry';
+export type {
+  FlowValidationCode,
+  FlowValidationDiagnostic,
+  FlowValidationResult,
+  ValidateFlowOptions,
+} from './validate';
 export * from './utils';
 export * from './theme';
 export * from './controllers/flow-history-controller';
