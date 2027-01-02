@@ -2656,6 +2656,127 @@ test.describe('Deep behavioral & regression tests', () => {
     assertClean();
   });
 
+  test('designer/resizer isolates resize from drag, clamps to 120px, flips top-edge toolbar, and deletes connected edges', async ({
+    page,
+  }) => {
+    const assertClean = attachInvariants(page);
+    await page.goto('/examples/designer/resizer.html');
+    await page.waitForTimeout(700);
+
+    await page.evaluate(() => {
+      const flow = document.querySelector('lit-flow') as any;
+      flow.viewport = {x: 0, y: 0, zoom: 1};
+      flow.nodes = [
+        {
+          id: '1',
+          type: 'default',
+          data: {label: 'Top Edge Node'},
+          position: {x: 120, y: 16},
+          width: 180,
+          height: 80,
+          resizable: true,
+          selected: true,
+        },
+        {
+          id: '2',
+          type: 'default',
+          data: {label: 'Connected Node'},
+          position: {x: 420, y: 140},
+          resizable: true,
+        },
+      ];
+      flow.edges = [
+        {id: 'e1-2', source: '1', target: '2', markerEnd: 'arrowclosed'},
+      ];
+    });
+    await page.waitForTimeout(200);
+
+    // 1. Top-edge node flips its toolbar to bottom inside the visible canvas bounds
+    const toolbarState = await page.evaluate(() => {
+      const flow = document.querySelector('lit-flow') as any;
+      const sr = flow.shadowRoot as ShadowRoot;
+      const flowRect = sr
+        .querySelector('.xyflow__renderer')!
+        .getBoundingClientRect();
+      const portal = sr.querySelector<HTMLElement>(
+        '.xyflow__node-toolbars lit-node-toolbar[data-portal]',
+      )!;
+      const portalRect = portal.getBoundingClientRect();
+      const handle = sr
+        .querySelector('.xyflow__node[data-id="1"] .resize-handle')!
+        .getBoundingClientRect();
+      return {
+        position: portal.dataset.position,
+        visibleInFlow:
+          portalRect.width > 0 &&
+          portalRect.height > 0 &&
+          portalRect.top >= flowRect.top - 1 &&
+          portalRect.bottom <= flowRect.bottom + 1,
+        handleCenter: {
+          x: handle.x + handle.width / 2,
+          y: handle.y + handle.height / 2,
+        },
+        nodePosition: {...flow.nodes[0].position},
+      };
+    });
+    expect(toolbarState.position).toBe('bottom');
+    expect(toolbarState.visibleInFlow).toBe(true);
+
+    // 2. Dragging .resize-handle inward shrinks to 120px without shifting node.position
+    await page.mouse.move(
+      toolbarState.handleCenter.x,
+      toolbarState.handleCenter.y,
+    );
+    await page.mouse.down();
+    await page.mouse.move(
+      toolbarState.handleCenter.x - 140,
+      toolbarState.handleCenter.y + 30,
+      {steps: 8},
+    );
+    await page.mouse.up();
+    await page.waitForTimeout(150);
+
+    const afterShrink = await page.evaluate(() => {
+      const flow = document.querySelector('lit-flow') as any;
+      const sr = flow.shadowRoot as ShadowRoot;
+      const nodeEl = sr.querySelector<HTMLElement>(
+        '.xyflow__node[data-id="1"]',
+      )!;
+      const rect = nodeEl.getBoundingClientRect();
+      return {
+        position: {...flow.nodes[0].position},
+        measuredWidth: Math.round(flow.nodes[0].measured?.width ?? 0),
+        renderedWidth: Math.round(rect.width),
+      };
+    });
+    expect(afterShrink.position).toEqual(toolbarState.nodePosition);
+    expect(afterShrink.measuredWidth).toBe(120);
+    expect(afterShrink.renderedWidth).toBe(120);
+
+    // 3. Clicking Delete in CustomToolbarNode removes node and all connected edges
+    await page.evaluate(() => {
+      const flow = document.querySelector('lit-flow') as any;
+      const sr = flow.shadowRoot as ShadowRoot;
+      const delBtn = Array.from(
+        sr.querySelectorAll<HTMLButtonElement>('lit-node-toolbar button'),
+      ).find((b) => b.textContent?.trim().includes('Delete'))!;
+      delBtn.click();
+    });
+    await page.waitForTimeout(150);
+
+    const afterDelete = await page.evaluate(() => {
+      const flow = document.querySelector('lit-flow') as any;
+      return {
+        nodeIds: flow.nodes.map((n: any) => n.id),
+        edgeIds: flow.edges.map((e: any) => e.id),
+      };
+    });
+    expect(afterDelete.nodeIds).toEqual(['2']);
+    expect(afterDelete.edgeIds).toEqual([]);
+
+    assertClean();
+  });
+
   test('examples/index.html renders categorized gallery with search, filter chips, and accessible empty state', async ({
     page,
   }) => {
