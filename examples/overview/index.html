@@ -241,6 +241,70 @@
         });
       });
 
+      let nextPaletteNodeId = 1;
+
+      // Handle palette clicks and keyboard activations
+      sidebar.addEventListener('palette-add-node', (e) => {
+        const nodeType = e.detail?.type || 'default';
+        const seq = nextPaletteNodeId++;
+        const position = {
+          x: 160 + ((seq - 1) % 4) * 40,
+          y: 120 + ((seq - 1) % 5) * 40,
+        };
+
+        let newNode;
+        switch (nodeType) {
+          case 'colorPicker':
+            newNode = {
+              id: `palette-${Date.now()}-${seq}`,
+              type: 'colorPicker',
+              data: { label: `Color Picker ${seq}`, color: '#673ab7' },
+              position,
+            };
+            break;
+          case 'group':
+            newNode = {
+              id: `palette-${Date.now()}-${seq}`,
+              type: 'group',
+              data: { label: `Group ${seq}`, collapsed: false },
+              position,
+              width: 200,
+              height: 150,
+              zIndex: 0,
+            };
+            break;
+          case 'geminiPrompt':
+            newNode = {
+              id: `palette-${Date.now()}-${seq}`,
+              type: 'geminiPrompt',
+              data: { prompt: '' },
+              position,
+            };
+            break;
+          case 'geminiImage':
+            newNode = {
+              id: `palette-${Date.now()}-${seq}`,
+              type: 'geminiImage',
+              data: { status: 'idle' },
+              position,
+            };
+            break;
+          default: {
+            const labelPrefix =
+              nodeType.charAt(0).toUpperCase() + nodeType.slice(1);
+            newNode = {
+              id: `palette-${Date.now()}-${seq}`,
+              type: nodeType,
+              data: { label: `${labelPrefix} Node ${seq}` },
+              position,
+            };
+            break;
+          }
+        }
+
+        flow.nodes = [...flow.nodes, newNode];
+      });
+
       // Handle drops
       flow.addEventListener('node-drop', (e) => {
         const { node } = e.detail;
