@@ -1,0 +1,390 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Gemini AI Workflow - LitFlow</title>
+    <link rel="stylesheet" href="../shared/responsive.css" />
+    <style>
+      html,
+      body {
+        margin: 0;
+        padding: 0;
+        width: 100%;
+        height: 100%;
+        overflow: hidden;
+        font-family: var(
+          --md-sys-typescale-body-medium-font,
+          system-ui,
+          -apple-system,
+          sans-serif
+        );
+        background: var(--md-sys-color-background, #fefbff);
+        color: var(--md-sys-color-on-background, #1b1b1f);
+      }
+
+      #app {
+        width: 100vw;
+        height: 100vh;
+        display: flex;
+        flex-direction: column;
+      }
+
+      .toolbar {
+        padding: 8px 16px;
+        background: var(--md-sys-color-surface, #fff);
+        border-bottom: 1px solid var(--md-sys-color-outline-variant, #c4c6d0);
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        flex-wrap: wrap;
+        z-index: 20;
+      }
+
+      .back-link {
+        text-decoration: none;
+        color: var(--md-sys-color-primary, #005ac1);
+        font-size: 14px;
+        font-weight: 600;
+      }
+
+      .title {
+        font-size: 16px;
+        font-weight: 600;
+        color: var(--md-sys-color-on-surface, #1b1b1f);
+      }
+
+      .spacer {
+        flex: 1;
+      }
+
+      .runner-controls {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        font-size: 12px;
+      }
+
+      .runner-controls select,
+      .runner-controls button {
+        font-family: inherit;
+        font-size: 12px;
+        padding: 5px 10px;
+        border-radius: 6px;
+        border: 1px solid var(--md-sys-color-outline-variant, #c4c6d0);
+        background: var(--md-sys-color-surface-container-low, #f4f3f6);
+        color: var(--md-sys-color-on-surface, #1b1b1f);
+        cursor: pointer;
+      }
+
+      .runner-controls button[aria-expanded='true'] {
+        background: var(--md-sys-color-primary-container, #d8e2ff);
+        border-color: var(--md-sys-color-primary, #005ac1);
+        color: var(--md-sys-color-on-primary-container, #001a41);
+      }
+
+      .workspace {
+        flex: 1;
+        display: flex;
+        min-height: 0;
+        overflow: hidden;
+      }
+
+      .flow-container {
+        flex: 1;
+        position: relative;
+        min-width: 0;
+      }
+
+      lit-flow {
+        width: 100%;
+        height: 100%;
+      }
+
+      .snippets-drawer {
+        width: 340px;
+        max-width: 92vw;
+        background: var(--md-sys-color-surface-container-lowest, #fff);
+        border-left: 1px solid var(--md-sys-color-outline-variant, #c4c6d0);
+        padding: 16px;
+        overflow-y: auto;
+        box-sizing: border-box;
+        font-size: 13px;
+        line-height: 1.45;
+      }
+
+      .snippets-drawer[hidden] {
+        display: none;
+      }
+
+      .snippets-drawer h2 {
+        margin: 0 0 8px;
+        font-size: 14px;
+      }
+
+      .snippets-drawer h3 {
+        margin: 14px 0 6px;
+        font-size: 12px;
+        text-transform: uppercase;
+        letter-spacing: 0.04em;
+        color: var(--md-sys-color-on-surface-variant, #44474f);
+      }
+
+      .snippets-drawer pre {
+        margin: 0;
+        padding: 10px;
+        border-radius: 8px;
+        background: var(--md-sys-color-surface-container, #f3edf7);
+        overflow-x: auto;
+        font-size: 11px;
+        line-height: 1.4;
+      }
+
+      .status-pill {
+        display: inline-flex;
+        align-items: center;
+        padding: 3px 8px;
+        border-radius: 999px;
+        font-size: 11px;
+        font-weight: 600;
+        background: var(--md-sys-color-secondary-container, #dbe2f9);
+        color: var(--md-sys-color-on-secondary-container, #141b2c);
+      }
+    </style>
+  </head>
+  <body>
+    <div id="app">
+      <header class="toolbar">
+        <a href="../index.html" class="back-link">← Back</a>
+        <div class="title">Gemini AI Workflow</div>
+        <span class="status-pill" id="runner-status" aria-live="polite"
+          >Mock runner ready</span
+        >
+        <span class="spacer"></span>
+        <div class="runner-controls">
+          <label for="runner-mode">Runner mode</label>
+          <select id="runner-mode">
+            <option value="mock-success" selected>Mock (Success)</option>
+            <option value="mock-error">Mock (Simulated Error)</option>
+          </select>
+          <button
+            type="button"
+            id="toggle-snippets"
+            aria-expanded="false"
+            aria-controls="snippets-drawer"
+          >
+            Backend Snippets
+          </button>
+        </div>
+      </header>
+
+      <main class="workspace">
+        <div class="flow-container">
+          <lit-flow
+            id="gemini-flow"
+            show-controls
+            show-minimap
+            show-grid
+            auto-fit
+          ></lit-flow>
+        </div>
+
+        <aside
+          id="snippets-drawer"
+          class="snippets-drawer"
+          aria-label="Pluggable runner integration snippets"
+          hidden
+        >
+          <h2>Pluggable Runner Contract</h2>
+          <p>
+            <code>&lt;lit-gemini-prompt-node&gt;</code> and
+            <code>&lt;lit-gemini-image-node&gt;</code> ship with zero AI SDK
+            dependencies. Wire <code>gemini-generate</code> to any backend:
+          </p>
+
+          <h3>1. @google/genai (TypeScript)</h3>
+          <pre><code>import { GoogleGenAI } from '@google/genai';
+const ai = new GoogleGenAI({});
+
+async function runGemini(prompt) {
+  const res = await ai.models.generateImages({
+    model: 'imagen-3.0-generate-002',
+    prompt,
+  });
+  return res.generatedImages[0].image.imageBytes;
+}</code></pre>
+
+          <h3>2. Genkit JS Flow</h3>
+          <pre><code>import { z, genkit } from 'genkit';
+import { googleAI } from '@genkit-ai/googleai';
+
+const ai = genkit({ plugins: [googleAI()] });
+export const imageFlow = ai.defineFlow(
+  { name: 'imageFlow', inputSchema: z.string() },
+  async (prompt) => {
+    const res = await ai.generate({ prompt });
+    return res.media?.url ?? '';
+  },
+);</code></pre>
+
+          <h3>3. Go GenAI SDK Endpoint</h3>
+          <pre><code>flow.addEventListener('gemini-generate', async (e) =&gt; {
+  const res = await fetch('/api/generate', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ prompt: e.detail.prompt }),
+  });
+  const { imageUrl } = await res.json();
+  updateImageNode(imageUrl);
+});</code></pre>
+        </aside>
+      </main>
+    </div>
+
+    <script type="module">
+      import '../../src/index.ts';
+
+      const flow = document.getElementById('gemini-flow');
+      const modeSelect = document.getElementById('runner-mode');
+      const statusPill = document.getElementById('runner-status');
+      const toggleSnippetsBtn = document.getElementById('toggle-snippets');
+      const snippetsDrawer = document.getElementById('snippets-drawer');
+
+      flow.nodeTypes = {
+        ...flow.nodeTypes,
+        geminiPrompt: 'lit-gemini-prompt-node',
+        geminiImage: 'lit-gemini-image-node',
+      };
+
+      const initialPrompt =
+        'Warm minimalist editorial studio desk with botanical sketches';
+
+      function createDeterministicSvgDataUrl(prompt) {
+        let hash = 0;
+        for (let i = 0; i < prompt.length; i++) {
+          hash = (hash * 31 + prompt.charCodeAt(i)) | 0;
+        }
+        const hueA = Math.abs(hash) % 360;
+        const hueB = (hueA + 48) % 360;
+        const safeLabel = prompt
+          .slice(0, 38)
+          .replace(/&/g, '&amp;')
+          .replace(/</g, '&lt;')
+          .replace(/>/g, '&gt;')
+          .replace(/"/g, '&quot;');
+        const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="440" height="300" viewBox="0 0 440 300">
+          <defs>
+            <linearGradient id="g" x1="0" y1="0" x2="1" y2="1">
+              <stop offset="0%" stop-color="hsl(${hueA}, 72%, 66%)" />
+              <stop offset="100%" stop-color="hsl(${hueB}, 68%, 42%)" />
+            </linearGradient>
+          </defs>
+          <rect width="440" height="300" fill="url(#g)" />
+          <circle cx="330" cy="86" r="46" fill="rgba(255,255,255,0.28)" />
+          <rect x="28" y="212" width="384" height="60" rx="12" fill="rgba(16,20,32,0.52)" />
+          <text x="44" y="247" fill="#fff" font-family="system-ui, sans-serif" font-size="14" font-weight="600">${safeLabel}</text>
+        </svg>`;
+        return `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;
+      }
+
+      // Zero-dependency pluggable runner contract.
+      // Replace this function with a fetch() to Genkit JS, @google/genai, or Go GenAI SDK.
+      async function runMockGemini(prompt) {
+        await new Promise((resolve) => setTimeout(resolve, 350));
+        if (modeSelect.value === 'mock-error') {
+          throw new Error('Simulated runner error: quota exceeded');
+        }
+        return {imageUrl: createDeterministicSvgDataUrl(prompt)};
+      }
+
+      flow.nodes = [
+        {
+          id: 'prompt-1',
+          type: 'geminiPrompt',
+          position: {x: 120, y: 80},
+          data: {prompt: initialPrompt, loading: false},
+        },
+        {
+          id: 'image-1',
+          type: 'geminiImage',
+          position: {x: 110, y: 310},
+          data: {
+            imageUrl: createDeterministicSvgDataUrl(initialPrompt),
+            status: 'success',
+            errorMessage: '',
+          },
+        },
+      ];
+
+      flow.edges = [
+        {
+          id: 'e-prompt-image',
+          source: 'prompt-1',
+          target: 'image-1',
+          animated: true,
+        },
+      ];
+
+      function updateNodeData(nodeId, patch) {
+        flow.nodes = flow.nodes.map((node) =>
+          node.id === nodeId
+            ? {...node, data: {...(node.data ?? {}), ...patch}}
+            : node,
+        );
+      }
+
+      flow.addEventListener('node-data-change', (e) => {
+        const {id, data} = e.detail ?? {};
+        if (id && data) {
+          updateNodeData(id, data);
+        }
+      });
+
+      flow.addEventListener('gemini-generate', async (e) => {
+        const {id, prompt} = e.detail ?? {};
+        if (!prompt || typeof prompt !== 'string') return;
+
+        const targetEdges = flow.edges.filter((edge) => edge.source === id);
+        const targetIds = targetEdges.map((edge) => edge.target);
+
+        updateNodeData(id, {prompt, loading: true});
+        for (const targetId of targetIds) {
+          updateNodeData(targetId, {status: 'loading', errorMessage: ''});
+        }
+        statusPill.textContent = 'Running mock generator...';
+
+        try {
+          const result = await runMockGemini(prompt);
+          for (const targetId of targetIds) {
+            updateNodeData(targetId, {
+              imageUrl: result.imageUrl,
+              status: 'success',
+              errorMessage: '',
+            });
+          }
+          statusPill.textContent = 'Mock runner complete';
+        } catch (err) {
+          const message =
+            err instanceof Error ? err.message : 'Generation failed';
+          for (const targetId of targetIds) {
+            updateNodeData(targetId, {
+              status: 'error',
+              errorMessage: message,
+            });
+          }
+          statusPill.textContent = 'Mock runner error';
+        } finally {
+          updateNodeData(id, {loading: false});
+        }
+      });
+
+      toggleSnippetsBtn.addEventListener('click', () => {
+        const isOpen =
+          toggleSnippetsBtn.getAttribute('aria-expanded') === 'true';
+        const nextOpen = !isOpen;
+        toggleSnippetsBtn.setAttribute('aria-expanded', String(nextOpen));
+        snippetsDrawer.hidden = !nextOpen;
+      });
+    </script>
+  </body>
+</html>

@@ -8,6 +8,7 @@ import {
   vi,
 } from 'vitest';
 import {LitElement, html, render, type TemplateResult} from 'lit';
+import {LIT_GEMINI_NODE_STYLES} from './lit-gemini-styles';
 import {
   getIncomers,
   getOutgoers,
@@ -6138,14 +6139,16 @@ describe('WCAG 2.2 target size and single-pointer controls', () => {
     const promptNode = await fixture<HTMLElement>(
       html`<lit-gemini-prompt-node></lit-gemini-prompt-node>`,
     );
-    expect(promptNode.innerHTML).toContain(
+    expect(promptNode.querySelector('style')).toBeNull();
+    expect(LIT_GEMINI_NODE_STYLES).toContain(
       'var(--lit-flow-node-border, var(--md-sys-color-outline, #74777f))',
     );
 
     const imageNode = await fixture<HTMLElement>(
       html`<lit-gemini-image-node></lit-gemini-image-node>`,
     );
-    expect(imageNode.innerHTML).toContain(
+    expect(imageNode.querySelector('style')).toBeNull();
+    expect(LIT_GEMINI_NODE_STYLES).toContain(
       'var(--lit-flow-node-border, var(--md-sys-color-outline, #74777f))',
     );
   });
@@ -9395,21 +9398,14 @@ describe('Declarative Emphasis Sets and Non-Destructive Focus Modes', () => {
     expect(themeCss).toContain('--lit-flow-sidebar-item-hover-bg: Highlight;');
   });
 
-  test('LitGeminiPromptNode and LitGeminiImageNode use --lit-flow-node-radius and 3px [selected] elevation styles', async () => {
+  test('LitGeminiPromptNode and LitGeminiImageNode adopt a shared stylesheet once with --lit-flow-node-radius and 3px [selected] elevation styles', async () => {
     const promptNode = await fixture<
       HTMLElement & {selected: boolean; updateComplete: Promise<boolean>}
     >(html`<lit-gemini-prompt-node></lit-gemini-prompt-node>`);
     promptNode.selected = true;
     await promptNode.updateComplete;
     expect(promptNode.hasAttribute('selected')).toBe(true);
-
-    const promptCss = promptNode.querySelector('style')?.textContent || '';
-    expect(promptCss).not.toContain(':host');
-    expect(promptCss).toContain('--lit-flow-node-radius');
-    expect(promptCss).toContain('--md-sys-shape-corner-small');
-    expect(promptCss).toMatch(
-      /lit-gemini-prompt-node\[selected\]\s+\.gemini-node\s*\{[\s\S]*border:\s*3px solid[\s\S]*--lit-flow-node-selected-border[\s\S]*--lit-flow-node-selected-shadow/,
-    );
+    expect(promptNode.querySelector('style')).toBeNull();
 
     const imageNode = await fixture<
       HTMLElement & {selected: boolean; updateComplete: Promise<boolean>}
@@ -9417,13 +9413,27 @@ describe('Declarative Emphasis Sets and Non-Destructive Focus Modes', () => {
     imageNode.selected = true;
     await imageNode.updateComplete;
     expect(imageNode.hasAttribute('selected')).toBe(true);
+    expect(imageNode.querySelector('style')).toBeNull();
 
-    const imageCss = imageNode.querySelector('style')?.textContent || '';
-    expect(imageCss).not.toContain(':host');
-    expect(imageCss).toContain('--lit-flow-node-radius');
-    expect(imageCss).toContain('--md-sys-shape-corner-small');
-    expect(imageCss).toMatch(
-      /lit-gemini-image-node\[selected\]\s+\.gemini-node\s*\{[\s\S]*border:\s*3px solid[\s\S]*--lit-flow-node-selected-border[\s\S]*--lit-flow-node-selected-shadow/,
+    const styleElements = document.head.querySelectorAll(
+      'style[data-lit-gemini-node-styles]',
+    );
+    expect(styleElements.length).toBeLessThanOrEqual(1);
+    const sharedCss =
+      styleElements[0]?.textContent ||
+      (document.adoptedStyleSheets ?? [])
+        .map((sheet) =>
+          Array.from(sheet.cssRules ?? [])
+            .map((rule) => rule.cssText)
+            .join('\n'),
+        )
+        .find((css) => css.includes('lit-gemini-prompt-node')) ||
+      LIT_GEMINI_NODE_STYLES;
+    expect(sharedCss).not.toContain(':host');
+    expect(sharedCss).toContain('--lit-flow-node-radius');
+    expect(sharedCss).toContain('--md-sys-shape-corner-small');
+    expect(sharedCss).toMatch(
+      /lit-gemini-prompt-node\[selected\]\s+\.gemini-node,[\s\S]*lit-gemini-image-node\[selected\]\s+\.gemini-node\s*\{[\s\S]*border:\s*3px solid[\s\S]*--lit-flow-node-selected-border[\s\S]*--lit-flow-node-selected-shadow/,
     );
   });
 

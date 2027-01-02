@@ -232,5 +232,14 @@
     "tags": ["json-schema", "custom-nodes", "breadboard", "simulation"],
     "description": "A Breadboard-compatible node that auto-generates its UI from JSON Schema and runs a live simulated flow.",
     "entry": "schema-node/index.html"
+  },
+  {
+    "slug": "gemini-workflow",
+    "title": "Gemini AI Workflow",
+    "category": "Tools & Editors",
+    "difficulty": "intermediate",
+    "tags": ["ai", "gemini", "custom-nodes", "simulation", "responsive"],
+    "description": "Minimal zero-dependency <lit-gemini-prompt-node> and <lit-gemini-image-node> primitives wired to a pluggable runner callback (offline mock by default, with snippets for @google/genai, Genkit JS, and Go GenAI SDK).",
+    "entry": "gemini-workflow/index.html"
   }
 ]
