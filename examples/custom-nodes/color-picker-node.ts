@@ -3,8 +3,12 @@ import {customElement, property} from 'lit/decorators.js';
 import {Position} from '@xyflow/system';
 import '../../src/lit-handle';
 
+let nextColorPickerId = 0;
+
 @customElement('color-picker-node')
 export class ColorPickerNode extends LitElement {
+  private readonly _inputId = `color-picker-input-${++nextColorPickerId}`;
+
   createRenderRoot() {
     return this;
   }
@@ -49,6 +53,7 @@ export class ColorPickerNode extends LitElement {
   }
 
   render() {
+    const labelText = (this.label ?? '').trim() || 'Color Picker';
     return html`
       <div
         class="color-picker-container"
@@ -63,14 +68,16 @@ export class ColorPickerNode extends LitElement {
         box-sizing: border-box;
       "
       >
-        <div
-          style="font-size: 10px; color: #888; text-transform: uppercase; font-weight: bold;"
+        <label
+          for="${this._inputId}"
+          style="display: block; font-size: 10px; color: #888; text-transform: uppercase; font-weight: bold; cursor: pointer;"
         >
-          ${this.label}
-        </div>
+          ${labelText}
+        </label>
 
         <div style="display: flex; align-items: center; gap: 10px;">
           <input
+            id="${this._inputId}"
             type="color"
             .value="${this.color}"
             @input="${this._onColorChange}"
