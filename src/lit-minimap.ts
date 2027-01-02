@@ -38,6 +38,11 @@ export class LitMinimap extends (
       cursor: pointer;
     }
 
+    svg:focus-visible {
+      outline: 2px solid var(--md-sys-color-primary, #005ac1);
+      outline-offset: -2px;
+    }
+
     .minimap-node {
       fill: var(
         --lit-flow-minimap-node-fill,
@@ -374,6 +379,51 @@ export class LitMinimap extends (
     );
   }
 
+  private _onSvgKeyDown(e: KeyboardEvent) {
+    if (!this.panZoom || e.metaKey || e.ctrlKey || e.altKey) return;
+
+    if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.key)) {
+      e.preventDefault();
+      e.stopPropagation();
+      const step = e.shiftKey ? 120 : 40;
+      const dx =
+        e.key === 'ArrowLeft' ? step : e.key === 'ArrowRight' ? -step : 0;
+      const dy = e.key === 'ArrowUp' ? step : e.key === 'ArrowDown' ? -step : 0;
+      const t = this._getCurrentTransform();
+      const nextViewport = {
+        x: t[0] + dx,
+        y: t[1] + dy,
+        zoom: t[2],
+      };
+      if (typeof this.panZoom.setViewportConstrained === 'function') {
+        void this.panZoom.setViewportConstrained(
+          nextViewport,
+          [
+            [0, 0],
+            [this.width, this.height],
+          ],
+          this.translateExtent,
+        );
+      } else {
+        void this.panZoom.setViewport(nextViewport);
+      }
+      return;
+    }
+
+    if (e.key === '+' || e.key === '=') {
+      e.preventDefault();
+      e.stopPropagation();
+      void this.panZoom.scaleBy(1.2);
+      return;
+    }
+
+    if (e.key === '-') {
+      e.preventDefault();
+      e.stopPropagation();
+      void this.panZoom.scaleBy(1 / 1.2);
+    }
+  }
+
   render() {
     const boundingRect = this._getBoundingRect();
     const t = this._getCurrentTransform();
@@ -391,12 +441,15 @@ export class LitMinimap extends (
     return html`
       <svg
         role="region"
-        aria-label="Graph minimap. Click to center viewport."
+        tabindex="0"
+        aria-label="Graph minimap. Click to center viewport, or use arrow keys to pan and plus or minus to zoom."
+        aria-keyshortcuts="ArrowUp ArrowDown ArrowLeft ArrowRight + -"
         width="${elementWidth}"
         height="${elementHeight}"
         viewBox="${x} ${y} ${width} ${height}"
         @pointerdown="${this._onSvgPointerDown}"
         @pointerup="${this._onSvgPointerUp}"
+        @keydown="${this._onSvgKeyDown}"
       >
         ${this._cachedRects.map(
           (r) => svg`

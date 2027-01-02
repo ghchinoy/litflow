@@ -35,6 +35,8 @@ import {
 import {LitFlow} from './lit-flow';
 import {LitNode} from './lit-node';
 import {LitControls} from './lit-controls';
+import {LitMinimap} from './lit-minimap';
+import {LitNodeToolbar} from './lit-node-toolbar';
 import {createInitialState} from './store';
 import {m3Tokens} from './theme';
 import {
@@ -6369,6 +6371,315 @@ describe('pan-on-scroll, prevent-scrolling, and extent properties', () => {
     );
     expect(cssText).toMatch(
       /@media\s*\(forced-colors:\s*active\)[\s\S]*--lit-flow-status-success-text:\s*CanvasText;/,
+    );
+  });
+});
+
+describe('Direct keyboard handlers for resizing, panning, and focus rings', () => {
+  test('keyboard resizing on .resize-handle supports Shift larger steps, clamps to 50x30, dispatches node-resize-end, announces, and does not nudge node position', async () => {
+    const flow = await fixture<LitFlow>(html`<lit-flow></lit-flow>`);
+    flow.nodes = [
+      {
+        id: 'r1',
+        position: {x: 100, y: 120},
+        selected: true,
+        resizable: true,
+        width: 100,
+        height: 60,
+        measured: {width: 100, height: 60},
+        data: {label: 'Resizable Box'},
+      } as any,
+    ];
+    await flow.updateComplete;
+
+    const nodeEl = flow.shadowRoot?.querySelector(
+      '.xyflow__node[data-id="r1"]',
+    ) as any;
+    await nodeEl.updateComplete;
+    const resizeBtn = nodeEl.querySelector(
+      'button.resize-handle',
+    ) as HTMLButtonElement;
+    expect(resizeBtn).not.toBeNull();
+    expect(resizeBtn.getAttribute('aria-keyshortcuts')).toBe(
+      'ArrowUp ArrowDown ArrowLeft ArrowRight',
+    );
+
+    const stepEvents: CustomEvent[] = [];
+    const endEvents: CustomEvent[] = [];
+    flow.addEventListener('node-resize-step', (e) =>
+      stepEvents.push(e as CustomEvent),
+    );
+    flow.addEventListener('node-resize-end', (e) =>
+      endEvents.push(e as CustomEvent),
+    );
+
+    // Default ArrowRight increases width by 20 without moving node position
+    resizeBtn.dispatchEvent(
+      new KeyboardEvent('keydown', {
+        key: 'ArrowRight',
+        bubbles: true,
+        composed: true,
+      }),
+    );
+    await flow.updateComplete;
+    expect((flow.nodes[0] as any).width).toBe(120);
+    expect(flow.nodes[0].position).toEqual({x: 100, y: 120});
+    expect(stepEvents[0].detail.deltaWidth).toBe(20);
+    expect(stepEvents[0].detail.deltaHeight).toBe(0);
+
+    // Shift+ArrowDown applies larger step (+40) to height
+    resizeBtn.dispatchEvent(
+      new KeyboardEvent('keydown', {
+        key: 'ArrowDown',
+        shiftKey: true,
+        bubbles: true,
+        composed: true,
+      }),
+    );
+    await flow.updateComplete;
+    expect((flow.nodes[0] as any).height).toBe(100);
+    expect(flow.nodes[0].position).toEqual({x: 100, y: 120});
+    expect(stepEvents[1].detail.deltaHeight).toBe(40);
+
+    // Repeated Shift+ArrowLeft and Shift+ArrowUp clamp to 50x30 minimum bounds
+    for (let i = 0; i < 4; i++) {
+      resizeBtn.dispatchEvent(
+        new KeyboardEvent('keydown', {
+          key: 'ArrowLeft',
+          shiftKey: true,
+          bubbles: true,
+          composed: true,
+        }),
+      );
+      resizeBtn.dispatchEvent(
+        new KeyboardEvent('keydown', {
+          key: 'ArrowUp',
+          shiftKey: true,
+          bubbles: true,
+          composed: true,
+        }),
+      );
+    }
+    await flow.updateComplete;
+    expect((flow.nodes[0] as any).width).toBe(50);
+    expect((flow.nodes[0] as any).height).toBe(30);
+    expect(flow.nodes[0].position).toEqual({x: 100, y: 120});
+    expect(endEvents.length).toBeGreaterThanOrEqual(2);
+    expect(endEvents[endEvents.length - 1].detail).toEqual({
+      nodeId: 'r1',
+      width: 50,
+      height: 30,
+    });
+
+    const liveRegion = flow.shadowRoot?.querySelector(
+      '[aria-live="polite"]',
+    ) as HTMLElement;
+    expect(liveRegion.textContent).toContain(
+      'Resized Resizable Box to 50 by 30',
+    );
+  });
+
+  test('Arrow keys on .xyflow__renderer pan the viewport when no nodes are selected and ignore form fields inside custom nodes', async () => {
+    const flow = await fixture<LitFlow>(html`<lit-flow></lit-flow>`);
+    flow.nodes = [
+      {id: 'n1', position: {x: 50, y: 50}, selected: false, data: {label: 'A'}},
+    ];
+    await flow.updateComplete;
+
+    const setViewportConstrained = vi.fn().mockResolvedValue(true);
+    const setViewport = vi.fn().mockResolvedValue(true);
+    (flow as any)._panZoom = {
+      ...(flow as any)._panZoom,
+      setViewportConstrained,
+      setViewport,
+    };
+    (flow as any)._width = 800;
+    (flow as any)._height = 600;
+    (flow as any)._state.transform.set([10, 20, 1]);
+
+    const renderer = flow.shadowRoot?.querySelector(
+      '.xyflow__renderer',
+    ) as HTMLElement;
+
+    // Default ArrowRight pans viewport x by -40
+    renderer.dispatchEvent(
+      new KeyboardEvent('keydown', {
+        key: 'ArrowRight',
+        bubbles: true,
+        composed: true,
+      }),
+    );
+    expect(setViewportConstrained).toHaveBeenCalledTimes(1);
+    expect(setViewportConstrained).toHaveBeenLastCalledWith(
+      {x: -30, y: 20, zoom: 1},
+      [
+        [0, 0],
+        [800, 600],
+      ],
+      (flow as any)._state.nodeExtent,
+    );
+
+    // Shift+ArrowUp pans viewport y by +120
+    renderer.dispatchEvent(
+      new KeyboardEvent('keydown', {
+        key: 'ArrowUp',
+        shiftKey: true,
+        bubbles: true,
+        composed: true,
+      }),
+    );
+    expect(setViewportConstrained).toHaveBeenCalledTimes(2);
+    expect(setViewportConstrained).toHaveBeenLastCalledWith(
+      {x: 10, y: 140, zoom: 1},
+      [
+        [0, 0],
+        [800, 600],
+      ],
+      (flow as any)._state.nodeExtent,
+    );
+
+    // Arrow keys inside an <input> or <textarea> inside a node do NOT pan canvas
+    setViewportConstrained.mockClear();
+    const nodeEl = flow.shadowRoot?.querySelector(
+      '.xyflow__node[data-id="n1"]',
+    ) as HTMLElement;
+    const input = document.createElement('input');
+    const textarea = document.createElement('textarea');
+    nodeEl.appendChild(input);
+    nodeEl.appendChild(textarea);
+
+    input.dispatchEvent(
+      new KeyboardEvent('keydown', {
+        key: 'ArrowLeft',
+        bubbles: true,
+        composed: true,
+      }),
+    );
+    textarea.dispatchEvent(
+      new KeyboardEvent('keydown', {
+        key: 'ArrowDown',
+        bubbles: true,
+        composed: true,
+      }),
+    );
+    expect(setViewportConstrained).not.toHaveBeenCalled();
+
+    // Selecting a node preserves nudging and does not pan viewport
+    flow.nodes = [{...flow.nodes[0], selected: true}];
+    await flow.updateComplete;
+    renderer.dispatchEvent(
+      new KeyboardEvent('keydown', {
+        key: 'ArrowRight',
+        bubbles: true,
+        composed: true,
+      }),
+    );
+    await flow.updateComplete;
+    expect(setViewportConstrained).not.toHaveBeenCalled();
+    expect(flow.nodes[0].position.x).toBe(51);
+  });
+
+  test('LitMinimap supports keyboard focus, inset focus-visible ring, arrow panning, and +/- zooming without double-panning', async () => {
+    const setViewportConstrained = vi.fn().mockResolvedValue(true);
+    const scaleBy = vi.fn().mockResolvedValue(true);
+    const state = createInitialState();
+    state.transform.set([0, 0, 1]);
+    const extent: [[number, number], [number, number]] = [
+      [-500, -500],
+      [1500, 1500],
+    ];
+
+    const minimap = await fixture<LitMinimap>(
+      html`<lit-minimap
+        .panZoom="${{setViewportConstrained, scaleBy} as any}"
+        .transformSignal="${state.transform}"
+        .translateExtent="${extent}"
+        .width="${800}"
+        .height="${600}"
+      ></lit-minimap>`,
+    );
+    await minimap.updateComplete;
+
+    const svgEl = minimap.shadowRoot?.querySelector('svg') as SVGSVGElement;
+    expect(svgEl.getAttribute('tabindex')).toBe('0');
+    expect(svgEl.getAttribute('aria-keyshortcuts')).toBe(
+      'ArrowUp ArrowDown ArrowLeft ArrowRight + -',
+    );
+
+    const parentKeydownSpy = vi.fn();
+    minimap.addEventListener('keydown', parentKeydownSpy);
+
+    // ArrowDown pans y by -40 and stops propagation
+    svgEl.dispatchEvent(
+      new KeyboardEvent('keydown', {
+        key: 'ArrowDown',
+        bubbles: true,
+        composed: true,
+      }),
+    );
+    expect(setViewportConstrained).toHaveBeenCalledWith(
+      {x: 0, y: -40, zoom: 1},
+      [
+        [0, 0],
+        [800, 600],
+      ],
+      extent,
+    );
+    expect(parentKeydownSpy).not.toHaveBeenCalled();
+
+    // Shift+ArrowLeft pans x by +120
+    svgEl.dispatchEvent(
+      new KeyboardEvent('keydown', {
+        key: 'ArrowLeft',
+        shiftKey: true,
+        bubbles: true,
+        composed: true,
+      }),
+    );
+    expect(setViewportConstrained).toHaveBeenLastCalledWith(
+      {x: 120, y: 0, zoom: 1},
+      [
+        [0, 0],
+        [800, 600],
+      ],
+      extent,
+    );
+
+    // +, =, and - zoom via scaleBy
+    svgEl.dispatchEvent(
+      new KeyboardEvent('keydown', {key: '+', bubbles: true, composed: true}),
+    );
+    svgEl.dispatchEvent(
+      new KeyboardEvent('keydown', {key: '=', bubbles: true, composed: true}),
+    );
+    svgEl.dispatchEvent(
+      new KeyboardEvent('keydown', {key: '-', bubbles: true, composed: true}),
+    );
+    expect(scaleBy).toHaveBeenNthCalledWith(1, 1.2);
+    expect(scaleBy).toHaveBeenNthCalledWith(2, 1.2);
+    expect(scaleBy).toHaveBeenNthCalledWith(3, 1 / 1.2);
+    expect(parentKeydownSpy).not.toHaveBeenCalled();
+
+    // Verify inset :focus-visible style on LitMinimap SVG
+    const minimapCss = LitMinimap.styles.cssText;
+    expect(minimapCss).toContain('svg:focus-visible');
+    expect(minimapCss).toContain(
+      'outline: 2px solid var(--md-sys-color-primary, #005ac1)',
+    );
+    expect(minimapCss).toContain('outline-offset: -2px');
+  });
+
+  test('LitFlow resize-handle and LitNodeToolbar slotted buttons define 2px primary :focus-visible outlines', () => {
+    const flowCss = LitFlow.styles.map((s) => s.cssText).join('\n');
+    expect(flowCss).toContain('.resize-handle:focus-visible');
+    expect(flowCss).toContain(
+      'outline: 2px solid var(--md-sys-color-primary, #005ac1)',
+    );
+
+    const toolbarCss = LitNodeToolbar.styles.cssText;
+    expect(toolbarCss).toContain('::slotted(button:focus-visible)');
+    expect(toolbarCss).toContain(
+      'outline: 2px solid var(--md-sys-color-primary, #005ac1)',
     );
   });
 });

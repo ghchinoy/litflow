@@ -241,6 +241,7 @@ export class LitNode extends (
               type="button"
               class="resize-handle"
               aria-label="Resize node ${this.label || this.nodeId}"
+              aria-keyshortcuts="ArrowUp ArrowDown ArrowLeft ArrowRight"
               title="Drag to resize node, or use arrow keys"
               @pointerdown="${this._onResizeStart}"
               @click="${(e: Event) => e.stopPropagation()}"
@@ -291,7 +292,8 @@ export class LitNode extends (
   }
 
   private _onResizeKeyDown(e: KeyboardEvent) {
-    const step = e.shiftKey ? 10 : 20;
+    if (e.metaKey || e.ctrlKey || e.altKey) return;
+    const step = e.shiftKey ? 40 : 20;
     let dw = 0;
     let dh = 0;
     if (e.key === 'ArrowRight') dw = step;
@@ -304,7 +306,13 @@ export class LitNode extends (
     e.stopPropagation();
     this.dispatchEvent(
       new CustomEvent('node-resize-step', {
-        detail: {nodeId: this.nodeId, dw, dh},
+        detail: {
+          nodeId: this.nodeId,
+          dw,
+          dh,
+          deltaWidth: dw,
+          deltaHeight: dh,
+        },
         bubbles: true,
         composed: true,
       }),
