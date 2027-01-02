@@ -47,7 +47,14 @@ export class LitSidebar extends LitElement {
         font-size: var(--md-sys-typescale-body-medium-size);
         color: var(--md-sys-color-on-surface);
         user-select: none;
-        transition: background-color 0.2s ease;
+        transition: background-color var(--lit-flow-transition-medium, 0.2s)
+          ease;
+      }
+
+      @media (prefers-reduced-motion: reduce) {
+        .palette-item {
+          transition-duration: 0s;
+        }
       }
 
       .palette-item:focus-visible {

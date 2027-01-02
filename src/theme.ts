@@ -114,6 +114,12 @@ export const m3Tokens = css`
       --md-sys-color-on-tertiary-container
     );
     --lit-flow-chiclet-generative-border: var(--md-sys-color-tertiary);
+
+    /* Motion Tokens */
+    --lit-flow-transition-fast: 0.1s;
+    --lit-flow-transition-medium: 0.2s;
+    --lit-flow-transition-slow: 0.4s;
+    --lit-flow-edge-animation-play-state: running;
   }
 
   :host([color-mode='dark']) {
@@ -239,6 +245,15 @@ export const m3Tokens = css`
       --lit-flow-minimap-border: CanvasText;
       --lit-flow-minimap-node-fill: Canvas;
       --lit-flow-minimap-node-stroke: CanvasText;
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    :host {
+      --lit-flow-transition-fast: 0s;
+      --lit-flow-transition-medium: 0s;
+      --lit-flow-transition-slow: 0s;
+      --lit-flow-edge-animation-play-state: paused;
     }
   }
 `;

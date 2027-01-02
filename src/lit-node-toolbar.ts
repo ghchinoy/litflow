@@ -36,7 +36,13 @@ export class LitNodeToolbar extends LitElement {
       font-family: var(--md-sys-typescale-label-medium-font);
       font-size: var(--md-sys-typescale-label-medium-size);
       border-radius: var(--md-sys-shape-corner-extra-small);
-      transition: background-color 0.2s;
+      transition: background-color var(--lit-flow-transition-medium, 0.2s);
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      ::slotted(button) {
+        transition-duration: 0s;
+      }
     }
 
     ::slotted(button:hover) {

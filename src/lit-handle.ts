@@ -136,7 +136,6 @@ export class LitHandle extends LitElement {
           background-color: var(--lit-flow-handle-dot-bg, currentColor);
           background-clip: padding-box;
           pointer-events: none;
-          transition: transform 0.1s ease-in-out;
         "
       ></div>
     `;
