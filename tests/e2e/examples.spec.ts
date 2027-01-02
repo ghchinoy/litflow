@@ -1,3 +1,4 @@
+import {readFileSync} from 'node:fs';
 import {test, expect, type Page} from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
 
@@ -3104,10 +3105,30 @@ test.describe('Deep behavioral & regression tests', () => {
     await page.setViewportSize({width: 1280, height: 800});
     await page.goto('/examples/index.html');
 
+    const manifest: Array<{
+      slug: string;
+      category: string;
+      difficulty: string;
+    }> = JSON.parse(
+      readFileSync(
+        new URL('../../examples/manifest.json', import.meta.url),
+        'utf8',
+      ),
+    );
+    const totalExamples = manifest.length;
+    const toolsCount = manifest.filter(
+      (item) => item.category === 'Tools & Editors',
+    ).length;
+    const toolsIntermediateCount = manifest.filter(
+      (item) =>
+        item.category === 'Tools & Editors' &&
+        item.difficulty === 'intermediate',
+    ).length;
+
     const cards = page.locator('#examples-grid .example-card');
-    await expect(cards).toHaveCount(26);
+    await expect(cards).toHaveCount(totalExamples);
     await expect(page.locator('#examples-status')).toContainText(
-      'Showing 26 of 26 examples',
+      `Showing ${totalExamples} of ${totalExamples} examples`,
     );
     await expect(
       page.locator('a.example-card-link[href="designer/index.html"]'),
@@ -3144,16 +3165,16 @@ test.describe('Deep behavioral & regression tests', () => {
     await expect(allChip).toHaveAttribute('aria-pressed', 'false');
     await expect(
       page.locator('#examples-grid .example-card:not([hidden])'),
-    ).toHaveCount(3);
+    ).toHaveCount(toolsCount);
     await expect(page.locator('#examples-status')).toContainText(
-      'Showing 3 of 26 examples',
+      `Showing ${toolsCount} of ${totalExamples} examples`,
     );
 
     // Combine with difficulty filter
     await page.locator('button[data-difficulty="intermediate"]').click();
     await expect(
       page.locator('#examples-grid .example-card:not([hidden])'),
-    ).toHaveCount(1);
+    ).toHaveCount(toolsIntermediateCount);
     await expect(
       page.locator('a.example-card-link[href="designer/resizer.html"]'),
     ).toBeVisible();
@@ -3162,7 +3183,7 @@ test.describe('Deep behavioral & regression tests', () => {
     await page.locator('#examples-reset-inline').click();
     await expect(
       page.locator('#examples-grid .example-card:not([hidden])'),
-    ).toHaveCount(26);
+    ).toHaveCount(totalExamples);
 
     // Search filter
     await page.locator('#examples-search').fill('hover inspector');
@@ -3179,7 +3200,7 @@ test.describe('Deep behavioral & regression tests', () => {
     await page.locator('#examples-reset-empty').click();
     await expect(
       page.locator('#examples-grid .example-card:not([hidden])'),
-    ).toHaveCount(26);
+    ).toHaveCount(totalExamples);
 
     // Run axe-core WCAG 2.2 AA check on gallery page
     const axeResults = await new AxeBuilder({page}).analyze();
