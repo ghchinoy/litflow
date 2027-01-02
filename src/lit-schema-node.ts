@@ -304,29 +304,52 @@ function ensureSchemaNodeStyles(root: Node): void {
   adoptedRoots.add(root);
 }
 
+/**
+ * JSON-schema-driven Light DOM node that automatically renders typed input/output ports, chiclets, execution status, and error retry controls.
+ *
+ * @fires {CustomEvent<{id: string, data: any}>} schema-node-retry - Dispatched when the user clicks the Retry button in the error panel.
+ * @cssprop [--lit-flow-node-bg] - Background color of the schema node card.
+ * @cssprop [--lit-flow-node-text] - Text color inside the schema node card.
+ * @cssprop [--lit-flow-node-border] - Border color of the schema node card.
+ * @cssprop [--lit-flow-node-radius] - Border radius of the schema node card.
+ * @cssprop [--lit-flow-node-shadow] - Elevation shadow of the schema node card.
+ * @cssprop [--lit-flow-node-selected-border] - Border color when the schema node is selected.
+ * @cssprop [--lit-flow-node-selected-shadow] - Elevation shadow when the schema node is selected.
+ * @cssprop [--lit-flow-status-success-text] - Text color of the `success` status badge.
+ * @cssprop [--lit-flow-connection-valid] - Fallback success accent color.
+ * @cssprop [--lit-flow-transition-medium=0.2s] - Transition duration for border and shadow state changes.
+ */
 @customElement('lit-schema-node')
 export class LitSchemaNode extends LitElement {
+  /** Unique identifier of the node reflected to `data-id`. */
   @property({type: String, attribute: 'data-id', reflect: true})
   nodeId = '';
 
+  /** Whether the schema node is currently selected on the canvas. */
   @property({type: Boolean, reflect: true})
   selected = false;
 
+  /** Display title rendered in the schema node header. */
   @property({type: String})
   label = 'Node';
 
+  /** JSON Schema object defining the node's input port properties. */
   @property({type: Object})
   inputSchema: Schema = {properties: {}};
 
+  /** JSON Schema object defining the node's output port properties. */
   @property({type: Object})
   outputSchema: Schema = {properties: {}};
 
+  /** Runtime data payload supplying port values, fallback schemas, and optional error text. */
   @property({type: Object})
   data: any = {};
 
+  /** Current execution status (`idle`, `working`, `success`, or `error`). */
   @property({type: String})
   status: 'idle' | 'working' | 'success' | 'error' = 'idle';
 
+  /** Error message displayed inside the alert panel when `status` is `'error'`. */
   @property({type: String})
   errorMessage = '';
 
@@ -499,5 +522,11 @@ export class LitSchemaNode extends LitElement {
         </div>
       </div>
     `;
+  }
+}
+
+declare global {
+  interface HTMLElementTagNameMap {
+    'lit-schema-node': LitSchemaNode;
   }
 }

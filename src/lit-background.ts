@@ -55,6 +55,12 @@ const offsetConverter = {
   fromAttribute: (value: string | null) => parseGapOrOffset(value, 0),
 };
 
+/**
+ * SVG pattern background layer supporting `dots`, `lines`, and `cross` variants synchronized with the canvas viewport transform.
+ *
+ * @cssprop [--lit-flow-background-pattern-color] - Override color for the background pattern dots, lines, or crosses.
+ * @cssprop [--lit-flow-grid-dot-color] - Fallback color for the background grid pattern.
+ */
 @customElement('lit-background')
 export class LitBackground extends SignalLitElement {
   static styles = css`
@@ -80,33 +86,43 @@ export class LitBackground extends SignalLitElement {
 
   private readonly _defaultPatternId = `lit-flow-bg-pattern-${++nextPatternId}`;
 
+  /** Pattern style rendered across the canvas (`dots`, `lines`, or `cross`). */
   @property({type: String, reflect: true})
   variant: BackgroundVariant = 'dots';
 
+  /** Spacing between pattern repetitions in pixels (single value or `[x, y]` tuple). */
   @property({converter: gapConverter})
   gap: number | [number, number] = 20;
 
+  /** Diameter of dots or size of crosses in pixels. */
   @property({type: Number})
   size?: number;
 
+  /** Stroke width in pixels for `lines` and `cross` variants. */
   @property({type: Number, attribute: 'line-width'})
   lineWidth = 1;
 
+  /** Pattern origin offset in pixels (single value or `[x, y]` tuple). */
   @property({converter: offsetConverter})
   offset: number | [number, number] = 0;
 
+  /** Explicit CSS color for the pattern strokes or dots. */
   @property({type: String})
   color?: string;
 
+  /** Optional CSS background color applied to the underlying SVG canvas. */
   @property({type: String, attribute: 'bg-color'})
   bgColor?: string;
 
+  /** Custom SVG `<pattern>` element ID; auto-generated when omitted. */
   @property({type: String, attribute: 'pattern-id'})
   patternId?: string;
 
+  /** Viewport transform tuple `[x, y, zoom]` used to align the pattern when no signal is bound. */
   @property({type: Array})
   transform: Transform = [0, 0, 1];
 
+  /** Reactive signal supplying the live viewport transform `[x, y, zoom]`. */
   @property({attribute: false})
   transformSignal?: ReturnType<typeof signal<Transform>>;
 

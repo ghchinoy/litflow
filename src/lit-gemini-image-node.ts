@@ -4,6 +4,9 @@ import {Position} from '@xyflow/system';
 import './lit-handle';
 import {ensureGeminiNodeStyles} from './lit-gemini-styles';
 
+/**
+ * Built-in AI image output node that displays a generated image, loading indicator, or error state.
+ */
 @customElement('lit-gemini-image-node')
 export class LitGeminiImageNode extends LitElement {
   createRenderRoot() {
@@ -15,12 +18,15 @@ export class LitGeminiImageNode extends LitElement {
     ensureGeminiNodeStyles(this.getRootNode());
   }
 
+  /** Unique identifier of the node in the graph. */
   @property({type: String, attribute: 'data-id', reflect: true})
   nodeId = '';
 
+  /** Whether the node is currently selected on the canvas. */
   @property({type: Boolean, reflect: true})
   selected = false;
 
+  /** Node data payload containing optional `imageUrl`, `status`, and `errorMessage` fields. */
   @property({type: Object})
   set data(val: any) {
     const oldVal = this._data;
@@ -55,12 +61,15 @@ export class LitGeminiImageNode extends LitElement {
   }
   private _data: any = {};
 
+  /** URL or data URI of the generated image to display. */
   @property({type: String})
   imageUrl = '';
 
+  /** Current generation status (`idle`, `loading`, `success`, or `error`). */
   @property({type: String})
   status: 'idle' | 'loading' | 'success' | 'error' = 'idle';
 
+  /** Error message displayed when generation or image loading fails. */
   @property({type: String})
   errorMessage = '';
 
@@ -181,5 +190,11 @@ export class LitGeminiImageNode extends LitElement {
         ></lit-handle>
       </div>
     `;
+  }
+}
+
+declare global {
+  interface HTMLElementTagNameMap {
+    'lit-gemini-image-node': LitGeminiImageNode;
   }
 }

@@ -28,6 +28,9 @@ jobs:
       - name: Typecheck
         run: pnpm run compile
 
+      - name: Verify Custom Elements Manifest
+        run: pnpm run check:cem
+
       - name: Build library & declarations
         run: pnpm run build
 

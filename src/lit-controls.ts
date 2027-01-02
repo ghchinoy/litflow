@@ -5,6 +5,25 @@ import {type PanZoomInstance, type Transform} from '@xyflow/system';
 import {panelPositionStyles, type PanelPosition} from './lit-panel';
 import {SignalLitElement} from './signal-lit-element';
 
+/**
+ * Floating canvas control bar providing zoom, pan, fit-view, selection mode, interactivity lock, and edge animation controls.
+ *
+ * @fires {CustomEvent<void>} reset-zoom - Dispatched when the zoom readout button is clicked to reset zoom to 100%.
+ * @fires {CustomEvent<void>} fit-view - Dispatched when the Fit View button is clicked.
+ * @fires {CustomEvent<{selectionMode: 'pan' | 'select'}>} selection-mode-change - Dispatched when toggling between pan mode and marquee selection mode.
+ * @fires {CustomEvent<{multiSelectMode: boolean}>} multi-select-change - Dispatched when toggling sticky multi-select mode.
+ * @fires {CustomEvent<{dx: number, dy: number, direction: 'up' | 'down' | 'left' | 'right'}>} pan-viewport - Dispatched when one of the directional pan buttons is clicked.
+ * @fires {CustomEvent<{locked: boolean}>} toggle-lock - Dispatched when toggling canvas interactivity lock.
+ * @fires {CustomEvent<{paused: boolean}>} toggle-animations - Dispatched when pausing or resuming animated edges.
+ * @cssprop [--lit-flow-controls-bg] - Background color of the controls container.
+ * @cssprop [--lit-flow-controls-border] - Border and divider color of the controls container.
+ * @cssprop [--lit-flow-controls-button-text] - Icon and text color of control buttons.
+ * @cssprop [--lit-flow-controls-button-hover-bg] - Hover background color of control buttons.
+ * @cssprop [--lit-flow-controls-button-hover-text] - Hover text and icon color of control buttons.
+ * @cssprop [--lit-flow-controls-button-active-bg] - Active (`aria-pressed="true"`) background color of toggle buttons.
+ * @cssprop [--lit-flow-controls-button-active-text] - Active (`aria-pressed="true"`) icon color of toggle buttons.
+ * @cssprop [--lit-flow-transition-medium=0.2s] - Transition duration for button hover states.
+ */
 @customElement('lit-controls')
 export class LitControls extends SignalLitElement {
   static styles = [
@@ -145,6 +164,7 @@ export class LitControls extends SignalLitElement {
     panelPositionStyles,
   ];
 
+  /** Anchor position of the controls overlay within the canvas viewport. */
   @property({type: String, reflect: true})
   position: PanelPosition = 'bottom-left';
 
@@ -153,27 +173,35 @@ export class LitControls extends SignalLitElement {
     this.classList.add('nopan', 'nowheel');
   }
 
+  /** `@xyflow/system` `PanZoomInstance` used to execute zoom and pan commands. */
   @property({type: Object})
   panZoom?: PanZoomInstance;
 
+  /** Reactive signal supplying the live viewport transform `[x, y, zoom]` for the zoom percentage readout. */
   @property({attribute: false})
   transformSignal?: ReturnType<typeof signal<Transform>>;
 
+  /** Active pointer drag mode (`pan` or `select`). */
   @property({type: String, attribute: 'selection-mode'})
   selectionMode: 'pan' | 'select' = 'pan';
 
+  /** Whether clicking nodes adds to the current selection without holding Shift. */
   @property({type: Boolean, attribute: 'multi-select-mode'})
   multiSelectMode = false;
 
+  /** Whether node dragging, connecting, and editing are currently locked. */
   @property({type: Boolean})
   locked = false;
 
+  /** Whether animated edge dashes are currently paused. */
   @property({type: Boolean, attribute: 'animations-paused'})
   animationsPaused = false;
 
+  /** Whether the graph currently contains any animated edges (controls visibility of the pause/resume button). */
   @property({type: Boolean, attribute: 'has-animated-edges'})
   hasAnimatedEdges = false;
 
+  /** Distance in pixels to pan the viewport per directional pan button click. */
   @property({type: Number, attribute: 'pan-step'})
   panStep = 100;
 
@@ -501,5 +529,11 @@ export class LitControls extends SignalLitElement {
         }
       </div>
     `;
+  }
+}
+
+declare global {
+  interface HTMLElementTagNameMap {
+    'lit-controls': LitControls;
   }
 }

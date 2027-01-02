@@ -202,8 +202,13 @@ export function renderBaseEdge(options: BaseEdgeOptions): SVGTemplateResult {
 export const BaseEdge = renderBaseEdge;
 
 /**
+ * Standalone Bezier edge helper element for rendering a single SVG connection path.
+ *
  * @deprecated Use `renderBaseEdge` / `BaseEdge` with `LitFlow.edgeTypes` instead.
  * HTML custom elements cannot be upgraded directly inside an `<svg>` namespace.
+ * @csspart edge-path - The rendered SVG `<path>` element (exposed by `renderBaseEdge`).
+ * @cssprop [--lit-flow-edge-stroke] - Default stroke color of the edge path.
+ * @cssprop [--lit-flow-edge-selected-stroke] - Stroke color when the edge is selected.
  */
 @customElement('lit-edge')
 export class LitEdge extends LitElement {
@@ -226,13 +231,28 @@ export class LitEdge extends LitElement {
     }
   `;
 
+  /** Horizontal coordinate of the edge start point. */
   @property({type: Number}) sourceX = 0;
+
+  /** Vertical coordinate of the edge start point. */
   @property({type: Number}) sourceY = 0;
+
+  /** Horizontal coordinate of the edge end point. */
   @property({type: Number}) targetX = 0;
+
+  /** Vertical coordinate of the edge end point. */
   @property({type: Number}) targetY = 0;
+
+  /** Handle side on the source node where the edge exits. */
   @property({type: String}) sourcePosition = Position.Right;
+
+  /** Handle side on the target node where the edge enters. */
   @property({type: String}) targetPosition = Position.Left;
+
+  /** Whether the edge is currently selected. */
   @property({type: Boolean, reflect: true}) selected = false;
+
+  /** Optional accessible label describing the edge. */
   @property({type: String}) label = '';
 
   render() {
@@ -255,5 +275,11 @@ export class LitEdge extends LitElement {
         <path d="${path}" />
       </g>
     `;
+  }
+}
+
+declare global {
+  interface HTMLElementTagNameMap {
+    'lit-edge': LitEdge;
   }
 }

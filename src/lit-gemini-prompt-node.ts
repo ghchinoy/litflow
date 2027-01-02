@@ -4,6 +4,12 @@ import {Position} from '@xyflow/system';
 import './lit-handle';
 import {ensureGeminiNodeStyles} from './lit-gemini-styles';
 
+/**
+ * Built-in AI prompt input node for entering a text prompt and triggering Gemini generation.
+ *
+ * @fires {CustomEvent<{id: string, data: {prompt: string}}>} node-data-change - Dispatched when the prompt textarea value changes.
+ * @fires {CustomEvent<{id: string, prompt: string}>} gemini-generate - Dispatched when the user clicks the Generate button with a non-empty prompt.
+ */
 @customElement('lit-gemini-prompt-node')
 export class LitGeminiPromptNode extends LitElement {
   createRenderRoot() {
@@ -15,12 +21,15 @@ export class LitGeminiPromptNode extends LitElement {
     ensureGeminiNodeStyles(this.getRootNode());
   }
 
+  /** Unique identifier of the node in the graph. */
   @property({type: String, attribute: 'data-id', reflect: true})
   nodeId = '';
 
+  /** Whether the node is currently selected on the canvas. */
   @property({type: Boolean, reflect: true})
   selected = false;
 
+  /** Node data payload containing optional `prompt`, `loading`, or `status` fields. */
   @property({type: Object})
   set data(val: any) {
     const oldVal = this._data;
@@ -47,9 +56,11 @@ export class LitGeminiPromptNode extends LitElement {
   }
   private _data: any = {};
 
+  /** Current text prompt entered in the node textarea. */
   @property({type: String})
   prompt = '';
 
+  /** Whether a generation request is currently in progress. */
   @property({type: Boolean})
   loading = false;
 
@@ -138,5 +149,11 @@ export class LitGeminiPromptNode extends LitElement {
         ></lit-handle>
       </div>
     `;
+  }
+}
+
+declare global {
+  interface HTMLElementTagNameMap {
+    'lit-gemini-prompt-node': LitGeminiPromptNode;
   }
 }
