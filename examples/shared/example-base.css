@@ -37,6 +37,23 @@ body {
   flex-direction: column;
 }
 
+#app > main {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  position: relative;
+}
+
+main#main-content:focus {
+  outline: none;
+}
+
+main#main-content:focus-visible {
+  outline: 2px solid var(--example-focus-ring, #6750a4);
+  outline-offset: -2px;
+}
+
 .flow-container {
   flex: 1;
   min-height: 0;
