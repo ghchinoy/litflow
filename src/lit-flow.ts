@@ -542,6 +542,23 @@ export class LitFlow extends SignalLitElement {
         box-shadow: none;
       }
 
+      .xyflow__node[type='schema'][selected],
+      .xyflow__node[type='gemini-prompt'][selected],
+      .xyflow__node[type='gemini-image'][selected],
+      .xyflow__node[type='geminiPrompt'][selected],
+      .xyflow__node[type='geminiImage'][selected] {
+        border: none;
+        margin: 0;
+      }
+
+      .xyflow__node[type='schema'][selected]:not(:focus-visible),
+      .xyflow__node[type='gemini-prompt'][selected]:not(:focus-visible),
+      .xyflow__node[type='gemini-image'][selected]:not(:focus-visible),
+      .xyflow__node[type='geminiPrompt'][selected]:not(:focus-visible),
+      .xyflow__node[type='geminiImage'][selected]:not(:focus-visible) {
+        box-shadow: none;
+      }
+
       .xyflow__node[data-emphasis='dimmed'] {
         opacity: var(--lit-flow-dim-opacity, 0.25);
       }
@@ -576,7 +593,7 @@ export class LitFlow extends SignalLitElement {
         outline: 2px solid var(--md-sys-color-primary, #005ac1);
         outline-offset: 2px;
         box-shadow:
-          0 0 0 4px var(--lit-flow-bg, #ffffff),
+          0 0 0 4px var(--lit-flow-bg, var(--md-sys-color-background)),
           var(--lit-flow-node-selected-shadow, var(--md-sys-elevation-3));
       }
 
@@ -688,7 +705,7 @@ export class LitFlow extends SignalLitElement {
       .lit-flow__handle.pending-connect .lit-flow__handle-dot {
         outline: 2px solid var(--md-sys-color-primary, #005ac1);
         outline-offset: 2px;
-        box-shadow: 0 0 0 4px var(--lit-flow-bg, #ffffff);
+        box-shadow: 0 0 0 4px var(--lit-flow-bg, var(--md-sys-color-background));
       }
 
       .lit-flow__handle.source {

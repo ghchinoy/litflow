@@ -9145,6 +9145,130 @@ describe('Declarative Emphasis Sets and Non-Destructive Focus Modes', () => {
     expect(flow.nodes[1].id).toBe('decl-2');
     expect(flow.nodes[1].data.label).toBe('Declarative Two');
   });
+
+  test('LitSidebar reflects color-mode attribute and consumes --lit-flow-sidebar-* semantic tokens', async () => {
+    const sidebar = await fixture<
+      HTMLElement & {colorMode: 'light' | 'dark' | 'system'}
+    >(html`<lit-sidebar></lit-sidebar>`);
+    expect(sidebar.colorMode).toBe('light');
+    expect(sidebar.getAttribute('color-mode')).toBe('light');
+
+    sidebar.colorMode = 'dark';
+    await (sidebar as unknown as {updateComplete: Promise<boolean>})
+      .updateComplete;
+    expect(sidebar.getAttribute('color-mode')).toBe('dark');
+
+    sidebar.colorMode = 'system';
+    await (sidebar as unknown as {updateComplete: Promise<boolean>})
+      .updateComplete;
+    expect(sidebar.getAttribute('color-mode')).toBe('system');
+
+    const darkAttrSidebar = await fixture<
+      HTMLElement & {colorMode: 'light' | 'dark' | 'system'}
+    >(html`<lit-sidebar color-mode="dark"></lit-sidebar>`);
+    expect(darkAttrSidebar.colorMode).toBe('dark');
+    expect(darkAttrSidebar.getAttribute('color-mode')).toBe('dark');
+
+    const styles = (sidebar.constructor as {styles?: Array<{cssText?: string}>})
+      .styles;
+    const cssText = (styles || []).map((s) => s.cssText || '').join('\n');
+    expect(cssText).toContain('--lit-flow-sidebar-bg');
+    expect(cssText).toContain('--lit-flow-sidebar-border');
+    expect(cssText).toContain('--lit-flow-sidebar-title-text');
+    expect(cssText).toContain('--lit-flow-sidebar-item-bg');
+    expect(cssText).toContain('--lit-flow-sidebar-item-text');
+    expect(cssText).toContain('--lit-flow-sidebar-item-hover-bg');
+  });
+
+  test('LitNodeToolbar consumes --lit-flow-toolbar-* semantic tokens and m3Tokens defines forced-colors mappings', async () => {
+    const toolbar = await fixture<HTMLElement>(
+      html`<lit-node-toolbar></lit-node-toolbar>`,
+    );
+    const toolbarCss =
+      (toolbar.constructor as {styles?: {cssText?: string}}).styles?.cssText ||
+      '';
+    expect(toolbarCss).toContain('--lit-flow-toolbar-bg');
+    expect(toolbarCss).toContain('--lit-flow-toolbar-border');
+    expect(toolbarCss).toContain('--lit-flow-toolbar-text');
+    expect(toolbarCss).toContain('--lit-flow-toolbar-button-hover-bg');
+    expect(toolbarCss).toContain('--lit-flow-toolbar-shadow');
+
+    const {m3Tokens} = await import('./theme');
+    const themeCss = m3Tokens.cssText;
+    expect(themeCss).toContain(
+      '--lit-flow-toolbar-bg: var(--md-sys-color-surface-container-high);',
+    );
+    expect(themeCss).toContain(
+      '--lit-flow-toolbar-text: var(--md-sys-color-on-surface);',
+    );
+    expect(themeCss).toContain('--lit-flow-toolbar-button-hover-bg:');
+    expect(themeCss).toContain(
+      '--lit-flow-sidebar-bg: var(--md-sys-color-surface);',
+    );
+    expect(themeCss).toContain(
+      '--lit-flow-sidebar-title-text: var(--md-sys-color-on-surface-variant);',
+    );
+    expect(themeCss).toContain(
+      '--lit-flow-sidebar-item-bg: var(--md-sys-color-surface-container-low);',
+    );
+    expect(themeCss).toContain(
+      '--lit-flow-sidebar-item-text: var(--md-sys-color-on-surface);',
+    );
+    expect(themeCss).toContain('--lit-flow-sidebar-item-hover-bg:');
+    expect(themeCss).toContain('--lit-flow-toolbar-bg: Canvas;');
+    expect(themeCss).toContain('--lit-flow-toolbar-text: ButtonText;');
+    expect(themeCss).toContain(
+      '--lit-flow-toolbar-button-hover-bg: Highlight;',
+    );
+    expect(themeCss).toContain('--lit-flow-sidebar-bg: Canvas;');
+    expect(themeCss).toContain('--lit-flow-sidebar-title-text: CanvasText;');
+    expect(themeCss).toContain('--lit-flow-sidebar-item-bg: ButtonFace;');
+    expect(themeCss).toContain('--lit-flow-sidebar-item-text: ButtonText;');
+    expect(themeCss).toContain('--lit-flow-sidebar-item-hover-bg: Highlight;');
+  });
+
+  test('LitGeminiPromptNode and LitGeminiImageNode use --lit-flow-node-radius and 3px [selected] elevation styles', async () => {
+    const promptNode = await fixture<
+      HTMLElement & {selected: boolean; updateComplete: Promise<boolean>}
+    >(html`<lit-gemini-prompt-node></lit-gemini-prompt-node>`);
+    promptNode.selected = true;
+    await promptNode.updateComplete;
+    expect(promptNode.hasAttribute('selected')).toBe(true);
+
+    const promptCss = promptNode.querySelector('style')?.textContent || '';
+    expect(promptCss).not.toContain(':host');
+    expect(promptCss).toContain('--lit-flow-node-radius');
+    expect(promptCss).toContain('--md-sys-shape-corner-small');
+    expect(promptCss).toMatch(
+      /lit-gemini-prompt-node\[selected\]\s+\.gemini-node\s*\{[\s\S]*border:\s*3px solid[\s\S]*--lit-flow-node-selected-border[\s\S]*--lit-flow-node-selected-shadow/,
+    );
+
+    const imageNode = await fixture<
+      HTMLElement & {selected: boolean; updateComplete: Promise<boolean>}
+    >(html`<lit-gemini-image-node></lit-gemini-image-node>`);
+    imageNode.selected = true;
+    await imageNode.updateComplete;
+    expect(imageNode.hasAttribute('selected')).toBe(true);
+
+    const imageCss = imageNode.querySelector('style')?.textContent || '';
+    expect(imageCss).not.toContain(':host');
+    expect(imageCss).toContain('--lit-flow-node-radius');
+    expect(imageCss).toContain('--md-sys-shape-corner-small');
+    expect(imageCss).toMatch(
+      /lit-gemini-image-node\[selected\]\s+\.gemini-node\s*\{[\s\S]*border:\s*3px solid[\s\S]*--lit-flow-node-selected-border[\s\S]*--lit-flow-node-selected-shadow/,
+    );
+  });
+
+  test('LitFlow focus and pending-connect rings use --md-sys-color-background instead of #ffffff', async () => {
+    const flowStyles = (
+      LitFlow as unknown as {styles: Array<{cssText: string}>}
+    ).styles;
+    const flowOwnCss = flowStyles[1]?.cssText || '';
+    expect(flowOwnCss).not.toContain('#ffffff');
+    expect(flowOwnCss).toContain(
+      'var(--lit-flow-bg, var(--md-sys-color-background))',
+    );
+  });
 });
 
 describe('Imperative overlay updates and zero-allocation marquee selection', () => {
