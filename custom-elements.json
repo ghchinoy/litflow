@@ -2234,6 +2234,15 @@
             },
             {
               "kind": "field",
+              "name": "_connectionErrorReannounceTimer",
+              "type": {
+                "text": "ReturnType<\n    typeof setTimeout\n  > | null"
+              },
+              "privacy": "private",
+              "default": "null"
+            },
+            {
+              "kind": "field",
               "name": "_connectionErrorShakeTimer",
               "type": {
                 "text": "ReturnType<typeof setTimeout> | null"

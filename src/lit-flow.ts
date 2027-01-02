@@ -1536,6 +1536,9 @@ export class LitFlow extends SignalLitElement {
   private _connectionErrorMessage = '';
 
   private _connectionErrorTimer: ReturnType<typeof setTimeout> | null = null;
+  private _connectionErrorReannounceTimer: ReturnType<
+    typeof setTimeout
+  > | null = null;
   private _connectionErrorShakeTimer: ReturnType<typeof setTimeout> | null =
     null;
   private _connectionErrorHandle: HTMLElement | null = null;
@@ -6372,6 +6375,10 @@ export class LitFlow extends SignalLitElement {
       clearTimeout(this._connectionErrorTimer);
       this._connectionErrorTimer = null;
     }
+    if (this._connectionErrorReannounceTimer !== null) {
+      clearTimeout(this._connectionErrorReannounceTimer);
+      this._connectionErrorReannounceTimer = null;
+    }
     if (this._connectionErrorShakeTimer !== null) {
       clearTimeout(this._connectionErrorShakeTimer);
       this._connectionErrorShakeTimer = null;
@@ -6391,7 +6398,19 @@ export class LitFlow extends SignalLitElement {
       clearTimeout(this._connectionErrorTimer);
       this._connectionErrorTimer = null;
     }
-    this._connectionErrorMessage = message;
+    if (this._connectionErrorReannounceTimer !== null) {
+      clearTimeout(this._connectionErrorReannounceTimer);
+      this._connectionErrorReannounceTimer = null;
+    }
+    if (this._connectionErrorMessage === message && message !== '') {
+      this._connectionErrorMessage = '';
+      this._connectionErrorReannounceTimer = setTimeout(() => {
+        this._connectionErrorReannounceTimer = null;
+        this._connectionErrorMessage = message;
+      }, 0);
+    } else {
+      this._connectionErrorMessage = message;
+    }
     this._connectionErrorTimer = setTimeout(() => {
       this._connectionErrorTimer = null;
       this._connectionErrorMessage = '';
@@ -8608,11 +8627,7 @@ export class LitFlow extends SignalLitElement {
                           aria-pressed="${
                             this._pendingMoveNodeId ? 'true' : 'false'
                           }"
-                          aria-label="${
-                            this._pendingMoveNodeId
-                              ? 'Cancel Move Node'
-                              : 'Move Node'
-                          }"
+                          aria-label="Move node"
                           title="Click to activate Move mode, then click destination on canvas"
                           @click="${() => {
                             if (this._pendingMoveNodeId) {
@@ -8682,7 +8697,7 @@ export class LitFlow extends SignalLitElement {
                         <button
                           type="button"
                           class="resize-w-minus"
-                          aria-label="Decrease Width"
+                          aria-label="W-, decrease width"
                           title="Decrease Width"
                           @click="${() =>
                             this._resizeNodeBy(
@@ -8696,7 +8711,7 @@ export class LitFlow extends SignalLitElement {
                         <button
                           type="button"
                           class="resize-w-plus"
-                          aria-label="Increase Width"
+                          aria-label="W+, increase width"
                           title="Increase Width"
                           @click="${() =>
                             this._resizeNodeBy(
@@ -8710,7 +8725,7 @@ export class LitFlow extends SignalLitElement {
                         <button
                           type="button"
                           class="resize-h-minus"
-                          aria-label="Decrease Height"
+                          aria-label="H-, decrease height"
                           title="Decrease Height"
                           @click="${() =>
                             this._resizeNodeBy(
@@ -8724,7 +8739,7 @@ export class LitFlow extends SignalLitElement {
                         <button
                           type="button"
                           class="resize-h-plus"
-                          aria-label="Increase Height"
+                          aria-label="H+, increase height"
                           title="Increase Height"
                           @click="${() =>
                             this._resizeNodeBy(
@@ -8815,17 +8830,19 @@ export class LitFlow extends SignalLitElement {
               `
             : ''
         }
-        ${
-          this._connectionErrorMessage
-            ? html`<div
-                class="lit-flow__connection-error-toast"
-                role="status"
-                aria-live="assertive"
-              >
-                ${this._connectionErrorMessage}
-              </div>`
-            : ''
-        }
+        <div
+          class="lit-flow__connection-error-region"
+          role="alert"
+          aria-atomic="true"
+        >
+          ${
+            this._connectionErrorMessage
+              ? html`<div class="lit-flow__connection-error-toast">
+                  ${this._connectionErrorMessage}
+                </div>`
+              : ''
+          }
+        </div>
         <span id="lit-flow-state-selected" class="sr-only">Selected</span>
         <span id="lit-flow-state-unselected" class="sr-only">Not selected</span>
         <div class="sr-only" aria-live="polite" aria-atomic="true">
