@@ -180,16 +180,16 @@ export class LitSchemaNode extends LitElement {
         }
 
         lit-schema-node .port.input lit-handle {
-          left: -22px !important;
+          left: -17px !important;
           top: 50%;
-          transform: translateY(-50%);
+          transform: translate(-50%, -50%);
         }
 
         lit-schema-node .port.output lit-handle {
           left: auto !important;
-          right: -22px !important;
+          right: -17px !important;
           top: 50%;
-          transform: translateY(-50%);
+          transform: translate(50%, -50%);
         }
 
         lit-schema-node .port-label {

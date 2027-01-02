@@ -28,10 +28,14 @@ export class CustomToolbarNode extends LitElement {
         ${
           this.selected
             ? html` <lit-node-toolbar slot="toolbar">
-                <button @click="${(e: MouseEvent) => this._duplicate(e)}">
+                <button
+                  type="button"
+                  @click="${(e: MouseEvent) => this._duplicate(e)}"
+                >
                   Duplicate
                 </button>
                 <button
+                  type="button"
                   @click="${(e: MouseEvent) => this._delete(e)}"
                   style="color: var(--md-sys-color-error)"
                 >

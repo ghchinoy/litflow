@@ -30,7 +30,37 @@ export class LitControls extends (
     .controls-toolbar {
       display: flex;
       flex-direction: column;
+      align-items: center;
       gap: 2px;
+    }
+
+    .pan-controls {
+      display: grid;
+      grid-template-columns: repeat(3, 32px);
+      grid-template-rows: repeat(2, 32px);
+      gap: 2px;
+      align-items: center;
+      justify-items: center;
+    }
+
+    .pan-up {
+      grid-column: 2;
+      grid-row: 1;
+    }
+
+    .pan-left {
+      grid-column: 1;
+      grid-row: 2;
+    }
+
+    .pan-down {
+      grid-column: 2;
+      grid-row: 2;
+    }
+
+    .pan-right {
+      grid-column: 3;
+      grid-row: 2;
     }
 
     button {
@@ -117,8 +147,14 @@ export class LitControls extends (
   @property({type: String, attribute: 'selection-mode'})
   selectionMode: 'pan' | 'select' = 'pan';
 
+  @property({type: Boolean, attribute: 'multi-select-mode'})
+  multiSelectMode = false;
+
   @property({type: Boolean})
   locked = false;
+
+  @property({type: Number, attribute: 'pan-step'})
+  panStep = 100;
 
   private _zoomIn() {
     void this.panZoom?.scaleBy(1.2);
@@ -154,6 +190,40 @@ export class LitControls extends (
     this.dispatchEvent(
       new CustomEvent('selection-mode-change', {
         detail: {selectionMode: nextMode},
+        bubbles: true,
+        composed: true,
+      }),
+    );
+  }
+
+  private _toggleMultiSelect() {
+    const next = !this.multiSelectMode;
+    this.multiSelectMode = next;
+    this.dispatchEvent(
+      new CustomEvent('multi-select-change', {
+        detail: {multiSelectMode: next},
+        bubbles: true,
+        composed: true,
+      }),
+    );
+  }
+
+  private _pan(
+    dx: number,
+    dy: number,
+    direction: 'up' | 'down' | 'left' | 'right',
+  ) {
+    if (this.panZoom) {
+      const vp = this.panZoom.getViewport();
+      void this.panZoom.setViewport({
+        x: vp.x + dx,
+        y: vp.y + dy,
+        zoom: vp.zoom,
+      });
+    }
+    this.dispatchEvent(
+      new CustomEvent('pan-viewport', {
+        detail: {dx, dy, direction},
         bubbles: true,
         composed: true,
       }),
@@ -221,6 +291,79 @@ export class LitControls extends (
           </svg>
         </button>
         <div class="divider" role="separator"></div>
+        <div class="pan-controls" role="group" aria-label="Pan canvas">
+          <button
+            type="button"
+            class="pan-up"
+            @click="${() => this._pan(0, this.panStep, 'up')}"
+            title="Pan Up"
+            aria-label="Pan Up"
+          >
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M7.41 15.41L12 10.83l4.59 4.58L18 14l-6-6-6 6z" />
+            </svg>
+          </button>
+          <button
+            type="button"
+            class="pan-left"
+            @click="${() => this._pan(this.panStep, 0, 'left')}"
+            title="Pan Left"
+            aria-label="Pan Left"
+          >
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M15.41 16.59L10.83 12l4.58-4.59L14 6l-6 6 6 6z" />
+            </svg>
+          </button>
+          <button
+            type="button"
+            class="pan-down"
+            @click="${() => this._pan(0, -this.panStep, 'down')}"
+            title="Pan Down"
+            aria-label="Pan Down"
+          >
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M7.41 8.59L12 13.17l4.59-4.58L18 10l-6 6-6-6z" />
+            </svg>
+          </button>
+          <button
+            type="button"
+            class="pan-right"
+            @click="${() => this._pan(-this.panStep, 0, 'right')}"
+            title="Pan Right"
+            aria-label="Pan Right"
+          >
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M8.59 16.59L13.17 12 8.59 7.41 10 6l6 6-6 6z" />
+            </svg>
+          </button>
+        </div>
+        <div class="divider" role="separator"></div>
+        <button
+          type="button"
+          class="multi-select-toggle"
+          @click="${this._toggleMultiSelect}"
+          aria-pressed="${this.multiSelectMode ? 'true' : 'false'}"
+          title="${
+            this.multiSelectMode
+              ? 'Disable Multi-Select Mode'
+              : 'Enable Multi-Select Mode'
+          }"
+          aria-label="${
+            this.multiSelectMode
+              ? 'Disable Multi-Select Mode'
+              : 'Enable Multi-Select Mode'
+          }"
+        >
+          <svg
+            viewBox="0 0 24 24"
+            aria-hidden="true"
+            style="fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round;"
+          >
+            <rect x="3" y="3" width="8" height="8" rx="1.5" />
+            <rect x="13" y="13" width="8" height="8" rx="1.5" />
+            <path d="M15 6h6M18 3v6" />
+          </svg>
+        </button>
         <button
           type="button"
           class="mode-toggle"

@@ -304,6 +304,7 @@ export class LitFlow extends (
       }
 
       .xyflow__viewport {
+        --lit-flow-zoom: 1;
         transform-origin: 0 0;
         width: 100%;
         height: 100%;
@@ -473,77 +474,186 @@ export class LitFlow extends (
       }
 
       .lit-flow__handle {
-        display: block;
+        --_handle-size: calc(24.5px / min(1, var(--lit-flow-zoom, 1)));
+        display: flex;
+        align-items: center;
+        justify-content: center;
         position: absolute;
-        width: 10px;
-        height: 10px;
+        width: var(--_handle-size);
+        height: var(--_handle-size);
         border-radius: 50%;
         z-index: 10;
         pointer-events: all;
         cursor: pointer;
-        border: 2px solid var(--lit-flow-handle-outline);
-        background-clip: padding-box;
+        background: transparent;
+        border: none;
+        padding: 0;
         box-sizing: border-box;
-        transition: transform 0.1s ease-in-out;
       }
 
       .lit-flow__handle:hover {
+        z-index: 12;
+      }
+
+      .lit-flow__handle:hover .lit-flow__handle-dot {
         transform: scale(1.2);
       }
 
       .lit-flow__handle:focus-visible {
         outline: 2px solid var(--md-sys-color-primary, #005ac1);
-        outline-offset: 2px;
+        outline-offset: -2px;
       }
 
-      /* WCAG 2.2 Target Size (>= 24x24px pointer target around 10x10px handle) */
-      .lit-flow__handle::after,
-      .resize-handle::after {
-        content: '';
-        position: absolute;
-        inset: -9px;
-      }
-
-      .lit-flow__handle::after {
-        border-radius: 50%;
-      }
-
-      .lit-flow__handle.pending-connect {
+      .lit-flow__handle.pending-connect .lit-flow__handle-dot {
         outline: 2px solid var(--md-sys-color-primary, #005ac1);
         outline-offset: 2px;
         box-shadow: 0 0 0 4px var(--lit-flow-bg, #ffffff);
       }
 
       .lit-flow__handle.source {
-        background-color: var(--lit-flow-handle-source);
+        --lit-flow-handle-dot-bg: var(--lit-flow-handle-source);
       }
 
       .lit-flow__handle.target {
-        background-color: var(--lit-flow-handle-target);
+        --lit-flow-handle-dot-bg: var(--lit-flow-handle-target);
       }
 
       .lit-flow__handle[data-handlepos='top'] {
-        top: -5px;
+        top: 0;
         left: 50%;
-        transform: translateX(-50%);
+        transform: translate(-50%, -50%);
       }
 
       .lit-flow__handle[data-handlepos='bottom'] {
-        bottom: -5px;
+        bottom: 0;
         left: 50%;
-        transform: translateX(-50%);
+        transform: translate(-50%, 50%);
       }
 
       .lit-flow__handle[data-handlepos='left'] {
-        left: -5px;
+        left: 0;
         top: 50%;
-        transform: translateY(-50%);
+        transform: translate(-50%, -50%);
       }
 
       .lit-flow__handle[data-handlepos='right'] {
-        right: -5px;
+        right: 0;
         top: 50%;
-        transform: translateY(-50%);
+        transform: translate(50%, -50%);
+      }
+
+      .resize-handle {
+        --_resize-size: calc(24.5px / min(1, var(--lit-flow-zoom, 1)));
+        position: absolute;
+        right: 0;
+        bottom: 0;
+        width: var(--_resize-size);
+        height: var(--_resize-size);
+        padding: 0;
+        margin: 0;
+        border: none;
+        background: transparent;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        cursor: nwse-resize;
+        pointer-events: all;
+        z-index: 100;
+        box-sizing: border-box;
+      }
+
+      .resize-handle:focus-visible {
+        outline: 2px solid var(--md-sys-color-primary, #005ac1);
+        outline-offset: -2px;
+        border-radius: 4px;
+      }
+
+      .resize-handle-grip {
+        width: 10px;
+        height: 10px;
+        border-right: 2px solid var(--md-sys-color-primary, #005ac1);
+        border-bottom: 2px solid var(--md-sys-color-primary, #005ac1);
+        pointer-events: none;
+        box-sizing: border-box;
+      }
+
+      .lit-flow__selection-toolbar {
+        position: absolute;
+        left: 50%;
+        bottom: 16px;
+        transform: translateX(-50%);
+        z-index: 6;
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        padding: 4px 8px;
+        background: var(--lit-flow-controls-bg, var(--md-sys-color-surface));
+        border: 1px solid
+          var(--lit-flow-controls-border, var(--md-sys-color-outline-variant));
+        border-radius: var(--md-sys-shape-corner-small);
+        box-shadow: var(--md-sys-elevation-2);
+        pointer-events: all;
+      }
+
+      .lit-flow__selection-toolbar button {
+        min-width: 28px;
+        min-height: 28px;
+        padding: 4px 8px;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        box-sizing: border-box;
+        background: none;
+        border: 1px solid transparent;
+        border-radius: var(--md-sys-shape-corner-extra-small);
+        cursor: pointer;
+        font-family: var(--md-sys-typescale-label-medium-font, inherit);
+        font-size: 12px;
+        font-weight: 500;
+        color: var(
+          --lit-flow-controls-button-text,
+          var(--md-sys-color-on-surface)
+        );
+        transition:
+          background-color 0.15s ease,
+          color 0.15s ease;
+      }
+
+      .lit-flow__selection-toolbar button:hover {
+        background: var(
+          --lit-flow-controls-button-hover-bg,
+          var(--md-sys-color-secondary-container)
+        );
+        color: var(
+          --lit-flow-controls-button-hover-text,
+          var(--md-sys-color-on-secondary-container)
+        );
+      }
+
+      .lit-flow__selection-toolbar button[aria-pressed='true'] {
+        background: var(
+          --lit-flow-controls-button-active-bg,
+          var(--md-sys-color-primary-container)
+        );
+        color: var(
+          --lit-flow-controls-button-active-text,
+          var(--md-sys-color-on-primary-container)
+        );
+        border-color: var(--md-sys-color-primary, #005ac1);
+      }
+
+      .lit-flow__selection-toolbar button:focus-visible {
+        outline: 2px solid var(--md-sys-color-primary, #005ac1);
+        outline-offset: 2px;
+      }
+
+      .lit-flow__selection-toolbar .toolbar-divider {
+        width: 1px;
+        height: 20px;
+        background: var(
+          --lit-flow-controls-border,
+          var(--md-sys-color-outline-variant)
+        );
       }
 
       .xyflow__connection-path {
@@ -768,6 +878,17 @@ export class LitFlow extends (
 
   @property({type: String, attribute: 'selection-mode'})
   selectionMode: 'pan' | 'select' = 'pan';
+
+  @property({
+    type: Boolean,
+    attribute: 'multi-select-mode',
+    reflect: true,
+    converter: boolConverter,
+  })
+  multiSelectMode = false;
+
+  @state()
+  private _pendingMoveNodeId: string | null = null;
 
   @property({type: String, attribute: 'marquee-mode'})
   marqueeMode: 'partial' | 'full' = 'partial';
@@ -1466,6 +1587,10 @@ export class LitFlow extends (
     this._state.transform.set([val.x, val.y, val.zoom]);
     if (this._viewport) {
       this._viewport.style.transform = `translate(${val.x}px, ${val.y}px) scale(${val.zoom})`;
+      this._viewport.style.setProperty(
+        '--lit-flow-zoom',
+        String(val.zoom || 1),
+      );
     }
   }
 
@@ -1480,8 +1605,17 @@ export class LitFlow extends (
     return this._viewportState;
   }
 
+  private _boundOnPaletteAddNode = (e: Event) => {
+    const customEvent = e as CustomEvent<{type?: string; label?: string}>;
+    this.addNodeFromPalette(
+      customEvent.detail?.type || 'default',
+      customEvent.detail?.label,
+    );
+  };
+
   connectedCallback() {
     super.connectedCallback();
+    this.addEventListener('palette-add-node', this._boundOnPaletteAddNode);
     this._discoverNodes();
     this._resizeObserver = new ResizeObserver((entries) => {
       const nodeTargets: Array<{id: string; el: HTMLElement}> = [];
@@ -1511,6 +1645,7 @@ export class LitFlow extends (
   disconnectedCallback() {
     super.disconnectedCallback();
     this._cancelPendingLayout();
+    this.removeEventListener('palette-add-node', this._boundOnPaletteAddNode);
     this._resizeObserver?.disconnect();
     this._renderer?.removeEventListener(
       'pointerdown',
@@ -1543,7 +1678,14 @@ export class LitFlow extends (
     const targetBounds: any[] = [];
 
     handles.forEach((h: any) => {
-      const bounds = h.getBoundingClientRect();
+      const dot = h.querySelector?.(
+        '.lit-flow__handle-dot',
+      ) as HTMLElement | null;
+      const dotBounds = dot?.getBoundingClientRect();
+      const bounds =
+        dotBounds && (dotBounds.width > 0 || dotBounds.height > 0)
+          ? dotBounds
+          : h.getBoundingClientRect();
       const handleData = {
         id: h.handleId || h.getAttribute('data-handleid') || null,
         nodeId: node.id,
@@ -2620,6 +2762,7 @@ export class LitFlow extends (
       if (this._viewport) {
         const {x, y, zoom} = this._viewportState;
         this._viewport.style.transform = `translate(${x}px, ${y}px) scale(${zoom})`;
+        this._viewport.style.setProperty('--lit-flow-zoom', String(zoom || 1));
       }
 
       this._updatePanZoom();
@@ -3836,7 +3979,10 @@ export class LitFlow extends (
           aria-pressed="${selected ? 'true' : 'false'}"
           @click="${(e: MouseEvent) => {
             e.stopPropagation();
-            this._selectEdge(edge.id, e.shiftKey || e.metaKey || e.ctrlKey);
+            this._selectEdge(
+              edge.id,
+              e.shiftKey || e.metaKey || e.ctrlKey || this.multiSelectMode,
+            );
             this._emitEdgeEvent('edge-click', edge.id, e);
           }}"
           @dblclick="${(e: MouseEvent) => {
@@ -3857,7 +4003,10 @@ export class LitFlow extends (
             if (e.key === 'Enter' || e.key === ' ') {
               e.preventDefault();
               e.stopPropagation();
-              this._selectEdge(edge.id, e.shiftKey || e.metaKey || e.ctrlKey);
+              this._selectEdge(
+                edge.id,
+                e.shiftKey || e.metaKey || e.ctrlKey || this.multiSelectMode,
+              );
             }
           }}"
         >
@@ -4135,7 +4284,14 @@ export class LitFlow extends (
       return;
     }
 
-    const bounds = handleDomNode.getBoundingClientRect();
+    const dot = handleDomNode.querySelector?.(
+      '.lit-flow__handle-dot',
+    ) as HTMLElement | null;
+    const dotBounds = dot?.getBoundingClientRect();
+    const bounds =
+      dotBounds && (dotBounds.width > 0 || dotBounds.height > 0)
+        ? dotBounds
+        : handleDomNode.getBoundingClientRect();
     const nodeEl =
       handleDomNode.closest('.xyflow__node') || handleDomNode.parentElement;
     const nodeRect = nodeEl?.getBoundingClientRect();
@@ -4668,6 +4824,166 @@ export class LitFlow extends (
     window.addEventListener('pointerup', onPointerUp);
   }
 
+  private _moveSelectedNodesBy(dx: number, dy: number, targetNodeId?: string) {
+    let nodesToMove = this.nodes.filter((n) => n.selected);
+    if (targetNodeId && !nodesToMove.some((n) => n.id === targetNodeId)) {
+      const target = this.nodes.find((n) => n.id === targetNodeId);
+      nodesToMove = target ? [target] : [];
+    }
+    if (nodesToMove.length === 0) return;
+
+    this._pushHistorySnapshot();
+    const positionChanges: NodeChange[] = nodesToMove.map((node) => {
+      const nextPos = {
+        x: node.position.x + dx,
+        y: node.position.y + dy,
+      };
+      return {
+        id: node.id,
+        type: 'position',
+        position: this.snapToGrid
+          ? snapPosition(nextPos, this.snapGrid)
+          : nextPos,
+      };
+    });
+    this.nodes = applyNodeChanges(positionChanges, this.nodes);
+    this._emitNodeChanges(positionChanges);
+    const label =
+      nodesToMove.length === 1
+        ? (nodesToMove[0].data as any)?.label || nodesToMove[0].id
+        : `${nodesToMove.length} nodes`;
+    this._announce(`Moved ${label}`);
+  }
+
+  private _moveNodeTo(nodeId: string, destination: {x: number; y: number}) {
+    const anchor = this.nodes.find((n) => n.id === nodeId);
+    if (!anchor) return;
+    const snappedDest = this.snapToGrid
+      ? snapPosition(destination, this.snapGrid)
+      : destination;
+    const dx = snappedDest.x - anchor.position.x;
+    const dy = snappedDest.y - anchor.position.y;
+    this._moveSelectedNodesBy(dx, dy, nodeId);
+  }
+
+  private _resizeNodeBy(nodeId: string, dw: number, dh: number) {
+    const node = this._state.nodeLookup.get(nodeId);
+    if (!node) return;
+
+    const userNode = this._userNodeMap.get(nodeId) as any;
+    const domEl = this._dragElements.get(nodeId);
+    const currentWidth =
+      node.measured.width ||
+      (typeof userNode?.width === 'number' ? userNode.width : 150);
+    const currentHeight =
+      node.measured.height ||
+      (typeof userNode?.height === 'number' ? userNode.height : 50);
+    const newWidth = Math.max(50, currentWidth + dw);
+    const newHeight = Math.max(30, currentHeight + dh);
+    const zoom = this._state.transform.get()[2] || 1;
+
+    this._pushHistorySnapshot();
+    node.measured = {width: newWidth, height: newHeight};
+
+    if (userNode) {
+      userNode.width = newWidth;
+      userNode.height = newHeight;
+      userNode.measured = node.measured;
+      if (!userNode.style) userNode.style = {};
+      userNode.style.width = `${newWidth}px`;
+      userNode.style.height = `${newHeight}px`;
+    }
+
+    if (domEl) {
+      domEl.style.width = `${newWidth}px`;
+      domEl.style.height = `${newHeight}px`;
+      this._measureNodeHandles(node, domEl, zoom);
+    }
+
+    const affectedIds = this._updateDescendantPositions([nodeId]);
+    this._updateIncidentEdges(affectedIds);
+    this._updateMinimapNodes(affectedIds);
+    this._graphVersion++;
+    this._state.nodes.set([...this.nodes]);
+    this._notifyChange();
+
+    this.dispatchEvent(
+      new CustomEvent('node-resize-end', {
+        detail: {
+          nodeId,
+          width: newWidth,
+          height: newHeight,
+        },
+      }),
+    );
+
+    const label = userNode?.data?.label || nodeId;
+    this._announce(
+      `Resized ${label} to ${Math.round(newWidth)} by ${Math.round(newHeight)}`,
+    );
+  }
+
+  private _onNodeResizeStep(e: CustomEvent) {
+    const {nodeId, dw, dh} = e.detail || {};
+    if (nodeId && (dw || dh)) {
+      this._resizeNodeBy(nodeId, dw || 0, dh || 0);
+    }
+  }
+
+  /**
+   * Adds a new node of the given type to the visible canvas center (staggered to avoid
+   * stacking) and announces the addition via the live region. Used as a single-pointer
+   * alternative to dragging from `<lit-sidebar>`.
+   */
+  addNodeFromPalette(type = 'default', label?: string): NodeBase {
+    const containerWidth =
+      this._width || this.offsetWidth || this._renderer?.clientWidth || 600;
+    const containerHeight =
+      this._height || this.offsetHeight || this._renderer?.clientHeight || 400;
+    const offset = (this.nodes.length % 6) * 28;
+    const rawPosition = this.project({
+      x: containerWidth / 2 - 60 + offset,
+      y: containerHeight / 2 - 24 + offset,
+    });
+    while (
+      this.nodes.some(
+        (n) =>
+          Math.abs((n.position?.x ?? 0) - rawPosition.x) < 40 &&
+          Math.abs((n.position?.y ?? 0) - rawPosition.y) < 40,
+      )
+    ) {
+      rawPosition.x += 40;
+      rawPosition.y += 72;
+    }
+    const position = this.snapToGrid
+      ? snapPosition(rawPosition, this.snapGrid)
+      : rawPosition;
+
+    const resolvedLabel = label || `${type} node`;
+    const newNode: NodeBase = {
+      id: `node_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+      type,
+      position,
+      data: {label: resolvedLabel},
+    };
+
+    this._pushHistorySnapshot();
+    this.nodes = [...this.nodes, newNode];
+    this._announce(`Added ${resolvedLabel} to canvas`);
+
+    if (this.promptOnDrop) {
+      this._editingNodeId = newNode.id;
+    }
+
+    this.dispatchEvent(
+      new CustomEvent('node-drop', {
+        detail: {node: newNode},
+      }),
+    );
+
+    return newNode;
+  }
+
   private _onDragOver(e: DragEvent) {
     e.preventDefault();
     if (e.dataTransfer) {
@@ -4830,6 +5146,10 @@ export class LitFlow extends (
     }
 
     if (e.key === 'Escape') {
+      if (this._pendingMoveNodeId) {
+        this._pendingMoveNodeId = null;
+        this._announce('Move cancelled');
+      }
       if (this._pendingConnectHandle) {
         this._clearPendingConnect();
         this._announce('Connection cancelled');
@@ -4850,6 +5170,7 @@ export class LitFlow extends (
       const selectedEdges = this.edges.filter((edge) => edge.selected);
 
       if (selectedNodes.length > 0 || selectedEdges.length > 0) {
+        this._pendingMoveNodeId = null;
         this._pushHistorySnapshot();
         this._deleteElements({nodes: selectedNodes, edges: selectedEdges});
       }
@@ -4866,22 +5187,7 @@ export class LitFlow extends (
             e.key === 'ArrowLeft' ? -stepX : e.key === 'ArrowRight' ? stepX : 0,
           y: e.key === 'ArrowUp' ? -stepY : e.key === 'ArrowDown' ? stepY : 0,
         };
-
-        const positionChanges: NodeChange[] = selectedNodes.map((node) => {
-          const nextPos = {
-            x: node.position.x + delta.x,
-            y: node.position.y + delta.y,
-          };
-          return {
-            id: node.id,
-            type: 'position',
-            position: this.snapToGrid
-              ? snapPosition(nextPos, this.snapGrid)
-              : nextPos,
-          };
-        });
-        this.nodes = applyNodeChanges(positionChanges, this.nodes);
-        this._emitNodeChanges(positionChanges);
+        this._moveSelectedNodesBy(delta.x, delta.y);
       }
     }
   }
@@ -4944,6 +5250,16 @@ export class LitFlow extends (
   render() {
     const connectionInProgress = this._state.connectionInProgress.get();
     const visibleNodes = this.nodes.filter((n) => !n.hidden);
+    const selectedNodes = visibleNodes.filter((n) => n.selected);
+    const primarySelectedNode = selectedNodes[0];
+    const resizableSelectedNode = selectedNodes.find(
+      (n) => (n as any).resizable,
+    );
+    const showSelectionToolbar =
+      selectedNodes.length > 0 &&
+      (this.nodesDraggable || !!resizableSelectedNode);
+    const moveStepX = this.snapToGrid ? this.snapGrid[0] : 20;
+    const moveStepY = this.snapToGrid ? this.snapGrid[1] : 20;
     const {edges: preparedEdges, customMarkers} = this._prepareEdges();
     const labeledEdges = preparedEdges.filter((item) => item.label !== null);
 
@@ -4966,7 +5282,19 @@ export class LitFlow extends (
             this._ignoreNextPaneClick = false;
             return;
           }
+          if (this._pendingMoveNodeId && this._isPaneClick(e.target)) {
+            const rect = (this._renderer ?? this).getBoundingClientRect();
+            const destination = this.project({
+              x: e.clientX - rect.left,
+              y: e.clientY - rect.top,
+            });
+            const moveId = this._pendingMoveNodeId;
+            this._pendingMoveNodeId = null;
+            this._moveNodeTo(moveId, destination);
+            return;
+          }
           if (this._isPaneClick(e.target)) {
+            this._pendingMoveNodeId = null;
             const hadSelection =
               this.nodes.some((n) => n.selected) ||
               this.edges.some((edge) => edge.selected);
@@ -5001,6 +5329,7 @@ export class LitFlow extends (
               @handle-pointer-down="${this._onHandlePointerDown}"
               @handle-activate="${this._onHandleActivate}"
               @node-resize-start="${this._onNodeResizeStart}"
+              @node-resize-step="${this._onNodeResizeStep}"
               @node-edit-start="${this._onNodeEditStart}"
               @node-label-commit="${this._onNodeLabelCommit}"
               @node-label-cancel="${this._onNodeLabelCancel}"
@@ -5056,9 +5385,15 @@ export class LitFlow extends (
                       this._ignoreNextNodeClick = false;
                       return;
                     }
+                    if (this._pendingMoveNodeId) {
+                      this._pendingMoveNodeId = null;
+                    }
                     this._selectNode(
                       node.id,
-                      e.shiftKey || e.metaKey || e.ctrlKey,
+                      e.shiftKey ||
+                        e.metaKey ||
+                        e.ctrlKey ||
+                        this.multiSelectMode,
                     );
                     this._emitNodeEvent('node-click', node.id, e);
                   }}"
@@ -5091,7 +5426,10 @@ export class LitFlow extends (
                     e.stopPropagation();
                     this._selectNode(
                       node.id,
-                      e.shiftKey || e.metaKey || e.ctrlKey,
+                      e.shiftKey ||
+                        e.metaKey ||
+                        e.ctrlKey ||
+                        this.multiSelectMode,
                     );
                   }}"
                 >
@@ -5255,13 +5593,180 @@ export class LitFlow extends (
           }
         </div>
         ${
+          showSelectionToolbar
+            ? html`<div
+                class="lit-flow__selection-toolbar nopan"
+                role="toolbar"
+                aria-label="Selected node actions"
+                @click="${(e: Event) => e.stopPropagation()}"
+                @pointerdown="${(e: Event) => e.stopPropagation()}"
+              >
+                ${
+                  this.nodesDraggable && primarySelectedNode
+                    ? html`
+                        <button
+                          type="button"
+                          class="move-mode-toggle"
+                          aria-pressed="${
+                            this._pendingMoveNodeId ? 'true' : 'false'
+                          }"
+                          aria-label="${
+                            this._pendingMoveNodeId
+                              ? 'Cancel Move Node'
+                              : 'Move Node'
+                          }"
+                          title="Click to activate Move mode, then click destination on canvas"
+                          @click="${() => {
+                            if (this._pendingMoveNodeId) {
+                              this._pendingMoveNodeId = null;
+                              this._announce('Move mode cancelled');
+                            } else {
+                              this._pendingMoveNodeId = primarySelectedNode.id;
+                              this._announce(
+                                'Move mode active. Click on the canvas to place the selected node, or press Escape to cancel.',
+                              );
+                            }
+                          }}"
+                        >
+                          Move
+                        </button>
+                        <button
+                          type="button"
+                          class="move-left"
+                          aria-label="Move Left"
+                          title="Move Left"
+                          @click="${() =>
+                            this._moveSelectedNodesBy(-moveStepX, 0)}"
+                        >
+                          ←
+                        </button>
+                        <button
+                          type="button"
+                          class="move-up"
+                          aria-label="Move Up"
+                          title="Move Up"
+                          @click="${() =>
+                            this._moveSelectedNodesBy(0, -moveStepY)}"
+                        >
+                          ↑
+                        </button>
+                        <button
+                          type="button"
+                          class="move-down"
+                          aria-label="Move Down"
+                          title="Move Down"
+                          @click="${() =>
+                            this._moveSelectedNodesBy(0, moveStepY)}"
+                        >
+                          ↓
+                        </button>
+                        <button
+                          type="button"
+                          class="move-right"
+                          aria-label="Move Right"
+                          title="Move Right"
+                          @click="${() =>
+                            this._moveSelectedNodesBy(moveStepX, 0)}"
+                        >
+                          →
+                        </button>
+                      `
+                    : ''
+                }
+                ${
+                  this.nodesDraggable && resizableSelectedNode
+                    ? html`<div class="toolbar-divider" role="separator"></div>`
+                    : ''
+                }
+                ${
+                  resizableSelectedNode
+                    ? html`
+                        <button
+                          type="button"
+                          class="resize-w-minus"
+                          aria-label="Decrease Width"
+                          title="Decrease Width"
+                          @click="${() =>
+                            this._resizeNodeBy(
+                              resizableSelectedNode.id,
+                              -20,
+                              0,
+                            )}"
+                        >
+                          W-
+                        </button>
+                        <button
+                          type="button"
+                          class="resize-w-plus"
+                          aria-label="Increase Width"
+                          title="Increase Width"
+                          @click="${() =>
+                            this._resizeNodeBy(
+                              resizableSelectedNode.id,
+                              20,
+                              0,
+                            )}"
+                        >
+                          W+
+                        </button>
+                        <button
+                          type="button"
+                          class="resize-h-minus"
+                          aria-label="Decrease Height"
+                          title="Decrease Height"
+                          @click="${() =>
+                            this._resizeNodeBy(
+                              resizableSelectedNode.id,
+                              0,
+                              -20,
+                            )}"
+                        >
+                          H-
+                        </button>
+                        <button
+                          type="button"
+                          class="resize-h-plus"
+                          aria-label="Increase Height"
+                          title="Increase Height"
+                          @click="${() =>
+                            this._resizeNodeBy(
+                              resizableSelectedNode.id,
+                              0,
+                              20,
+                            )}"
+                        >
+                          H+
+                        </button>
+                      `
+                    : ''
+                }
+              </div>`
+            : ''
+        }
+        ${
           this.showControls
             ? html`<lit-controls
                 .panZoom="${this._panZoom}"
                 .transformSignal="${this._state.transform}"
                 .selectionMode="${this.selectionMode}"
+                .multiSelectMode="${this.multiSelectMode}"
                 .locked="${!this.nodesDraggable && !this.nodesConnectable}"
                 @fit-view="${() => this.fitView()}"
+                @pan-viewport="${(e: CustomEvent) => {
+                  const dir = e.detail?.direction;
+                  if (dir) {
+                    this._announce(`Panned canvas ${dir}`);
+                  }
+                }}"
+                @multi-select-change="${(e: CustomEvent) => {
+                  const next = !!e.detail?.multiSelectMode;
+                  this.multiSelectMode = next;
+                  this._announce(
+                    next
+                      ? 'Multi-select mode enabled. Click nodes to toggle selection.'
+                      : 'Multi-select mode disabled',
+                  );
+                }}"
                 @selection-mode-change="${(e: CustomEvent) => {
                   const nextMode = e.detail?.selectionMode;
                   if (nextMode === 'pan' || nextMode === 'select') {

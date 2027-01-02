@@ -126,13 +126,18 @@ export class LitHandle extends LitElement {
   render() {
     return html`
       <div
+        class="lit-flow__handle-dot"
         style="
-        width: 100%;
-        height: 100%;
-        background: inherit;
-        border-radius: inherit;
-        pointer-events: none;
-      "
+          width: 10px;
+          height: 10px;
+          border-radius: 50%;
+          box-sizing: border-box;
+          border: 2px solid var(--lit-flow-handle-outline, #ffffff);
+          background-color: var(--lit-flow-handle-dot-bg, currentColor);
+          background-clip: padding-box;
+          pointer-events: none;
+          transition: transform 0.1s ease-in-out;
+        "
       ></div>
     `;
   }

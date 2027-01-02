@@ -18,7 +18,7 @@
   <div id="app">
     <div class="toolbar">
       <a href="../index.html" class="back-link">← Back to Examples</a>
-      <div class="info">Drag or click nodes from the left palette to add them to the canvas.</div>
+      <div class="info">Drag nodes from the left palette onto the canvas, or click a palette button to add them.</div>
     </div>
     <div class="app-container">
       <lit-sidebar id="sidebar"></lit-sidebar>
@@ -33,7 +33,6 @@
 
     const flow = document.getElementById('flow');
     const sidebar = document.getElementById('sidebar');
-    let nextNodeId = 1;
 
     flow.nodes = [
       { id: '1', type: 'input', position: { x: 200, y: 180 }, data: { label: 'Start (drop nodes nearby)' } },
@@ -44,19 +43,7 @@
     setTimeout(() => flow.fitView(), 150);
 
     sidebar.addEventListener('palette-add-node', (e) => {
-      const nodeType = e.detail?.type || 'default';
-      const seq = nextNodeId++;
-      const labelPrefix = nodeType.charAt(0).toUpperCase() + nodeType.slice(1);
-      const newNode = {
-        id: `palette-${Date.now()}-${seq}`,
-        type: nodeType,
-        data: { label: `${labelPrefix} Node ${seq}` },
-        position: {
-          x: 400 + ((seq - 1) % 4) * 40,
-          y: 120 + ((seq - 1) % 5) * 40,
-        },
-      };
-      flow.nodes = [...flow.nodes, newNode];
+      flow.addNodeFromPalette(e.detail?.type || 'default');
     });
 
     // Optional: Handle the drop event to customize node creation
