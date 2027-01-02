@@ -193,6 +193,7 @@
     .canvas-pane lit-flow {
       flex: 1;
       min-height: 0;
+      --lit-flow-safe-inset-top: 56px;
     }
 
     /* Canvas Actions Toolbar */
@@ -1219,15 +1220,22 @@
     deleteBtn.addEventListener('click', () => {
       const selectedNodes = flow.nodes.filter((n) => n.selected);
       const selectedEdges = flow.edges.filter((e) => e.selected);
-      const removeNodeIds = new Set(selectedNodes.map((n) => n.id));
-      const removeEdgeIds = new Set(selectedEdges.map((e) => e.id));
-      flow.edges.forEach((edge) => {
-        if (removeNodeIds.has(edge.source) || removeNodeIds.has(edge.target)) {
-          removeEdgeIds.add(edge.id);
-        }
-      });
-      flow.nodes = flow.nodes.filter((n) => !removeNodeIds.has(n.id));
-      flow.edges = flow.edges.filter((e) => !removeEdgeIds.has(e.id));
+      if (typeof flow.deleteElements === 'function') {
+        void flow.deleteElements(
+          { nodes: selectedNodes, edges: selectedEdges },
+          { restoreFocus: true },
+        );
+      } else {
+        const removeNodeIds = new Set(selectedNodes.map((n) => n.id));
+        const removeEdgeIds = new Set(selectedEdges.map((e) => e.id));
+        flow.edges.forEach((edge) => {
+          if (removeNodeIds.has(edge.source) || removeNodeIds.has(edge.target)) {
+            removeEdgeIds.add(edge.id);
+          }
+        });
+        flow.nodes = flow.nodes.filter((n) => !removeNodeIds.has(n.id));
+        flow.edges = flow.edges.filter((e) => !removeEdgeIds.has(e.id));
+      }
       syncSelectionUI();
     });
 

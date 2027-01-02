@@ -5975,4 +5975,247 @@ describe('pan-on-scroll, prevent-scrolling, and extent properties', () => {
     expect(renderer.classList.contains('space-panning')).toBe(false);
     host.remove();
   });
+
+  test('auto-pans focused nodes clear of overlays, safe insets, and viewport edges while respecting reduced motion', async () => {
+    const makeRect = (
+      left: number,
+      top: number,
+      width: number,
+      height: number,
+    ): DOMRect =>
+      ({
+        left,
+        top,
+        width,
+        height,
+        right: left + width,
+        bottom: top + height,
+        x: left,
+        y: top,
+        toJSON: () => ({}),
+      }) as DOMRect;
+
+    const flow = await fixture<LitFlow>(html`
+      <lit-flow show-controls show-minimap></lit-flow>
+    `);
+    flow.nodes = [
+      {id: 'visible', position: {x: 300, y: 200}, data: {label: 'Visible'}},
+      {id: 'minimap', position: {x: 800, y: 560}, data: {label: 'Minimap'}},
+      {id: 'controls', position: {x: 20, y: 560}, data: {label: 'Controls'}},
+      {id: 'offscreen', position: {x: 1400, y: 900}, data: {label: 'Off'}},
+      {id: 'oversized', position: {x: -50, y: -40}, data: {label: 'Huge'}},
+      {
+        id: 'toolbar',
+        position: {x: 300, y: 30},
+        data: {label: 'Toolbar'},
+        selected: true,
+      },
+    ];
+    await flow.updateComplete;
+
+    let currentViewport = {x: 10, y: 20, zoom: 1.5};
+    const setViewport = vi.fn().mockImplementation((vp) => {
+      currentViewport = {...vp};
+      return Promise.resolve(true);
+    });
+    (flow as any)._panZoom = {
+      getViewport: () => ({...currentViewport}),
+      setViewport,
+      setScaleExtent: vi.fn(),
+      update: vi.fn(),
+      destroy: vi.fn(),
+    };
+
+    const renderer = flow.shadowRoot!.querySelector(
+      '.xyflow__renderer',
+    ) as HTMLElement;
+    renderer.getBoundingClientRect = () => makeRect(0, 0, 1000, 700);
+
+    const controlsEl = flow.shadowRoot!.querySelector(
+      'lit-controls',
+    ) as HTMLElement;
+    controlsEl.getBoundingClientRect = () => makeRect(16, 400, 108, 284);
+
+    const minimapEl = flow.shadowRoot!.querySelector(
+      'lit-minimap',
+    ) as HTMLElement;
+    minimapEl.getBoundingClientRect = () => makeRect(782, 532, 202, 152);
+
+    const getNodeEl = (id: string) =>
+      Array.from(
+        flow.shadowRoot!.querySelectorAll<HTMLElement>('.xyflow__node'),
+      ).find((el) => el.dataset.id === id)!;
+
+    const visibleNode = getNodeEl('visible');
+    visibleNode.getBoundingClientRect = () => makeRect(300, 200, 150, 50);
+
+    const minimapNode = getNodeEl('minimap');
+    minimapNode.getBoundingClientRect = () => makeRect(800, 560, 150, 50);
+
+    const controlsNode = getNodeEl('controls');
+    controlsNode.getBoundingClientRect = () => makeRect(20, 560, 150, 50);
+
+    const offscreenNode = getNodeEl('offscreen');
+    offscreenNode.getBoundingClientRect = () => makeRect(1400, 900, 150, 50);
+
+    const oversizedNode = getNodeEl('oversized');
+    oversizedNode.getBoundingClientRect = () => makeRect(-50, -40, 1200, 900);
+
+    const toolbarNode = getNodeEl('toolbar');
+    toolbarNode.getBoundingClientRect = () => makeRect(300, 70, 150, 50);
+    const fakeToolbar = document.createElement('lit-node-toolbar');
+    fakeToolbar.setAttribute('slot', 'toolbar');
+    const fakeBtn = document.createElement('button');
+    fakeBtn.textContent = 'Delete';
+    fakeToolbar.appendChild(fakeBtn);
+    toolbarNode.appendChild(fakeToolbar);
+    fakeToolbar.getBoundingClientRect = () => makeRect(310, 25, 130, 36);
+    fakeBtn.getBoundingClientRect = () => makeRect(370, 29, 60, 28);
+
+    // 1. Already visible node does not pan
+    visibleNode.focus();
+    expect(setViewport).not.toHaveBeenCalled();
+
+    // 2. Focusing controls or renderer does not pan
+    renderer.focus();
+    controlsEl.dispatchEvent(
+      new FocusEvent('focusin', {bubbles: true, composed: true}),
+    );
+    expect(setViewport).not.toHaveBeenCalled();
+
+    // 3. Node behind minimap pans up above minimap while preserving zoom
+    minimapNode.focus();
+    expect(setViewport).toHaveBeenCalledTimes(1);
+    expect(setViewport).toHaveBeenLastCalledWith(
+      {x: 10, y: 20 - 86, zoom: 1.5},
+      {duration: 150},
+    );
+
+    // 4. Node behind controls pans right clear of controls
+    currentViewport = {x: 0, y: 0, zoom: 1};
+    controlsNode.focus();
+    expect(setViewport).toHaveBeenLastCalledWith(
+      {x: 112, y: 0, zoom: 1},
+      {duration: 150},
+    );
+
+    // 5. Off-screen node pans into safe rectangle
+    currentViewport = {x: 0, y: 0, zoom: 1};
+    offscreenNode.focus();
+    expect(setViewport).toHaveBeenLastCalledWith(
+      {x: 992 - 1550, y: 524 - 950, zoom: 1},
+      {duration: 150},
+    );
+
+    // 6. Oversized node aligns its top-left corner with the safe rectangle
+    currentViewport = {x: 0, y: 0, zoom: 1};
+    oversizedNode.focus();
+    expect(setViewport).toHaveBeenLastCalledWith(
+      {x: 58, y: 48, zoom: 1},
+      {duration: 150},
+    );
+
+    // 7. Consumer viewportInsets + lit-node-toolbar button keeps toolbar and host node clear
+    flow.viewportInsets = {top: 60};
+    await flow.updateComplete;
+    currentViewport = {x: 0, y: 0, zoom: 1};
+    fakeBtn.focus();
+    // Safe top = 60 + 8 = 68; toolbar top is 25 -> dy = +43
+    expect(setViewport).toHaveBeenLastCalledWith(
+      {x: 0, y: 43, zoom: 1},
+      {duration: 150},
+    );
+
+    // 8. CSS custom property fallback and prefers-reduced-motion: reduce -> duration: 0
+    flow.viewportInsets = undefined;
+    flow.style.setProperty('--lit-flow-safe-inset-top', '80px');
+    renderer.focus();
+    const origMatchMedia = window.matchMedia;
+    window.matchMedia = vi.fn().mockReturnValue({matches: true}) as any;
+    try {
+      currentViewport = {x: 0, y: 0, zoom: 1};
+      fakeBtn.focus();
+      // Safe top = 80 + 8 = 88; toolbar top is 25 -> dy = +63
+      expect(setViewport).toHaveBeenLastCalledWith(
+        {x: 0, y: 63, zoom: 1},
+        {duration: 0},
+      );
+    } finally {
+      window.matchMedia = origMatchMedia;
+    }
+  });
+
+  test('hands off focus in DOM order on Delete/Backspace and deleteElements and announces deletion', async () => {
+    const flow = await fixture<LitFlow>(html`<lit-flow></lit-flow>`);
+    flow.nodes = [
+      {id: 'n1', position: {x: 0, y: 0}, data: {label: 'One'}, selected: true},
+      {id: 'n2', position: {x: 200, y: 0}, data: {label: 'Two'}},
+      {id: 'n3', position: {x: 400, y: 0}, data: {label: 'Three'}},
+    ];
+    flow.edges = [{id: 'e1-2', source: 'n1', target: 'n2'}];
+    await flow.updateComplete;
+
+    const getNodeEl = (id: string) =>
+      Array.from(
+        flow.shadowRoot!.querySelectorAll<HTMLElement>('.xyflow__node'),
+      ).find((el) => el.dataset.id === id);
+
+    const renderer = flow.shadowRoot!.querySelector(
+      '.xyflow__renderer',
+    ) as HTMLElement;
+    const liveRegion = flow.shadowRoot!.querySelector(
+      '[aria-live="polite"]',
+    ) as HTMLElement;
+
+    // 1. Delete first focused node -> focus moves to next surviving node (n2)
+    const n1 = getNodeEl('n1')!;
+    n1.focus();
+    expect(flow.shadowRoot?.activeElement).toBe(n1);
+
+    n1.dispatchEvent(
+      new KeyboardEvent('keydown', {key: 'Delete', bubbles: true}),
+    );
+    await flow.updateComplete;
+
+    expect(flow.nodes.map((n) => n.id)).toEqual(['n2', 'n3']);
+    expect((flow.shadowRoot?.activeElement as HTMLElement)?.dataset.id).toBe(
+      'n2',
+    );
+    expect(liveRegion.textContent).toContain('Deleted 1 node and 1 edge');
+
+    // 2. Delete last focused node (n3) via Backspace -> focus moves to previous node (n2)
+    flow.nodes = flow.nodes.map((n) => ({...n, selected: n.id === 'n3'}));
+    await flow.updateComplete;
+    const n3 = getNodeEl('n3')!;
+    n3.focus();
+    n3.dispatchEvent(
+      new KeyboardEvent('keydown', {key: 'Backspace', bubbles: true}),
+    );
+    await flow.updateComplete;
+
+    expect(flow.nodes.map((n) => n.id)).toEqual(['n2']);
+    expect((flow.shadowRoot?.activeElement as HTMLElement)?.dataset.id).toBe(
+      'n2',
+    );
+    expect(liveRegion.textContent).toContain('Deleted 1 node');
+
+    // 3. Delete final node via shared deleteElements helper -> focus moves to .xyflow__renderer
+    await flow.deleteElements({nodes: [{id: 'n2'}]}, {restoreFocus: true});
+    await flow.updateComplete;
+
+    expect(flow.nodes).toHaveLength(0);
+    expect(flow.shadowRoot?.activeElement).toBe(renderer);
+
+    // 4. Programmatic deleteElements without restoreFocus does not steal focus from external input
+    const externalInput = document.createElement('input');
+    document.body.appendChild(externalInput);
+    flow.nodes = [{id: 'n4', position: {x: 0, y: 0}, data: {label: 'Four'}}];
+    await flow.updateComplete;
+    externalInput.focus();
+    expect(document.activeElement).toBe(externalInput);
+
+    await flow.deleteElements({nodes: [{id: 'n4'}]});
+    await flow.updateComplete;
+    expect(document.activeElement).toBe(externalInput);
+  });
 });
