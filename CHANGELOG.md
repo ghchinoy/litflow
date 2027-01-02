@@ -2,6 +2,33 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.15.0] - 2027-01-01
+
+### Added
+- **Responsive Layout Stylesheet for Examples (`#47`)**: Added shared `examples/shared/responsive.css` and mobile viewport handling across example pages so canvases and controls remain usable on narrow screens.
+- **First-Party Zero-Cookie Docs Telemetry (`#55`)**: Added `docs/src/public/telemetry.js` for privacy-friendly, zero-cookie usage analytics on the docs and examples site, with unit and Playwright coverage.
+- **Manifest-Driven Examples Gallery & Drift Check (`#63`)**: Unified local `examples/index.html` and docs gallery via `examples/manifest.json` with automated drift validation (`scripts/validate-examples-manifest.mjs`).
+- **Lefthook Pre-Commit Quality Checks (`#51`)**: Added tracked `lefthook.yml` running staged ESLint, TypeScript compilation, and Beads chaining on commit.
+- **Shared `SignalLitElement` Base Class (`#42`)**: Extracted centralized `SignalWatcher` base class to remove repeated type-cast boilerplate across reactive components.
+- **Shared `applyChanges` & Dark-Mode Token Helpers (`#49`, `#50`)**: Extracted shared `applyChanges` graph-mutation helper and deduplicated dark-mode CSS tokens in `src/theme.ts`.
+
+### Performance
+- **Imperative Overlay DOM & Zero-Allocation Marquee (`#52`)**: Updated overlay transforms imperatively and avoided per-frame graph rerenders during marquee selection.
+- **Shared `<lit-schema-node>` Stylesheet (`#48`)**: Adopted a single shared stylesheet per host root instead of injecting duplicate `<style>` elements per mounted node.
+- **Memoized `<lit-minimap>` Node Rects (`#62`)**: Memoized minimap SVG node rects using Lit's `guard` directive to avoid redundant rerenders on viewport transforms.
+- **O(1) Tree Layout Edge Indexing (`#64`)**: Indexed tree parent edges in a `Map` during stratification lookup instead of scanning edges linearly per node.
+- **Gated Docs Scripts & Lazy Designer Iframe (`#61`)**: Gated LitFlow script loading via Eleventy frontmatter and lazy-loaded the Designer iframe, verified by `scripts/verify-docs-html.mjs`.
+
+### Fixed & Hardened
+- **CSS Resource Function Filtering (`#58`)**: Blocked CSS `image-set()` and related resource functions in `isSafeCssValue()`.
+- **Resize Drag Isolation & Adaptive Toolbar Placement (`#60`)**: Isolated resize drags, clamped `120px` min-width, and added adaptive floating toolbar placement.
+- **Semantic Tokens & Theming Sync (`#46`, `#56`)**: Unified built-in components on semantic design tokens / host color-mode and synced the theming showcase toolbar with active presets.
+- **Onboarding Docs & Shared Importmap (`#57`, `#59`)**: Fixed consumer onboarding snippets and derived importmap entries from `scripts/importmap.mjs`.
+- **Accessibility & Build Cleanup (`#43`, `#44`, `#45`, `#54`)**: Removed unused `SignalWatcher` mixin from `<lit-edge>` (with tests), replaced deprecated CSS `clip` with `clip-path` in `.sr-only`, renamed `build.rollupOptions` to `build.rolldownOptions` in `vite.config.ts`, and consolidated selection/change dispatch helpers.
+
+### Deprecated (Coming in `v0.16.0`)
+- **Root Entry Re-Exports for Optional Components (`#53`)**: In `v0.16.0`, the root `@ghchinoy/litflow` entry will stop registering 7 optional custom elements (`<lit-sidebar>`, `<lit-node-toolbar>`, `<lit-schema-node>`, `<lit-chiclet>`, `<lit-gemini-prompt-node>`, `<lit-gemini-image-node>`, and `<lit-edge>`). Migrate either to granular subpath imports (e.g. `@ghchinoy/litflow/sidebar`, `@ghchinoy/litflow/nodes/schema`) or `@ghchinoy/litflow/all` when `v0.16.0` ships.
+
 ## [0.14.0] - 2027-01-01
 
 ### Added
