@@ -49,7 +49,7 @@ export class LitGeminiImageNode extends LitElement {
         <div
           style="display: flex; align-items: center; gap: 8px; margin-bottom: 4px;"
         >
-          <span style="font-size: 18px;">🖼️</span>
+          <span style="font-size: 18px;" aria-hidden="true">🖼️</span>
           <span
             style="font-size: 12px; font-weight: bold; color: var(--md-sys-color-secondary);"
             >GEMINI IMAGE</span
@@ -57,6 +57,9 @@ export class LitGeminiImageNode extends LitElement {
         </div>
 
         <div
+          role="status"
+          aria-live="polite"
+          aria-atomic="true"
           style="
           width: 100%;
           height: 150px;

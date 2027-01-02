@@ -799,6 +799,170 @@ describe('applyNodeChanges, applyEdgeChanges, snapToGrid, and selection', () => 
     expect(flow.nodes).toHaveLength(1);
   });
 
+  test('ignores click selection when clicking nested inputs or buttons inside a node', async () => {
+    const flow = await fixture<LitFlow>(html`<lit-flow></lit-flow>`);
+    flow.nodeTypes = {'gemini-prompt': 'lit-gemini-prompt-node'};
+    flow.nodes = [
+      {
+        id: 'gp1',
+        type: 'gemini-prompt',
+        position: {x: 0, y: 0},
+        selected: false,
+        data: {label: 'Prompt'},
+      },
+    ];
+    await flow.updateComplete;
+
+    const promptNode = flow.shadowRoot?.querySelector(
+      'lit-gemini-prompt-node',
+    ) as any;
+    await promptNode?.updateComplete;
+    const textarea = (promptNode?.shadowRoot || promptNode)?.querySelector(
+      'textarea',
+    ) as HTMLTextAreaElement;
+    expect(textarea).toBeTruthy();
+
+    textarea.dispatchEvent(
+      new MouseEvent('click', {bubbles: true, composed: true}),
+    );
+    await flow.updateComplete;
+    expect(flow.nodes[0].selected).toBe(false);
+
+    promptNode.dispatchEvent(
+      new MouseEvent('click', {bubbles: true, composed: true}),
+    );
+    await flow.updateComplete;
+    expect(flow.nodes[0].selected).toBe(true);
+  });
+
+  test('aligns node aria-describedby and edge aria-pressed without invalid aria-selected', async () => {
+    const flow = await fixture<LitFlow>(html`<lit-flow></lit-flow>`);
+    flow.nodes = [
+      {
+        id: 'n1',
+        type: 'default',
+        position: {x: 0, y: 0},
+        data: {label: 'Alpha'},
+      },
+      {
+        id: 'n2',
+        type: 'default',
+        position: {x: 200, y: 0},
+        data: {label: 'Beta'},
+      },
+    ];
+    flow.edges = [{id: 'e1-2', source: 'n1', target: 'n2', label: 'Flow'}];
+    await flow.updateComplete;
+
+    const selectedSpan = flow.shadowRoot?.querySelector(
+      '#lit-flow-state-selected',
+    );
+    const unselectedSpan = flow.shadowRoot?.querySelector(
+      '#lit-flow-state-unselected',
+    );
+    expect(selectedSpan?.textContent?.trim()).toBe('Selected');
+    expect(unselectedSpan?.textContent?.trim()).toBe('Not selected');
+
+    const node1 = flow.shadowRoot?.querySelector(
+      '.xyflow__node[data-id="n1"]',
+    ) as HTMLElement;
+    expect(node1.getAttribute('role')).toBe('group');
+    expect(node1.hasAttribute('aria-selected')).toBe(false);
+    expect(node1.getAttribute('aria-describedby')).toBe(
+      'lit-flow-state-unselected',
+    );
+
+    node1.dispatchEvent(
+      new KeyboardEvent('keydown', {key: 'Enter', bubbles: true}),
+    );
+    await flow.updateComplete;
+    expect(node1.hasAttribute('aria-selected')).toBe(false);
+    expect(node1.getAttribute('aria-describedby')).toBe(
+      'lit-flow-state-selected',
+    );
+
+    const edgeEl = flow.shadowRoot?.querySelector(
+      '.xyflow__edge[data-edge-id="e1-2"]',
+    ) as SVGGElement;
+    expect(edgeEl.getAttribute('role')).toBe('button');
+    expect(edgeEl.hasAttribute('aria-selected')).toBe(false);
+    expect(edgeEl.getAttribute('aria-pressed')).toBe('false');
+
+    edgeEl.dispatchEvent(
+      new KeyboardEvent('keydown', {key: ' ', bubbles: true}),
+    );
+    await flow.updateComplete;
+    expect(edgeEl.hasAttribute('aria-selected')).toBe(false);
+    expect(edgeEl.getAttribute('aria-pressed')).toBe('true');
+  });
+
+  test('exposes toolbar, landmark, edge image, decorative icon, and live status ARIA semantics', async () => {
+    const controls = await fixture<LitControls>(
+      html`<lit-controls></lit-controls>`,
+    );
+    const controlsToolbar =
+      controls.shadowRoot?.querySelector('[role="toolbar"]');
+    expect(controlsToolbar?.getAttribute('aria-label')).toBe('Canvas controls');
+    expect(controlsToolbar?.querySelectorAll('button').length).toBe(6);
+
+    const nodeToolbar = await fixture<
+      HTMLElement & {label: string; updateComplete: Promise<boolean>}
+    >(
+      html`<lit-node-toolbar
+        ><button type="button">Edit</button></lit-node-toolbar
+      >`,
+    );
+    const ntContainer =
+      nodeToolbar.shadowRoot?.querySelector('[role="toolbar"]');
+    expect(ntContainer?.getAttribute('aria-label')).toBe('Node actions');
+    nodeToolbar.label = 'Custom actions';
+    await nodeToolbar.updateComplete;
+    expect(ntContainer?.getAttribute('aria-label')).toBe('Custom actions');
+
+    const edge = await fixture<
+      HTMLElement & {
+        label: string;
+        selected: boolean;
+        updateComplete: Promise<boolean>;
+      }
+    >(html`<lit-edge label="Primary" .selected="${true}"></lit-edge>`);
+    const edgeGroup = edge.shadowRoot?.querySelector('g[role="img"]');
+    expect(edgeGroup?.getAttribute('aria-label')).toBe(
+      'Edge Primary (selected)',
+    );
+    expect(edgeGroup?.querySelector('title')?.textContent).toBe(
+      'Edge Primary (selected)',
+    );
+
+    const sidebar = await fixture<HTMLElement>(
+      html`<lit-sidebar></lit-sidebar>`,
+    );
+    const aside = sidebar.shadowRoot?.querySelector('aside');
+    const heading = sidebar.shadowRoot?.querySelector('h2#sidebar-title');
+    expect(aside?.getAttribute('aria-labelledby')).toBe('sidebar-title');
+    expect(heading?.textContent?.trim()).toBe('Node Palette');
+
+    const chiclet = await fixture<HTMLElement>(
+      html`<lit-chiclet label="Prompt" value="Hello" icon="✨"></lit-chiclet>`,
+    );
+    const chicletIcon = chiclet.shadowRoot?.querySelector('.icon');
+    expect(chicletIcon?.getAttribute('aria-hidden')).toBe('true');
+
+    const imageNode = await fixture<
+      HTMLElement & {status: string; updateComplete: Promise<boolean>}
+    >(html`<lit-gemini-image-node></lit-gemini-image-node>`);
+    const emojiSpan = Array.from(imageNode.querySelectorAll('span')).find((s) =>
+      s.textContent?.includes('🖼️'),
+    );
+    expect(emojiSpan?.getAttribute('aria-hidden')).toBe('true');
+    const statusRegion = imageNode.querySelector('[role="status"]');
+    expect(statusRegion?.getAttribute('aria-live')).toBe('polite');
+    expect(statusRegion?.textContent).toContain('No image generated');
+    imageNode.status = 'loading';
+    await imageNode.updateComplete;
+    expect(statusRegion?.textContent).toContain('Generating...');
+  });
+
   test('propagates panZoom to controls and minimap without change-in-update warnings', async () => {
     const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
     try {
@@ -2211,9 +2375,9 @@ describe('applyNodeChanges, applyEdgeChanges, snapToGrid, and selection', () => 
         .shadowRoot!.querySelector('.xyflow__edge[data-edge-id="e1-2"]')
         ?.classList.contains('reconnecting'),
     ).toBe(false);
-    expect(flow.shadowRoot!.querySelector('.sr-only')?.textContent).toContain(
-      'Reconnected edge e1-2',
-    );
+    expect(
+      flow.shadowRoot!.querySelector('[aria-live="polite"]')?.textContent,
+    ).toContain('Reconnected edge e1-2');
 
     // 2. Rewire source from node 1 to node 4
     hitEl = sourceHandle4;
@@ -2340,9 +2504,9 @@ describe('applyNodeChanges, applyEdgeChanges, snapToGrid, and selection', () => 
     expect(
       flow.shadowRoot!.querySelector('.xyflow__connection-path'),
     ).toBeNull();
-    expect(flow.shadowRoot!.querySelector('.sr-only')?.textContent).toContain(
-      'Reconnection cancelled',
-    );
+    expect(
+      flow.shadowRoot!.querySelector('[aria-live="polite"]')?.textContent,
+    ).toContain('Reconnection cancelled');
   });
 
   test('respects isValidConnection during reconnection and emits connect-invalid when validation fails', async () => {

@@ -114,4 +114,30 @@ describe('LitSchemaNode', () => {
     await el.updateComplete;
     expect(el.querySelector('.status-pill')).toBeNull();
   });
+
+  test('mounts persistent live status region and hides decorative status symbols', async () => {
+    const el = await fixture<LitSchemaNode>(html`
+      <lit-schema-node></lit-schema-node>
+    `);
+    const statusRegion = el.querySelector('.status-region');
+    expect(statusRegion).not.toBeNull();
+    expect(statusRegion?.getAttribute('role')).toBe('status');
+    expect(statusRegion?.getAttribute('aria-live')).toBe('polite');
+
+    el.status = 'working';
+    await el.updateComplete;
+    expect(statusRegion?.getAttribute('role')).toBe('status');
+    expect(
+      statusRegion?.querySelector('.status-pill [aria-hidden="true"]')
+        ?.textContent,
+    ).toBe('⏳');
+
+    el.status = 'error';
+    await el.updateComplete;
+    expect(statusRegion?.getAttribute('role')).toBe('alert');
+    expect(
+      statusRegion?.querySelector('.status-pill [aria-hidden="true"]')
+        ?.textContent,
+    ).toBe('⚠');
+  });
 });

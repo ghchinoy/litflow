@@ -27,6 +27,12 @@ export class LitControls extends (
         var(--lit-flow-controls-border, var(--md-sys-color-outline-variant));
     }
 
+    .controls-toolbar {
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+    }
+
     button {
       width: 32px;
       height: 32px;
@@ -172,114 +178,120 @@ export class LitControls extends (
     const isSelectMode = this.selectionMode === 'select';
 
     return html`
-      <button
-        type="button"
-        @click="${this._zoomIn}"
-        title="Zoom In"
-        aria-label="Zoom In"
-      >
-        <svg viewBox="0 0 24 24" aria-hidden="true">
-          <path d="M19 13h-6v6h-2v-6H5v-2h6V5h2v6h6v2z" />
-        </svg>
-      </button>
-      <button
-        type="button"
-        class="zoom-readout"
-        @click="${this._resetZoom}"
-        title="Reset zoom to 100%"
-        aria-label="Reset zoom to 100% (currently ${zoomPercent}%)"
-      >
-        ${zoomPercent}%
-      </button>
-      <button
-        type="button"
-        @click="${this._zoomOut}"
-        title="Zoom Out"
-        aria-label="Zoom Out"
-      >
-        <svg viewBox="0 0 24 24" aria-hidden="true">
-          <path d="M19 13H5v-2h14v2z" />
-        </svg>
-      </button>
-      <button
-        type="button"
-        @click="${this._fitView}"
-        title="Fit View"
-        aria-label="Fit View"
-      >
-        <svg viewBox="0 0 24 24" aria-hidden="true">
-          <path
-            d="M6 16h12V8H6v8zm2-6h8v4H8v-4zM4 4h16v16H4V4zm2 2v12h12V6H6z"
-          />
-        </svg>
-      </button>
-      <div class="divider" role="separator"></div>
-      <button
-        type="button"
-        class="mode-toggle"
-        @click="${this._toggleSelectionMode}"
-        aria-pressed="${isSelectMode ? 'true' : 'false'}"
-        title="${isSelectMode ? 'Switch to Pan Mode' : 'Switch to Select Mode'}"
-        aria-label="${
-          isSelectMode ? 'Switch to Pan Mode' : 'Switch to Select Mode'
-        }"
-      >
-        ${
-          isSelectMode
-            ? html`<svg
-                viewBox="0 0 24 24"
-                aria-hidden="true"
-                style="fill: none; stroke: currentColor; stroke-width: 2;"
-              >
-                <rect
-                  x="4"
-                  y="4"
-                  width="16"
-                  height="16"
-                  rx="2"
-                  stroke-dasharray="3 2"
-                />
-              </svg>`
-            : html`<svg
-                viewBox="0 0 24 24"
-                aria-hidden="true"
-                style="fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round;"
-              >
-                <path d="M12 3v18M3 12h18" />
-                <path d="M9 6l3-3 3 3M9 18l3 3 3-3M6 9l-3 3 3 3M18 9l3 3-3 3" />
-              </svg>`
-        }
-      </button>
-      <button
-        type="button"
-        class="lock-toggle"
-        @click="${this._toggleLock}"
-        aria-pressed="${this.locked ? 'true' : 'false'}"
-        title="${this.locked ? 'Unlock Interactivity' : 'Lock Interactivity'}"
-        aria-label="${
-          this.locked ? 'Unlock Interactivity' : 'Lock Interactivity'
-        }"
-      >
-        ${
-          this.locked
-            ? html`<svg
-                viewBox="0 0 24 24"
-                aria-hidden="true"
-                style="fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round;"
-              >
-                <rect x="5" y="11" width="14" height="10" rx="2" />
-                <path d="M8 11V7a4 4 0 0 1 8 0v4" />
-              </svg>`
-            : html`<svg
-                viewBox="0 0 24 24"
-                aria-hidden="true"
-                style="fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round;"
-              >
-                <rect x="5" y="11" width="14" height="10" rx="2" />
-                <path d="M8 11V7a4 4 0 0 1 7.5-1.9" />
-              </svg>`
-        }
-      </button>
+      <div class="controls-toolbar" role="toolbar" aria-label="Canvas controls">
+        <button
+          type="button"
+          @click="${this._zoomIn}"
+          title="Zoom In"
+          aria-label="Zoom In"
+        >
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M19 13h-6v6h-2v-6H5v-2h6V5h2v6h6v2z" />
+          </svg>
+        </button>
+        <button
+          type="button"
+          class="zoom-readout"
+          @click="${this._resetZoom}"
+          title="Reset zoom to 100%"
+          aria-label="Reset zoom to 100% (currently ${zoomPercent}%)"
+        >
+          ${zoomPercent}%
+        </button>
+        <button
+          type="button"
+          @click="${this._zoomOut}"
+          title="Zoom Out"
+          aria-label="Zoom Out"
+        >
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M19 13H5v-2h14v2z" />
+          </svg>
+        </button>
+        <button
+          type="button"
+          @click="${this._fitView}"
+          title="Fit View"
+          aria-label="Fit View"
+        >
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <path
+              d="M6 16h12V8H6v8zm2-6h8v4H8v-4zM4 4h16v16H4V4zm2 2v12h12V6H6z"
+            />
+          </svg>
+        </button>
+        <div class="divider" role="separator"></div>
+        <button
+          type="button"
+          class="mode-toggle"
+          @click="${this._toggleSelectionMode}"
+          aria-pressed="${isSelectMode ? 'true' : 'false'}"
+          title="${
+            isSelectMode ? 'Switch to Pan Mode' : 'Switch to Select Mode'
+          }"
+          aria-label="${
+            isSelectMode ? 'Switch to Pan Mode' : 'Switch to Select Mode'
+          }"
+        >
+          ${
+            isSelectMode
+              ? html`<svg
+                  viewBox="0 0 24 24"
+                  aria-hidden="true"
+                  style="fill: none; stroke: currentColor; stroke-width: 2;"
+                >
+                  <rect
+                    x="4"
+                    y="4"
+                    width="16"
+                    height="16"
+                    rx="2"
+                    stroke-dasharray="3 2"
+                  />
+                </svg>`
+              : html`<svg
+                  viewBox="0 0 24 24"
+                  aria-hidden="true"
+                  style="fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round;"
+                >
+                  <path d="M12 3v18M3 12h18" />
+                  <path
+                    d="M9 6l3-3 3 3M9 18l3 3 3-3M6 9l-3 3 3 3M18 9l3 3-3 3"
+                  />
+                </svg>`
+          }
+        </button>
+        <button
+          type="button"
+          class="lock-toggle"
+          @click="${this._toggleLock}"
+          aria-pressed="${this.locked ? 'true' : 'false'}"
+          title="${this.locked ? 'Unlock Interactivity' : 'Lock Interactivity'}"
+          aria-label="${
+            this.locked ? 'Unlock Interactivity' : 'Lock Interactivity'
+          }"
+        >
+          ${
+            this.locked
+              ? html`<svg
+                  viewBox="0 0 24 24"
+                  aria-hidden="true"
+                  style="fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round;"
+                >
+                  <rect x="5" y="11" width="14" height="10" rx="2" />
+                  <path d="M8 11V7a4 4 0 0 1 8 0v4" />
+                </svg>`
+              : html`<svg
+                  viewBox="0 0 24 24"
+                  aria-hidden="true"
+                  style="fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round;"
+                >
+                  <rect x="5" y="11" width="14" height="10" rx="2" />
+                  <path d="M8 11V7a4 4 0 0 1 7.5-1.9" />
+                </svg>`
+          }
+        </button>
+      </div>
     `;
   }
 }

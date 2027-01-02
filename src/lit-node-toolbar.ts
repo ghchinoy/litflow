@@ -1,5 +1,5 @@
 import {LitElement, html, css} from 'lit';
-import {customElement} from 'lit/decorators.js';
+import {customElement, property} from 'lit/decorators.js';
 
 @customElement('lit-node-toolbar')
 export class LitNodeToolbar extends LitElement {
@@ -13,6 +13,12 @@ export class LitNodeToolbar extends LitElement {
       border-radius: var(--md-sys-shape-corner-small);
       box-shadow: var(--md-sys-elevation-2);
       pointer-events: all;
+    }
+
+    .toolbar {
+      display: flex;
+      gap: 4px;
+      align-items: center;
     }
 
     ::slotted(button) {
@@ -32,7 +38,18 @@ export class LitNodeToolbar extends LitElement {
     }
   `;
 
+  @property({type: String})
+  label = 'Node actions';
+
   render() {
-    return html`<slot></slot>`;
+    return html`
+      <div
+        class="toolbar"
+        role="toolbar"
+        aria-label="${this.label || 'Node actions'}"
+      >
+        <slot></slot>
+      </div>
+    `;
   }
 }

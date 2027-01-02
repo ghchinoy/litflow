@@ -166,8 +166,13 @@ export class LitSchemaNode extends LitElement {
           pointer-events: none;
         }
 
-        lit-schema-node .status-pill {
+        lit-schema-node .status-region {
           margin-left: auto;
+          display: inline-flex;
+          align-items: center;
+        }
+
+        lit-schema-node .status-pill {
           font-size: 10px;
           font-weight: 600;
           padding: 2px 6px;
@@ -193,19 +198,26 @@ export class LitSchemaNode extends LitElement {
         <div class="header">
           <span class="icon" aria-hidden="true">🧩</span>
           <span>${this.data?.label || this.label}</span>
-          ${
-            this.status !== 'idle'
-              ? html`<span class="status-pill ${this.status}"
-                  >${
-                    this.status === 'working'
-                      ? '⏳ Running'
-                      : this.status === 'success'
-                        ? '✓ Done'
-                        : '⚠ Error'
-                  }</span
-                >`
-              : ''
-          }
+          <span
+            class="status-region"
+            role="${this.status === 'error' ? 'alert' : 'status'}"
+            aria-live="${this.status === 'error' ? 'assertive' : 'polite'}"
+            aria-atomic="true"
+          >
+            ${
+              this.status !== 'idle'
+                ? html`<span class="status-pill ${this.status}"
+                    >${
+                      this.status === 'working'
+                        ? html`<span aria-hidden="true">⏳</span> Running`
+                        : this.status === 'success'
+                          ? html`<span aria-hidden="true">✓</span> Done`
+                          : html`<span aria-hidden="true">⚠</span> Error`
+                    }</span
+                  >`
+                : ''
+            }
+          </span>
         </div>
         <div class="content">
           ${

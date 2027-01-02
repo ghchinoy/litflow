@@ -2451,6 +2451,9 @@ export class LitFlow extends (
         this._resizeObserver?.observe(nodeEl);
         this._dragElements.set(id, nodeEl);
         nodeEl.onclick = (e) => {
+          if (this._isNestedInteractiveEvent(e, nodeEl)) {
+            return;
+          }
           e.stopPropagation();
           this._selectNode(id, e.shiftKey || e.metaKey || e.ctrlKey);
         };
@@ -3144,7 +3147,7 @@ export class LitFlow extends (
               ? `Edge ${edge.label}`
               : `Edge from ${edge.source} to ${edge.target}`
           }"
-          aria-selected="${selected ? 'true' : 'false'}"
+          aria-pressed="${selected ? 'true' : 'false'}"
           @click="${(e: MouseEvent) => {
             e.stopPropagation();
             this._selectEdge(edge.id, e.shiftKey || e.metaKey || e.ctrlKey);
@@ -3201,6 +3204,34 @@ export class LitFlow extends (
     }
 
     return prepared;
+  }
+
+  private _isNestedInteractiveEvent(
+    e: Event,
+    nodeEl: EventTarget | null,
+  ): boolean {
+    const targetEl =
+      (e.composedPath?.()[0] as HTMLElement | undefined) ||
+      (e.target as HTMLElement | null);
+    if (!targetEl || targetEl === nodeEl) return false;
+    if (
+      targetEl instanceof HTMLInputElement ||
+      targetEl instanceof HTMLTextAreaElement ||
+      targetEl instanceof HTMLSelectElement ||
+      targetEl instanceof HTMLButtonElement ||
+      targetEl.isContentEditable
+    ) {
+      return true;
+    }
+    if (targetEl instanceof Element) {
+      const interactiveAncestor = targetEl.closest(
+        'input, textarea, select, button, [contenteditable="true"]',
+      );
+      if (interactiveAncestor && interactiveAncestor !== nodeEl) {
+        return true;
+      }
+    }
+    return false;
   }
 
   private _isPaneClick(target: EventTarget | null): boolean {
@@ -4281,7 +4312,11 @@ export class LitFlow extends (
                       ? `Node ${(node.data as any).label}`
                       : `Node ${node.id}`
                   }"
-                  aria-selected="${node.selected ? 'true' : 'false'}"
+                  aria-describedby="${
+                    node.selected
+                      ? 'lit-flow-state-selected'
+                      : 'lit-flow-state-unselected'
+                  }"
                   .nodeId="${node.id}"
                   style="${styleMap(nodeStyle)}"
                   .data="${node.data}"
@@ -4293,18 +4328,7 @@ export class LitFlow extends (
                   .orientation="${orientation}"
                   @keydown="${(e: KeyboardEvent) => {
                     if (e.key !== 'Enter' && e.key !== ' ') return;
-                    const activeEl =
-                      (e.composedPath?.()[0] as HTMLElement | undefined) ||
-                      (e.target as HTMLElement | null);
-                    if (
-                      activeEl !== e.currentTarget &&
-                      (activeEl instanceof HTMLInputElement ||
-                        activeEl instanceof HTMLTextAreaElement ||
-                        activeEl instanceof HTMLSelectElement ||
-                        activeEl instanceof HTMLButtonElement ||
-                        activeEl?.isContentEditable ||
-                        activeEl?.getAttribute?.('contenteditable') === 'true')
-                    ) {
+                    if (this._isNestedInteractiveEvent(e, e.currentTarget)) {
                       return;
                     }
                     e.preventDefault();
@@ -4472,6 +4496,8 @@ export class LitFlow extends (
               `
             : ''
         }
+        <span id="lit-flow-state-selected" class="sr-only">Selected</span>
+        <span id="lit-flow-state-unselected" class="sr-only">Not selected</span>
         <div class="sr-only" aria-live="polite" aria-atomic="true">
           ${this._liveAnnouncement}
         </div>

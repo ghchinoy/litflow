@@ -80,6 +80,8 @@ export class GroupNode extends LitElement {
             ${this.data.label}
           </div>
           <button
+            type="button"
+            aria-expanded="${this.collapsed ? 'false' : 'true'}"
             @click="${this._toggleCollapse}"
             style="font-size: 10px; cursor: pointer; padding: 2px 8px; border-radius: 4px; border: 1px solid #ccc; background: white;"
           >
