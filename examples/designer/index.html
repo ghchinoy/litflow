@@ -793,44 +793,6 @@
     </aside>
 
     <main class="canvas-pane" aria-label="Graph Canvas">
-      <div class="canvas-toolbar" role="toolbar" aria-label="Canvas Actions">
-        <button
-          type="button"
-          id="toggle-palette"
-          class="drawer-toggle"
-          aria-expanded="true"
-          aria-controls="palette-pane"
-        >Palette</button>
-        <button
-          type="button"
-          id="toggle-inspector"
-          class="drawer-toggle"
-          aria-expanded="true"
-          aria-controls="inspector-pane"
-        >Inspector</button>
-        <span class="toolbar-divider" aria-hidden="true"></span>
-        <div class="mode-toggle-group" role="group" aria-label="Canvas Drag Mode">
-          <button
-            type="button"
-            id="mode-select"
-            class="mode-toggle"
-            aria-pressed="true"
-            title="Select mode: drag canvas to marquee-select nodes"
-          >Select</button>
-          <button
-            type="button"
-            id="mode-pan"
-            class="mode-toggle"
-            aria-pressed="false"
-            title="Pan mode: drag canvas to pan viewport"
-          >Pan</button>
-        </div>
-        <span class="toolbar-divider" aria-hidden="true"></span>
-        <button type="button" id="action-delete" class="danger" disabled>Delete Selected</button>
-        <button type="button" id="action-help">Help / Shortcuts</button>
-        <span class="toolbar-divider" aria-hidden="true"></span>
-        <button type="button" id="action-clear" class="danger danger-clear">Clear Graph</button>
-      </div>
       <lit-flow
         id="flow"
         show-controls
@@ -856,6 +818,23 @@
               aria-expanded="true"
               aria-controls="inspector-pane"
             >Inspector</button>
+            <span class="toolbar-divider" aria-hidden="true"></span>
+            <div class="mode-toggle-group" role="group" aria-label="Canvas Drag Mode">
+              <button
+                type="button"
+                id="mode-select"
+                class="mode-toggle"
+                aria-pressed="true"
+                title="Select mode: drag canvas to marquee-select nodes"
+              >Select</button>
+              <button
+                type="button"
+                id="mode-pan"
+                class="mode-toggle"
+                aria-pressed="false"
+                title="Pan mode: drag canvas to pan viewport"
+              >Pan</button>
+            </div>
             <span class="toolbar-divider" aria-hidden="true"></span>
             <button type="button" id="action-delete" class="danger" disabled>Delete Selected</button>
             <button type="button" id="action-help">Help / Shortcuts</button>
