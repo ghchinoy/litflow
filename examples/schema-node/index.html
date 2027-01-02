@@ -4,26 +4,33 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>LitFlow - Schema Node</title>
+  <link rel="icon" href="../shared/favicon.svg" type="image/svg+xml" />
+  <link rel="stylesheet" href="../shared/example-base.css" />
+  <link rel="stylesheet" href="../shared-ui.css" />
   <style>
-    body, html { margin: 0; padding: 0; font-family: sans-serif; height: 100vh; width: 100vw; overflow: hidden; }
-    #app { display: flex; flex-direction: column; width: 100vw; height: 100vh; }
-    .toolbar { padding: 10px 16px; background: #fff; border-bottom: 1px solid #ccc; display: flex; align-items: center; gap: 16px; z-index: 20; }
-    .back-link { text-decoration: none; color: #333; font-size: 14px; font-weight: bold; }
-    .info { font-size: 13px; color: #666; }
-    .flow-container { flex-grow: 1; position: relative; }
+    .info { font-size: 12.5px; color: var(--example-text-muted); }
+    #run-btn {
+      padding: 5px 12px;
+      background: var(--example-btn-primary-bg);
+      color: var(--example-btn-primary-text);
+      border: none;
+      border-radius: 6px;
+      font-family: inherit;
+      font-size: 12.5px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    #run-btn:hover { background: var(--example-btn-primary-hover-bg); }
     lit-flow { width: 100%; height: 100%; }
   </style>
+  <script type="module" src="../shared/example-shell.js"></script>
 </head>
 <body>
   <div id="app">
-    <div class="toolbar">
-      <a href="../index.html" class="back-link">← Back to Examples</a>
-      <div class="info">JSON Schema nodes with live execution simulation.</div>
-      <span style="flex-grow: 1"></span>
-      <button id="run-btn" style="padding: 8px 16px; background: #005ac1; color: white; border: none; border-radius: 4px; cursor: pointer;">
-        Run Flow
-      </button>
-    </div>
+    <litflow-example-shell>
+      <span slot="controls" class="info">JSON Schema nodes with live execution simulation.</span>
+      <button slot="controls" id="run-btn" type="button">Run Flow</button>
+    </litflow-example-shell>
     <div class="flow-container">
       <lit-flow id="flow" layout-direction="LR" show-controls show-minimap auto-fit></lit-flow>
     </div>

@@ -4,67 +4,42 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>Overview - LitFlow</title>
+    <link rel="icon" href="../shared/favicon.svg" type="image/svg+xml" />
+    <link rel="stylesheet" href="../shared/example-base.css" />
     <style>
-      body, html {
-        margin: 0;
-        padding: 0;
-        width: 100%;
-        height: 100%;
-        overflow: hidden;
-        font-family: var(--md-sys-typescale-body-medium-font, sans-serif);
-      }
-      #app {
-        width: 100vw;
-        height: 100vh;
-        display: flex;
-        flex-direction: column;
-      }
-      .toolbar {
-        padding: 8px 16px;
-        background: #fff;
-        border-bottom: 1px solid #ccc;
-        display: flex;
-        align-items: center;
-        gap: 16px;
-        z-index: 20;
-      }
       .main-content {
         flex-grow: 1;
         display: flex;
         overflow: hidden;
+        min-height: 0;
       }
-      .flow-container {
-        flex-grow: 1;
-        position: relative;
-      }
-      .back-link {
+      .overview-toggles {
         display: flex;
         align-items: center;
-        text-decoration: none;
-        color: #333;
-        font-size: 14px;
-        font-weight: bold;
+        gap: 12px;
+        font-size: 12.5px;
+        flex-wrap: wrap;
       }
-      .title {
-        font-size: 18px;
-        font-weight: 500;
-        color: var(--md-sys-color-primary);
+      .overview-toggles label {
+        display: inline-flex;
+        align-items: center;
+        gap: 4px;
+        cursor: pointer;
+        white-space: nowrap;
       }
     </style>
     <link rel="stylesheet" href="../shared/responsive.css" />
+    <script type="module" src="../shared/example-shell.js"></script>
   </head>
   <body>
     <div id="app">
-      <div class="toolbar">
-        <a href="../index.html" class="back-link">← Back</a>
-        <div class="title">LitFlow Overview</div>
-        <span style="flex-grow: 1"></span>
-        <div style="display: flex; align-items: center; gap: 15px; font-size: 12px;">
+      <litflow-example-shell>
+        <div slot="controls" class="overview-toggles">
           <label><input type="checkbox" id="toggle-controls" checked> Controls</label>
           <label><input type="checkbox" id="toggle-minimap" checked> MiniMap</label>
           <label><input type="checkbox" id="toggle-grid" checked> Grid</label>
         </div>
-      </div>
+      </litflow-example-shell>
       <div class="main-content">
         <lit-sidebar id="overview-sidebar"></lit-sidebar>
         <div class="flow-container">

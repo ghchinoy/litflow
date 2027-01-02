@@ -4,55 +4,39 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>Zero-Config Automatic Layout - LitFlow</title>
+    <link rel="icon" href="../shared/favicon.svg" type="image/svg+xml" />
+    <link rel="stylesheet" href="../shared/example-base.css" />
     <style>
-      body, html {
-        margin: 0;
-        padding: 0;
-        width: 100%;
-        height: 100%;
-        overflow: hidden;
-        font-family: sans-serif;
-      }
-      #app {
-        width: 100vw;
-        height: 100vh;
+      .controls {
         display: flex;
-        flex-direction: column;
-      }
-      .toolbar {
-        padding: 10px;
-        background: #fff;
-        border-bottom: 1px solid #ccc;
-        display: flex;
+        align-items: center;
         gap: 10px;
-        z-index: 20;
+        flex-wrap: wrap;
+        font-size: 12.5px;
+      }
+      .controls label {
+        display: inline-flex;
         align-items: center;
+        gap: 5px;
       }
-      .flow-container {
-        flex-grow: 1;
-        position: relative;
-      }
-      .back-link {
-        display: flex;
-        align-items: center;
-        text-decoration: none;
-        color: #333;
-        font-size: 14px;
-        font-weight: bold;
-        padding: 0 10px;
-      }
-      .info {
-        font-size: 14px;
-        color: #666;
+      .controls select {
+        height: 28px;
+        padding: 0 8px;
+        border-radius: 6px;
+        border: 1px solid var(--example-border-strong);
+        background: var(--example-surface-control);
+        color: var(--example-text);
+        font-family: inherit;
+        font-size: 12.5px;
       }
     </style>
+    <script type="module" src="../shared/example-shell.js"></script>
   </head>
   <body>
     <div id="app">
-      <div class="toolbar">
-        <a href="../index.html" class="back-link">← Back to Examples</a>
-        <div class="controls">
-          <label>Strategy: 
+      <litflow-example-shell>
+        <div slot="controls" class="controls">
+          <label>Strategy:
             <select id="strategy">
               <option value="hierarchical">Hierarchical (Dagre)</option>
               <option value="organic">Organic (D3-Force)</option>
@@ -63,8 +47,7 @@
             <input type="checkbox" id="autofit" checked> Auto-Fit
           </label>
         </div>
-        <div class="info">Demonstrates automatic layout from topological data.</div>
-      </div>
+      </litflow-example-shell>
       <div class="flow-container">
         <lit-flow id="my-flow" layout-enabled auto-fit show-controls></lit-flow>
       </div>
