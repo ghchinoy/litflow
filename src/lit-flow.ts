@@ -7094,12 +7094,28 @@ export class LitFlow extends (
 
     const path =
       typeof e.composedPath === 'function' ? e.composedPath() : [e.target];
-    if (!path.includes(this._viewport)) return;
-
-    const nodeEl = path.find(
+    let nodeEl = path.find(
       (el): el is HTMLElement =>
         el instanceof HTMLElement && el.classList.contains('xyflow__node'),
     );
+    let portalToolbarEl: HTMLElement | null = null;
+
+    if (!path.includes(this._viewport)) {
+      for (const toolbar of this._nodeToolbars) {
+        const portal = toolbar._getPortalElement();
+        if (portal && path.includes(portal)) {
+          portalToolbarEl = portal;
+          const targetId = toolbar._getResolvedNodeIds()[0];
+          if (targetId && this.shadowRoot) {
+            nodeEl = Array.from(
+              this.shadowRoot.querySelectorAll<HTMLElement>('.xyflow__node'),
+            ).find((el) => el.dataset.id === targetId);
+          }
+          break;
+        }
+      }
+      if (!nodeEl) return;
+    }
     if (!nodeEl) return;
 
     const rendererRect = this._renderer.getBoundingClientRect();
@@ -7131,11 +7147,28 @@ export class LitFlow extends (
       includeRect(focusedEl.getBoundingClientRect());
     }
 
-    const toolbarEl = nodeEl.querySelector<HTMLElement>(
-      "lit-node-toolbar[slot='toolbar']",
-    );
-    if (toolbarEl) {
-      includeRect(toolbarEl.getBoundingClientRect());
+    if (portalToolbarEl) {
+      includeRect(portalToolbarEl.getBoundingClientRect());
+    } else {
+      const toolbarEl = nodeEl.querySelector<HTMLElement>(
+        "lit-node-toolbar[slot='toolbar']",
+      );
+      if (toolbarEl) {
+        includeRect(toolbarEl.getBoundingClientRect());
+      }
+      const nodeId = nodeEl.dataset.id;
+      if (nodeId) {
+        for (const toolbar of this._nodeToolbars) {
+          const portal = toolbar._getPortalElement();
+          if (
+            portal &&
+            portal.style.display !== 'none' &&
+            toolbar._getResolvedNodeIds().includes(nodeId)
+          ) {
+            includeRect(portal.getBoundingClientRect());
+          }
+        }
+      }
     }
 
     const overlays = this._getOverlayBoxes();
