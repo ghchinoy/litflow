@@ -1,0 +1,406 @@
+<!DOCTYPE html>
+<!--
+  Causal Encryption 3-Level Nested DAG Example for LitFlow
+  Inspired by Ink & Switch's Keyhive Causal Encryption design:
+  https://github.com/inkandswitch/keyhive/blob/main/design/causal_encryption.md
+  Demonstrates built-in <lit-group-node>, recursive 3-level collapse/expand,
+  non-mutating cross-boundary edge proxying, and recursive expandParent auto-sizing.
+-->
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Causal Encryption (Keyhive) - LitFlow</title>
+    <style>
+      body, html {
+        margin: 0;
+        padding: 0;
+        width: 100%;
+        height: 100%;
+        overflow: hidden;
+        font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+        color: #0f172a;
+      }
+      #app {
+        width: 100vw;
+        height: 100vh;
+        display: flex;
+        flex-direction: column;
+      }
+      .toolbar {
+        padding: 10px 16px;
+        background: #ffffff;
+        border-bottom: 1px solid #e2e8f0;
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        z-index: 20;
+        flex-wrap: wrap;
+      }
+      .back-link {
+        text-decoration: none;
+        color: #1d4ed8;
+        font-size: 14px;
+        font-weight: 600;
+      }
+      .title-block {
+        display: flex;
+        flex-direction: column;
+        gap: 2px;
+      }
+      .title-block h1 {
+        margin: 0;
+        font-size: 15px;
+        font-weight: 700;
+        color: #0f172a;
+      }
+      .attribution {
+        font-size: 12px;
+        color: #475569;
+      }
+      .attribution a {
+        color: #1d4ed8;
+        text-decoration: none;
+        font-weight: 500;
+      }
+      .attribution a:hover {
+        text-decoration: underline;
+      }
+      .actions {
+        margin-left: auto;
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        flex-wrap: wrap;
+      }
+      .btn {
+        padding: 6px 12px;
+        border-radius: 6px;
+        border: 1px solid #cbd5e1;
+        background: #f8fafc;
+        color: #0f172a;
+        font-size: 12px;
+        font-weight: 600;
+        cursor: pointer;
+      }
+      .btn:hover {
+        background: #e2e8f0;
+      }
+      .status-pill {
+        font-size: 11px;
+        font-weight: 600;
+        padding: 4px 10px;
+        border-radius: 999px;
+        background: #ecfdf5;
+        color: #065f46;
+        border: 1px solid #a7f3d0;
+      }
+      .flow-container {
+        flex-grow: 1;
+        position: relative;
+      }
+      .legend {
+        position: absolute;
+        left: 112px;
+        bottom: 16px;
+        background: rgba(255, 255, 255, 0.96);
+        border: 1px solid #e2e8f0;
+        border-radius: 10px;
+        padding: 10px 14px;
+        box-shadow: 0 4px 12px rgba(15, 23, 42, 0.08);
+        font-size: 12px;
+        line-height: 1.45;
+        max-width: 340px;
+        z-index: 10;
+      }
+      .legend strong {
+        color: #0f172a;
+      }
+    </style>
+  </head>
+  <body>
+    <div id="app">
+      <div class="toolbar">
+        <a href="../index.html" class="back-link">← Examples</a>
+        <div class="title-block">
+          <h1>Causal Encryption DAG (3-Level Nested Groups)</h1>
+          <div class="attribution">
+            Inspired by
+            <a href="https://www.inkandswitch.com/" target="_blank" rel="noopener noreferrer">Ink &amp; Switch</a>
+            and the
+            <a href="https://github.com/inkandswitch/keyhive/blob/main/design/causal_encryption.md" target="_blank" rel="noopener noreferrer">Keyhive Causal Encryption</a>
+            specification (<code>design/causal_encryption.md</code>).
+          </div>
+        </div>
+        <div class="actions">
+          <span id="edge-integrity" class="status-pill">Edges intact (0 mutations)</span>
+          <button id="toggle-block-3" class="btn" type="button">Toggle Block 3</button>
+          <button id="collapse-all" class="btn" type="button">Collapse All</button>
+          <button id="expand-all" class="btn" type="button">Expand All</button>
+        </div>
+      </div>
+      <div class="flow-container">
+        <lit-flow
+          id="causal-flow"
+          layout-direction="LR"
+          show-controls
+          show-minimap
+          auto-fit
+        ></lit-flow>
+        <div class="legend">
+          <strong>Progressive Reveal &amp; Auto-Sizing:</strong><br />
+          Nesting: <code>Block → Ancestors → Ancestor → Pointer / Key</code>.<br />
+          Click <em>Expand</em> on locked <strong>Block 3</strong> to reveal nested containers level by level, or drag any inner node outward to trigger recursive <code>expandParent</code>.
+        </div>
+      </div>
+    </div>
+    <script type="module">
+      import '../../src/index.ts';
+
+      const flow = document.getElementById('causal-flow');
+
+      const initialNodes = [
+        // Block 1 (Genesis)
+        {
+          id: 'block-1',
+          type: 'group',
+          data: {
+            label: 'Block 1 (Genesis)',
+            collapsedLabel: 'Genesis block collapsed',
+          },
+          collapsed: false,
+          collapsedSize: { width: 220, height: 92 },
+          expandParent: true,
+          parentPadding: { top: 48, right: 20, bottom: 20, left: 20 },
+          position: { x: 40, y: 110 },
+          width: 240,
+          height: 224,
+          zIndex: 0,
+        },
+        {
+          id: 'b1-payload',
+          data: { label: 'Payload', supportingText: '"Init doc"' },
+          position: { x: 30, y: 54 },
+          width: 180,
+          height: 62,
+          parentId: 'block-1',
+          expandParent: true,
+          zIndex: 1,
+        },
+        {
+          id: 'b1-key',
+          data: { label: 'SymKey K1', supportingText: 'Root epoch key' },
+          position: { x: 30, y: 138 },
+          width: 180,
+          height: 62,
+          parentId: 'block-1',
+          expandParent: true,
+          zIndex: 1,
+        },
+
+        // Block 2 (Edit) — 3-level nested container (Block -> Ancestors -> Ancestor -> Pointer/Key)
+        {
+          id: 'block-2',
+          type: 'group',
+          data: {
+            label: 'Block 2 (Edit)',
+            collapsedLabel: 'Block 2 collapsed (3 levels hidden)',
+          },
+          collapsed: false,
+          collapsedSize: { width: 230, height: 92 },
+          expandParent: true,
+          parentPadding: { top: 48, right: 20, bottom: 20, left: 20 },
+          position: { x: 380, y: 40 },
+          width: 472,
+          height: 364,
+          zIndex: 0,
+        },
+        {
+          id: 'b2-ancestors',
+          type: 'group',
+          data: {
+            label: 'Ancestors',
+            collapsedLabel: '1 ancestor pointer',
+          },
+          collapsed: false,
+          collapsedSize: { width: 196, height: 78 },
+          expandParent: true,
+          parentPadding: { top: 44, right: 16, bottom: 16, left: 16 },
+          position: { x: 20, y: 52 },
+          width: 232,
+          height: 292,
+          parentId: 'block-2',
+          zIndex: 1,
+        },
+        {
+          id: 'b2-anc-1',
+          type: 'group',
+          data: {
+            label: 'Ancestor 1',
+            collapsedLabel: 'Ptr + Key K1',
+          },
+          collapsed: false,
+          collapsedSize: { width: 176, height: 72 },
+          expandParent: true,
+          parentPadding: { top: 44, right: 14, bottom: 14, left: 14 },
+          position: { x: 16, y: 48 },
+          width: 200,
+          height: 224,
+          parentId: 'b2-ancestors',
+          zIndex: 2,
+        },
+        {
+          id: 'b2-ptr-1',
+          data: { label: 'Pointer', supportingText: 'Hash → Block 1' },
+          position: { x: 14, y: 48 },
+          width: 172,
+          height: 62,
+          parentId: 'b2-anc-1',
+          expandParent: true,
+          zIndex: 3,
+        },
+        {
+          id: 'b2-key-1',
+          data: { label: 'Key', supportingText: 'Wrapped K1' },
+          position: { x: 14, y: 136 },
+          width: 172,
+          height: 62,
+          parentId: 'b2-anc-1',
+          expandParent: true,
+          zIndex: 3,
+        },
+        {
+          id: 'b2-payload',
+          data: { label: 'Payload', supportingText: '"Add section"' },
+          position: { x: 276, y: 160 },
+          width: 176,
+          height: 64,
+          parentId: 'block-2',
+          expandParent: true,
+          zIndex: 1,
+        },
+
+        // Block 3 (Merge — starts locked/collapsed for progressive reveal)
+        {
+          id: 'block-3',
+          type: 'group',
+          data: {
+            label: 'Block 3 (Locked)',
+            collapsedLabel: 'Locked — click Expand to reveal',
+          },
+          collapsed: true,
+          collapsedSize: { width: 240, height: 96 },
+          expandParent: true,
+          parentPadding: { top: 48, right: 20, bottom: 20, left: 20 },
+          position: { x: 960, y: 40 },
+          width: 472,
+          height: 364,
+          zIndex: 0,
+        },
+        {
+          id: 'b3-ancestors',
+          type: 'group',
+          data: {
+            label: 'Ancestors',
+            collapsedLabel: '1 ancestor pointer',
+          },
+          collapsed: false,
+          collapsedSize: { width: 196, height: 78 },
+          expandParent: true,
+          parentPadding: { top: 44, right: 16, bottom: 16, left: 16 },
+          position: { x: 20, y: 52 },
+          width: 232,
+          height: 292,
+          parentId: 'block-3',
+          zIndex: 1,
+        },
+        {
+          id: 'b3-anc-2',
+          type: 'group',
+          data: {
+            label: 'Ancestor 2',
+            collapsedLabel: 'Ptr + Key K2',
+          },
+          collapsed: false,
+          collapsedSize: { width: 176, height: 72 },
+          expandParent: true,
+          parentPadding: { top: 44, right: 14, bottom: 14, left: 14 },
+          position: { x: 16, y: 48 },
+          width: 200,
+          height: 224,
+          parentId: 'b3-ancestors',
+          zIndex: 2,
+        },
+        {
+          id: 'b3-ptr-2',
+          data: { label: 'Pointer', supportingText: 'Hash → Block 2' },
+          position: { x: 14, y: 48 },
+          width: 172,
+          height: 62,
+          parentId: 'b3-anc-2',
+          expandParent: true,
+          zIndex: 3,
+        },
+        {
+          id: 'b3-key-2',
+          data: { label: 'Key', supportingText: 'Wrapped K2' },
+          position: { x: 14, y: 136 },
+          width: 172,
+          height: 62,
+          parentId: 'b3-anc-2',
+          expandParent: true,
+          zIndex: 3,
+        },
+        {
+          id: 'b3-payload',
+          data: { label: 'Payload', supportingText: '"Merge edits"' },
+          position: { x: 276, y: 160 },
+          width: 176,
+          height: 64,
+          parentId: 'block-3',
+          expandParent: true,
+          zIndex: 1,
+        },
+      ];
+
+      const initialEdges = [
+        // Internal to Block 1
+        { id: 'e-b1-key-payload', source: 'b1-key', target: 'b1-payload', label: 'decrypts', markerEnd: 'arrowclosed' },
+        // Cross-boundary from Block 2 (depth 3) to Block 1
+        { id: 'e-b1-to-b2-ptr', source: 'b1-payload', target: 'b2-ptr-1', label: 'hash ptr', markerEnd: 'arrowclosed', style: { stroke: '#2563eb' } },
+        { id: 'e-b1-to-b2-key', source: 'b1-key', target: 'b2-key-1', label: 'key chain', markerEnd: 'arrowclosed', style: { stroke: '#7c3aed', strokeDasharray: '4 3' } },
+        // Internal to Block 2
+        { id: 'e-b2-ptr-payload', source: 'b2-ptr-1', target: 'b2-payload', markerEnd: 'arrowclosed' },
+        // Cross-boundary from Block 2 to Block 3 (depth 3) — proxied to Block 3 while locked!
+        { id: 'e-b2-to-b3-ptr', source: 'b2-payload', target: 'b3-ptr-2', label: 'hash ptr', markerEnd: 'arrowclosed', style: { stroke: '#2563eb' } },
+        { id: 'e-b2-to-b3-key', source: 'b2-key-1', target: 'b3-key-2', label: 'key chain', markerEnd: 'arrowclosed', style: { stroke: '#7c3aed', strokeDasharray: '4 3' } },
+        // Internal to Block 3 — hidden while Block 3 is locked!
+        { id: 'e-b3-ptr-payload', source: 'b3-ptr-2', target: 'b3-payload', markerEnd: 'arrowclosed' },
+      ];
+
+      const initialEdgesSnapshot = JSON.stringify(initialEdges);
+      flow.nodes = initialNodes;
+      flow.edges = initialEdges;
+
+      const statusEl = document.getElementById('edge-integrity');
+      flow.addEventListener('group-collapse', () => {
+        queueMicrotask(() => {
+          const intact = JSON.stringify(flow.edges) === initialEdgesSnapshot;
+          statusEl.textContent = intact
+            ? 'Edges intact (0 mutations)'
+            : 'Edge mutation detected!';
+        });
+      });
+
+      document.getElementById('toggle-block-3').addEventListener('click', () => {
+        flow.toggleGroup('block-3');
+      });
+      document.getElementById('collapse-all').addEventListener('click', () => {
+        flow.collapseAllGroups();
+      });
+      document.getElementById('expand-all').addEventListener('click', () => {
+        flow.expandAllGroups();
+      });
+    </script>
+  </body>
+</html>
