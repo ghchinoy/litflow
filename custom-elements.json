@@ -5844,6 +5844,13 @@
               "description": "Dispatched when an existing edge is reconnected to a new handle."
             },
             {
+              "name": "node-resize-start",
+              "type": {
+                "text": "CustomEvent<{nodeId: string, width: number, height: number}>"
+              },
+              "description": "Dispatched when pointer resizing of a node begins."
+            },
+            {
               "name": "node-resize-end",
               "type": {
                 "text": "CustomEvent<{nodeId: string, width: number, height: number}>"

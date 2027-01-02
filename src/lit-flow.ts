@@ -311,6 +311,7 @@ export interface FocusSubgraphOptions {
  * @fires {CustomEvent<Connection>} connect-invalid - Dispatched when a proposed connection is rejected by `isValidConnection`.
  * @fires {CustomEvent<Connection>} connect - Dispatched when a valid new connection between two handles is completed.
  * @fires {CustomEvent<{edge: EdgeBase, oldEdge: EdgeBase, connection: Connection, newEdge: EdgeBase, handleType: 'source' | 'target'}>} reconnect - Dispatched when an existing edge is reconnected to a new handle.
+ * @fires {CustomEvent<{nodeId: string, width: number, height: number}>} node-resize-start - Dispatched when pointer resizing of a node begins.
  * @fires {CustomEvent<{nodeId: string, width: number, height: number}>} node-resize-end - Dispatched when pointer or keyboard resizing of a node finishes.
  * @fires {CustomEvent<{event: MouseEvent | TouchEvent, node: NodeBase, nodes: NodeBase[]}>} node-drag-start - Dispatched when dragging one or more nodes begins.
  * @fires {CustomEvent<{event: MouseEvent | TouchEvent, node: NodeBase, nodes: NodeBase[]}>} node-drag-stop - Dispatched when dragging one or more nodes ends.
@@ -7548,9 +7549,27 @@ export class LitFlow extends SignalLitElement {
       this._resizerSnapshot = this._captureSnapshot();
     }
 
-    this._resizingNodeId = nodeId;
-
     const userNode = this._userNodeMap.get(nodeId) as any;
+    const isResizeStart = this._resizingNodeId !== nodeId;
+    this._resizingNodeId = nodeId;
+    if (isResizeStart) {
+      const startWidth =
+        node.measured.width ??
+        (typeof userNode?.width === 'number' ? userNode.width : 150);
+      const startHeight =
+        node.measured.height ??
+        (typeof userNode?.height === 'number' ? userNode.height : 50);
+      this.dispatchEvent(
+        new CustomEvent('node-resize-start', {
+          detail: {
+            nodeId,
+            width: startWidth,
+            height: startHeight,
+          },
+        }),
+      );
+    }
+
     const domEl = this._dragElements.get(nodeId);
     const zoom = this._state.transform.get()[2] || 1;
     const nodeChanges: NodeChange[] = [];
@@ -7699,6 +7718,7 @@ export class LitFlow extends SignalLitElement {
   }
 
   private _onNodeResizeStart(e: CustomEvent) {
+    e.stopPropagation();
     const {nodeId, event} = e.detail;
     const startX = event.clientX;
     const startY = event.clientY;
@@ -7714,6 +7734,16 @@ export class LitFlow extends SignalLitElement {
 
     this._activeResizeCleanup?.();
     this._resizingNodeId = nodeId;
+
+    this.dispatchEvent(
+      new CustomEvent('node-resize-start', {
+        detail: {
+          nodeId,
+          width: startWidth,
+          height: startHeight,
+        },
+      }),
+    );
 
     let ended = false;
     const removeListeners = () => {
