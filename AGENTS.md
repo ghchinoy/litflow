@@ -74,17 +74,17 @@ bd close <id> --reason "..."            # Complete work
 
 ## Stability & Quality Checklist
 
-Before completing any feature, bug fix, or dependency update:
+CI ([.github/workflows/ci.yml](./.github/workflows/ci.yml)) runs `build`, `unit-lint`, `e2e`, and `docs` as separate stages (`unit-lint`, `e2e`, and `docs` run in parallel after `build` uploads `dist/`, aggregated by `verify`). Before completing any feature, bug fix, or dependency update, run the local command for each stage:
 
-1. **Typecheck & Build**: Run `pnpm run compile && pnpm run build` and confirm `dist/index.d.ts`, `dist/theme.d.ts`, `dist/litflow.js`, `dist/theme.js`, and `dist/breadboard/*.{js,d.ts}` emit cleanly.
-2. **Unit Tests & Lint**: Run `pnpm test` (runs `compile` → `vitest run` → `gts lint`). Write new component tests using Vitest + jsdom with Lit's native `render` fixture helper (avoid `@open-wc/testing`).
-3. **Docs & Package Verification**: Run `pnpm run docs:build` (verify zero raw `.ts` imports remain in `docs/_site/examples/`) and `pnpm pack --ignore-scripts --pack-destination /tmp/litflow-pack` when changing exports or `files`.
-4. **Live Browser Verification & Benchmarks** (Playwright E2E + `benchmarks/ft8-benchmark.mjs`):
-   - Run `CI=1 ./node_modules/.bin/playwright test --reporter=list` (uses `./node_modules/.bin/vite` in `playwright.config.ts` to avoid `pnpm exec` teardown hangs) and `pnpm run benchmark -- --compare benchmarks/results/2026-12-31-v0.10.0-after.json`.
+1. **Typecheck & Build (`build`)**: Run `pnpm run compile && pnpm run build` and confirm `dist/index.d.ts`, `dist/theme.d.ts`, `dist/litflow.js`, `dist/theme.js`, and `dist/breadboard/*.{js,d.ts}` emit cleanly.
+2. **Unit Tests & Lint (`unit-lint`)**: Run `pnpm test` (runs `compile` → `vitest run` → `gts lint`). Write new component tests using Vitest + jsdom with Lit's native `render` fixture helper (avoid `@open-wc/testing`).
+3. **E2E & Live Browser Verification (`e2e`)** (Playwright E2E + `benchmarks/ft8-benchmark.mjs`):
+   - Run `pnpm run test:e2e` (or `CI=1 ./node_modules/.bin/playwright test --reporter=list`, which uses `./node_modules/.bin/vite` in `playwright.config.ts` to avoid `pnpm exec` teardown hangs) and `pnpm run benchmark -- --compare benchmarks/results/2026-12-31-v0.10.0-after.json`.
    - In CI ([.github/workflows/ci.yml](.github/workflows/ci.yml)), `~/.cache/ms-playwright` is cached by runner OS and the locked `@playwright/test` version in `pnpm-lock.yaml` (without `restore-keys` fallback): `pnpm exec playwright install chromium` runs only on cache misses, while `pnpm exec playwright install-deps chromium` always runs to install OS libraries on fresh runners.
    - `examples/auto-layout/index.html`: Nodes must not stack at `(0,0)` and must transition cleanly.
    - `examples/designer/resizer.html`: Toolbars and resize handle appear only on selection; resizing updates edges without visual lag.
    - `examples/overview/index.html`, `examples/designer/index.html`, `examples/schema-node/index.html`, `examples/dynamic-layout/index.html`: Verify rendering and core interactivity.
+4. **Docs & Package Verification (`docs`)**: Run `pnpm --dir docs install --frozen-lockfile && pnpm run docs:build` (verify zero raw `.ts` imports remain in `docs/_site/examples/`) and `pnpm pack --ignore-scripts --pack-destination /tmp/litflow-pack` when changing exports or `files`.
 
 ---
 

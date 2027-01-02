@@ -1,8 +1,0 @@
-// @ts-nocheck
-/**
- * @license
- * Copyright 2024 Google LLC
- * SPDX-License-Identifier: Apache-2.0
- */
-
-export {blank, blankLLMContent} from './blank.js';
