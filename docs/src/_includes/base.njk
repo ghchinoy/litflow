@@ -13,7 +13,15 @@
 {%- for specifier, resolvedUrl in project.importMap %}
         {{ specifier | dump | safe }}: {{ resolvedUrl | dump | safe }},
 {%- endfor %}
-        "@ghchinoy/litflow": "{{ '/' | url }}public/litflow.js"
+        "@ghchinoy/litflow": "{{ '/' | url }}public/litflow.js",
+        "@ghchinoy/litflow/theme": "{{ '/' | url }}public/theme.js",
+        "@ghchinoy/litflow/all": "{{ '/' | url }}public/all.js",
+        "@ghchinoy/litflow/sidebar": "{{ '/' | url }}public/sidebar.js",
+        "@ghchinoy/litflow/node-toolbar": "{{ '/' | url }}public/node-toolbar.js",
+        "@ghchinoy/litflow/nodes/schema": "{{ '/' | url }}public/nodes/schema.js",
+        "@ghchinoy/litflow/nodes/gemini": "{{ '/' | url }}public/nodes/gemini.js",
+        "@ghchinoy/litflow/chiclet": "{{ '/' | url }}public/chiclet.js",
+        "@ghchinoy/litflow/edge": "{{ '/' | url }}public/edge.js"
       }
     }
     </script>

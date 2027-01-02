@@ -18,7 +18,6 @@ import {
   addEdge,
   reconnectEdge,
   BaseEdge,
-  LitEdge,
   renderBaseEdge,
   getBezierPath,
   getSmoothStepPath,
@@ -45,6 +44,11 @@ import {LitPanel} from './lit-panel';
 import {LitControls} from './lit-controls';
 import {LitMinimap} from './lit-minimap';
 import {LitNodeToolbar} from './lit-node-toolbar';
+import {LitEdge} from './lit-edge';
+import './lit-chiclet';
+import './lit-sidebar';
+import './lit-schema-node';
+import './nodes/gemini';
 import {createInitialState} from './store';
 import {m3Tokens} from './theme';
 import {
