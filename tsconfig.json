@@ -17,7 +17,7 @@
     "noImplicitReturns": true,
     "skipLibCheck": true,
     "experimentalDecorators": true,
-    "emitDecoratorMetadata": true,
+    "emitDecoratorMetadata": false,
     "allowImportingTsExtensions": true,
     "rootDir": ".",
     "outDir": "dist"
