@@ -165,5 +165,8 @@ jobs:
       - name: Install dependencies (docs)
         run: pnpm --dir docs install --frozen-lockfile
 
+      - name: Verify API reference parity
+        run: node scripts/generate-api-reference.mjs --check
+
       - name: Build documentation site
         run: pnpm run docs:build
