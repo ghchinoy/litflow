@@ -1,0 +1,1113 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <link rel="icon" href="data:," />
+    <title>Pointer &amp; Hover Inspector (Keyhive BeeKEM / Keyline) - LitFlow</title>
+    <style>
+      :root {
+        --bg: #f8fafc;
+        --panel: #ffffff;
+        --border: #e2e8f0;
+        --text: #0f172a;
+        --muted: #475569;
+        --primary: #1d4ed8;
+        --primary-soft: #dbeafe;
+        --amber: #b45309;
+        --amber-soft: #fef3c7;
+        --green: #15803d;
+        --green-soft: #dcfce7;
+        --red: #b91c1c;
+        --red-soft: #fee2e2;
+      }
+
+      * {
+        box-sizing: border-box;
+      }
+
+      html,
+      body {
+        margin: 0;
+        padding: 0;
+        width: 100%;
+        height: 100%;
+        overflow: hidden;
+        font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto,
+          Helvetica, Arial, sans-serif;
+        background: var(--bg);
+        color: var(--text);
+      }
+
+      #app {
+        width: 100vw;
+        height: 100vh;
+        display: flex;
+        flex-direction: column;
+      }
+
+      header.toolbar {
+        padding: 10px 16px;
+        background: var(--panel);
+        border-bottom: 1px solid var(--border);
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+        flex-wrap: wrap;
+        z-index: 20;
+      }
+
+      .toolbar-left {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        flex-wrap: wrap;
+      }
+
+      .back-link {
+        text-decoration: none;
+        color: var(--muted);
+        font-size: 13px;
+        font-weight: 600;
+      }
+
+      .back-link:hover {
+        color: var(--text);
+      }
+
+      .title-group h1 {
+        margin: 0;
+        font-size: 15px;
+        font-weight: 700;
+      }
+
+      .title-group .credit {
+        margin: 2px 0 0;
+        font-size: 12px;
+        color: var(--muted);
+      }
+
+      .title-group .credit a {
+        color: var(--primary);
+        text-decoration: none;
+      }
+
+      .title-group .credit a:hover {
+        text-decoration: underline;
+      }
+
+      .mode-tabs {
+        display: flex;
+        gap: 6px;
+        align-items: center;
+      }
+
+      button.tab,
+      button.action-btn {
+        padding: 6px 12px;
+        border-radius: 6px;
+        border: 1px solid var(--border);
+        background: #f1f5f9;
+        color: var(--text);
+        font-size: 13px;
+        font-weight: 600;
+        cursor: pointer;
+      }
+
+      button.tab.active {
+        background: var(--primary);
+        border-color: var(--primary);
+        color: #ffffff;
+      }
+
+      button.action-btn:hover {
+        background: #e2e8f0;
+      }
+
+      .workspace {
+        flex: 1;
+        min-height: 0;
+        display: flex;
+      }
+
+      .canvas-wrap {
+        flex: 1;
+        min-width: 0;
+        position: relative;
+      }
+
+      aside.inspector {
+        width: 340px;
+        max-width: 38vw;
+        background: var(--panel);
+        border-left: 1px solid var(--border);
+        display: flex;
+        flex-direction: column;
+        overflow: hidden;
+      }
+
+      .inspector-section {
+        padding: 12px 14px;
+        border-bottom: 1px solid var(--border);
+      }
+
+      .inspector-section h2 {
+        margin: 0 0 6px;
+        font-size: 12px;
+        text-transform: uppercase;
+        letter-spacing: 0.04em;
+        color: var(--muted);
+      }
+
+      .status-pill {
+        display: inline-block;
+        padding: 2px 8px;
+        border-radius: 999px;
+        font-size: 11px;
+        font-weight: 700;
+        margin-right: 6px;
+      }
+
+      .pill-direct {
+        background: var(--primary-soft);
+        color: var(--primary);
+      }
+
+      .pill-copath {
+        background: var(--amber-soft);
+        color: var(--amber);
+      }
+
+      .pill-live {
+        background: var(--green-soft);
+        color: var(--green);
+      }
+
+      .pill-revoked {
+        background: var(--red-soft);
+        color: var(--red);
+      }
+
+      .detail-box {
+        font-size: 13px;
+        line-height: 1.45;
+      }
+
+      .detail-box p {
+        margin: 4px 0;
+      }
+
+      .detail-box code {
+        background: #f1f5f9;
+        padding: 1px 5px;
+        border-radius: 4px;
+        font-size: 12px;
+      }
+
+      .legend {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 6px;
+        margin-top: 6px;
+      }
+
+      .event-log-wrap {
+        flex: 1;
+        min-height: 0;
+        display: flex;
+        flex-direction: column;
+        padding: 12px 14px;
+      }
+
+      .event-log-wrap h2 {
+        margin: 0 0 8px;
+        font-size: 12px;
+        text-transform: uppercase;
+        letter-spacing: 0.04em;
+        color: var(--muted);
+      }
+
+      #event-log {
+        flex: 1;
+        overflow-y: auto;
+        font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas,
+          monospace;
+        font-size: 11.5px;
+        background: #0f172a;
+        color: #e2e8f0;
+        border-radius: 6px;
+        padding: 8px;
+        display: flex;
+        flex-direction: column;
+        gap: 4px;
+      }
+
+      .log-entry {
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+
+      .log-type {
+        color: #93c5fd;
+        font-weight: 700;
+      }
+
+      footer.credit-footer {
+        padding: 6px 16px;
+        font-size: 11.5px;
+        color: var(--muted);
+        background: var(--panel);
+        border-top: 1px solid var(--border);
+        display: flex;
+        justify-content: space-between;
+        gap: 12px;
+        flex-wrap: wrap;
+      }
+
+      footer.credit-footer a {
+        color: var(--primary);
+        text-decoration: none;
+      }
+
+      #context-menu {
+        position: fixed;
+        display: none;
+        min-width: 190px;
+        background: var(--panel);
+        border: 1px solid var(--border);
+        border-radius: 8px;
+        box-shadow: 0 10px 25px rgba(15, 23, 42, 0.16);
+        padding: 4px;
+        z-index: 1000;
+      }
+
+      #context-menu.open {
+        display: block;
+      }
+
+      #context-menu .menu-header {
+        padding: 6px 10px;
+        font-size: 11px;
+        font-weight: 700;
+        color: var(--muted);
+        text-transform: uppercase;
+        border-bottom: 1px solid var(--border);
+        margin-bottom: 4px;
+      }
+
+      #context-menu button {
+        display: block;
+        width: 100%;
+        text-align: left;
+        background: transparent;
+        border: none;
+        padding: 7px 10px;
+        border-radius: 5px;
+        font-size: 13px;
+        color: var(--text);
+        cursor: pointer;
+      }
+
+      #context-menu button:hover {
+        background: #f1f5f9;
+      }
+    </style>
+  </head>
+  <body>
+    <div id="app">
+      <header class="toolbar">
+        <div class="toolbar-left">
+          <a href="../index.html" class="back-link">← Examples</a>
+          <div class="title-group">
+            <h1>Cryptographic Path Inspector (Pointer &amp; Hover Events)</h1>
+            <p class="credit">
+              Inspired by
+              <a
+                href="https://www.inkandswitch.com/"
+                target="_blank"
+                rel="noopener noreferrer"
+                >Ink &amp; Switch</a
+              >
+              <strong>Keyhive</strong> (<a
+                href="https://github.com/inkandswitch/keyhive/blob/main/beekem/README.md"
+                target="_blank"
+                rel="noopener noreferrer"
+                >BeeKEM</a
+              >
+              &amp;
+              <a
+                href="https://github.com/inkandswitch/keyhive/blob/main/design/keyline/README.md"
+                target="_blank"
+                rel="noopener noreferrer"
+                >Keyline</a
+              >)
+            </p>
+          </div>
+        </div>
+        <div class="mode-tabs">
+          <button id="tab-beekem" class="tab active" type="button">
+            BeeKEM Tree (Hover)
+          </button>
+          <button id="tab-keyline" class="tab" type="button">
+            Keyline Routes (Click)
+          </button>
+          <button id="btn-clear" class="action-btn" type="button">
+            Clear Trace
+          </button>
+        </div>
+      </header>
+
+      <div class="workspace">
+        <div class="canvas-wrap">
+          <lit-flow
+            id="flow"
+            layout-direction="TB"
+            show-controls
+            show-grid
+          ></lit-flow>
+        </div>
+        <aside class="inspector">
+          <div class="inspector-section">
+            <h2>Transient Hover Preview</h2>
+            <div id="hover-details" class="detail-box">
+              <p>
+                Hover any node or edge to preview its BeeKEM direct path &amp;
+                copath without mutating graph selection.
+              </p>
+            </div>
+            <div class="legend" id="mode-legend">
+              <span class="status-pill pill-direct">Direct Path</span>
+              <span class="status-pill pill-copath">Copath</span>
+            </div>
+          </div>
+
+          <div class="inspector-section">
+            <h2>Pinned Click Trace</h2>
+            <div id="trace-details" class="detail-box">
+              <p>Click a node or edge to pin a trace. Right-click for menu.</p>
+            </div>
+            <p
+              id="selection-indicator"
+              style="margin: 8px 0 0; font-size: 12px; color: var(--muted)"
+            >
+              Persistent selection: <strong>none</strong>
+            </p>
+          </div>
+
+          <div class="event-log-wrap">
+            <h2>Public &lt;lit-flow&gt; Event Stream</h2>
+            <div id="event-log" aria-live="polite"></div>
+          </div>
+        </aside>
+      </div>
+
+      <footer class="credit-footer">
+        <span>
+          Built with public <code>&lt;lit-flow&gt;</code> pointer, hover, and
+          contextmenu events (no shadow DOM piercing).
+        </span>
+        <span>
+          Workflow credit: Ink &amp; Switch Keyhive —
+          <a
+            href="https://github.com/inkandswitch/keyhive/blob/main/beekem/README.md"
+            target="_blank"
+            rel="noopener noreferrer"
+            >inkandswitch/keyhive beekem/README.md</a
+          >
+          &amp;
+          <a
+            href="https://github.com/inkandswitch/keyhive/blob/main/design/keyline/README.md"
+            target="_blank"
+            rel="noopener noreferrer"
+            >design/keyline/README.md</a
+          >
+        </span>
+      </footer>
+    </div>
+
+    <div id="context-menu" role="menu" aria-label="Graph context menu"></div>
+
+    <script type="module">
+      import '../../src/index.ts';
+
+      const flow = document.getElementById('flow');
+      const hoverDetails = document.getElementById('hover-details');
+      const traceDetails = document.getElementById('trace-details');
+      const selectionIndicator = document.getElementById('selection-indicator');
+      const eventLog = document.getElementById('event-log');
+      const contextMenu = document.getElementById('context-menu');
+      const tabBeekem = document.getElementById('tab-beekem');
+      const tabKeyline = document.getElementById('tab-keyline');
+      const modeLegend = document.getElementById('mode-legend');
+      const btnClear = document.getElementById('btn-clear');
+
+      const BEEKEM_PARENT = {
+        root: null,
+        n0: 'root',
+        n1: 'root',
+        alice: 'n0',
+        bob: 'n0',
+        carol: 'n1',
+        dave: 'n1',
+      };
+
+      const BEEKEM_SIBLING = {
+        n0: 'n1',
+        n1: 'n0',
+        alice: 'bob',
+        bob: 'alice',
+        carol: 'dave',
+        dave: 'carol',
+      };
+
+      const BEEKEM_BASE_NODES = [
+        {
+          id: 'root',
+          type: 'input',
+          position: {x: 320, y: 30},
+          data: {label: 'Root Key (Epoch 4)', role: 'Root'},
+        },
+        {
+          id: 'n0',
+          position: {x: 150, y: 150},
+          data: {label: 'Inner Node N0', role: 'Conflict Set: [Alice, Bob]'},
+        },
+        {
+          id: 'n1',
+          position: {x: 490, y: 150},
+          data: {label: 'Inner Node N1', role: 'Conflict Set: [Carol, Dave]'},
+        },
+        {
+          id: 'alice',
+          type: 'output',
+          position: {x: 50, y: 290},
+          data: {label: 'Leaf: Alice', role: 'Member Leaf'},
+        },
+        {
+          id: 'bob',
+          type: 'output',
+          position: {x: 240, y: 290},
+          data: {label: 'Leaf: Bob', role: 'Member Leaf'},
+        },
+        {
+          id: 'carol',
+          type: 'output',
+          position: {x: 420, y: 290},
+          data: {label: 'Leaf: Carol', role: 'Member Leaf'},
+        },
+        {
+          id: 'dave',
+          type: 'output',
+          position: {x: 610, y: 290},
+          data: {label: 'Leaf: Dave', role: 'Member Leaf'},
+        },
+      ];
+
+      const BEEKEM_BASE_EDGES = [
+        {id: 'e-root-n0', source: 'root', target: 'n0', label: 'path 0'},
+        {id: 'e-root-n1', source: 'root', target: 'n1', label: 'path 1'},
+        {id: 'e-n0-alice', source: 'n0', target: 'alice', label: 'leaf 0'},
+        {id: 'e-n0-bob', source: 'n0', target: 'bob', label: 'leaf 1'},
+        {id: 'e-n1-carol', source: 'n1', target: 'carol', label: 'leaf 2'},
+        {id: 'e-n1-dave', source: 'n1', target: 'dave', label: 'leaf 3'},
+      ];
+
+      const KEYLINE_BASE_NODES = [
+        {
+          id: 'root-auth',
+          type: 'input',
+          position: {x: 290, y: 30},
+          data: {label: 'Root Authority', kind: 'Trust Anchor'},
+        },
+        {
+          id: 'team-admin',
+          position: {x: 110, y: 160},
+          data: {label: 'Team Admin', kind: 'Live Delegate'},
+        },
+        {
+          id: 'legacy-key',
+          position: {x: 470, y: 160},
+          data: {label: 'Legacy Key (Revoked)', kind: 'Revoked Delegate'},
+        },
+        {
+          id: 'alice-cap',
+          type: 'output',
+          position: {x: 40, y: 310},
+          data: {label: 'Alice (Write)', kind: 'Principal'},
+        },
+        {
+          id: 'bob-cap',
+          type: 'output',
+          position: {x: 310, y: 310},
+          data: {label: 'Bob (Read)', kind: 'Principal'},
+        },
+        {
+          id: 'carol-cap',
+          type: 'output',
+          position: {x: 560, y: 310},
+          data: {label: 'Carol (Expired)', kind: 'Principal'},
+        },
+      ];
+
+      const KEYLINE_BASE_EDGES = [
+        {
+          id: 'cert-1',
+          source: 'root-auth',
+          target: 'team-admin',
+          label: 'cert-1 (Live)',
+          markerEnd: 'arrowclosed',
+          data: {status: 'live', scope: 'Admin'},
+        },
+        {
+          id: 'cert-2',
+          source: 'root-auth',
+          target: 'legacy-key',
+          label: 'cert-2 (Revoked)',
+          markerEnd: 'arrowclosed',
+          data: {status: 'revoked', scope: 'Legacy'},
+        },
+        {
+          id: 'cert-3',
+          source: 'team-admin',
+          target: 'alice-cap',
+          label: 'cert-3 (Live)',
+          markerEnd: 'arrowclosed',
+          data: {status: 'live', scope: 'Write'},
+        },
+        {
+          id: 'cert-4',
+          source: 'team-admin',
+          target: 'bob-cap',
+          label: 'cert-4 (Live)',
+          markerEnd: 'arrowclosed',
+          data: {status: 'live', scope: 'Read'},
+        },
+        {
+          id: 'cert-5',
+          source: 'legacy-key',
+          target: 'bob-cap',
+          label: 'cert-5 (Revoked)',
+          markerEnd: 'arrowclosed',
+          data: {status: 'revoked', scope: 'Read'},
+        },
+        {
+          id: 'cert-6',
+          source: 'legacy-key',
+          target: 'carol-cap',
+          label: 'cert-6 (Revoked)',
+          markerEnd: 'arrowclosed',
+          data: {status: 'revoked', scope: 'Read'},
+        },
+      ];
+
+      let currentMode = 'beekem';
+      let hoveredTarget = null; // { kind: 'node' | 'edge', id: string }
+      let pinnedTarget = null; // { kind: 'node' | 'edge', id: string }
+
+      function logEvent(name, summary) {
+        const entry = document.createElement('div');
+        entry.className = 'log-entry';
+        entry.innerHTML = `<span class="log-type">${name}</span> ${summary}`;
+        eventLog.prepend(entry);
+        while (eventLog.children.length > 30) {
+          eventLog.removeChild(eventLog.lastChild);
+        }
+      }
+
+      function computeBeekemHighlight(target) {
+        const directNodes = new Set();
+        const copathNodes = new Set();
+        const directEdges = new Set();
+
+        let startNodeId = null;
+        if (target?.kind === 'node') {
+          startNodeId = target.id;
+        } else if (target?.kind === 'edge') {
+          const edge = BEEKEM_BASE_EDGES.find((e) => e.id === target.id);
+          startNodeId = edge ? edge.target : null;
+        }
+
+        if (!startNodeId) {
+          return {directNodes, copathNodes, directEdges, startNodeId: null};
+        }
+
+        let curr = startNodeId;
+        while (curr) {
+          directNodes.add(curr);
+          const sib = BEEKEM_SIBLING[curr];
+          if (sib) copathNodes.add(sib);
+          const parent = BEEKEM_PARENT[curr];
+          if (parent) {
+            const edge = BEEKEM_BASE_EDGES.find(
+              (e) => e.source === parent && e.target === curr,
+            );
+            if (edge) directEdges.add(edge.id);
+          }
+          curr = parent;
+        }
+
+        return {directNodes, copathNodes, directEdges, startNodeId};
+      }
+
+      function computeKeylineRoutes(target) {
+        const liveNodes = new Set();
+        const revokedNodes = new Set();
+        const liveEdges = new Set();
+        const revokedEdges = new Set();
+        const routes = [];
+
+        let targetNodeId = null;
+        let forcedEdgeId = null;
+        if (target?.kind === 'node') {
+          targetNodeId = target.id;
+        } else if (target?.kind === 'edge') {
+          const edge = KEYLINE_BASE_EDGES.find((e) => e.id === target.id);
+          if (edge) {
+            targetNodeId = edge.target;
+            forcedEdgeId = edge.id;
+          }
+        }
+
+        if (!targetNodeId) {
+          return {
+            liveNodes,
+            revokedNodes,
+            liveEdges,
+            revokedEdges,
+            routes,
+            targetNodeId: null,
+          };
+        }
+
+        function dfs(nodeId, pathNodes, pathEdges, isRevoked) {
+          if (nodeId === targetNodeId) {
+            if (!forcedEdgeId || pathEdges.includes(forcedEdgeId)) {
+              routes.push({
+                nodes: [...pathNodes],
+                edges: [...pathEdges],
+                status: isRevoked ? 'revoked' : 'live',
+              });
+            }
+            return;
+          }
+          for (const edge of KEYLINE_BASE_EDGES) {
+            if (edge.source === nodeId && !pathNodes.includes(edge.target)) {
+              dfs(
+                edge.target,
+                [...pathNodes, edge.target],
+                [...pathEdges, edge.id],
+                isRevoked || edge.data.status === 'revoked',
+              );
+            }
+          }
+        }
+
+        dfs('root-auth', ['root-auth'], [], false);
+
+        for (const r of routes) {
+          for (const nid of r.nodes) {
+            if (r.status === 'live') liveNodes.add(nid);
+            else revokedNodes.add(nid);
+          }
+          for (const eid of r.edges) {
+            if (r.status === 'live') liveEdges.add(eid);
+            else revokedEdges.add(eid);
+          }
+        }
+
+        return {
+          liveNodes,
+          revokedNodes,
+          liveEdges,
+          revokedEdges,
+          routes,
+          targetNodeId,
+        };
+      }
+
+      function applyGraphStyles() {
+        const prevSelectedNodes = new Set(
+          flow.nodes.filter((n) => n.selected).map((n) => n.id),
+        );
+        const prevSelectedEdges = new Set(
+          flow.edges.filter((e) => e.selected).map((e) => e.id),
+        );
+
+        const activeTarget = hoveredTarget || pinnedTarget;
+
+        if (currentMode === 'beekem') {
+          const {directNodes, copathNodes, directEdges} =
+            computeBeekemHighlight(activeTarget);
+
+          flow.nodes = BEEKEM_BASE_NODES.map((n) => {
+            const isDirect = directNodes.has(n.id);
+            const isCopath = !isDirect && copathNodes.has(n.id);
+            const style = isDirect
+              ? {
+                  backgroundColor: '#dbeafe',
+                  borderColor: '#1d4ed8',
+                  borderWidth: '2px',
+                  color: '#1e3a8a',
+                }
+              : isCopath
+                ? {
+                    backgroundColor: '#fef3c7',
+                    borderColor: '#b45309',
+                    borderWidth: '2px',
+                    color: '#78350f',
+                  }
+                : undefined;
+            return {
+              ...n,
+              selected: prevSelectedNodes.has(n.id),
+              style,
+            };
+          });
+
+          flow.edges = BEEKEM_BASE_EDGES.map((e) => ({
+            ...e,
+            selected: prevSelectedEdges.has(e.id),
+            animated: directEdges.has(e.id),
+          }));
+        } else {
+          const {liveNodes, revokedNodes, liveEdges, revokedEdges} =
+            computeKeylineRoutes(activeTarget);
+
+          flow.nodes = KEYLINE_BASE_NODES.map((n) => {
+            const isLive = liveNodes.has(n.id);
+            const isRevoked = !isLive && revokedNodes.has(n.id);
+            const style = isLive
+              ? {
+                  backgroundColor: '#dcfce7',
+                  borderColor: '#15803d',
+                  borderWidth: '2px',
+                  color: '#14532d',
+                }
+              : isRevoked
+                ? {
+                    backgroundColor: '#fee2e2',
+                    borderColor: '#b91c1c',
+                    borderWidth: '2px',
+                    color: '#7f1d1d',
+                  }
+                : undefined;
+            return {
+              ...n,
+              selected: prevSelectedNodes.has(n.id),
+              style,
+            };
+          });
+
+          flow.edges = KEYLINE_BASE_EDGES.map((e) => ({
+            ...e,
+            selected: prevSelectedEdges.has(e.id),
+            animated: liveEdges.has(e.id) || revokedEdges.has(e.id),
+          }));
+        }
+
+        renderInspectorPanels();
+      }
+
+      function renderInspectorPanels() {
+        if (currentMode === 'beekem') {
+          if (hoveredTarget) {
+            const {directNodes, copathNodes, startNodeId} =
+              computeBeekemHighlight(hoveredTarget);
+            hoverDetails.innerHTML = `
+              <p><strong>Hovering ${hoveredTarget.kind}:</strong> <code>${hoveredTarget.id}</code></p>
+              <p><span class="status-pill pill-direct">Direct Path</span> ${[...directNodes].join(' → ')}</p>
+              <p><span class="status-pill pill-copath">Copath</span> ${copathNodes.size ? [...copathNodes].join(', ') : 'none (root)'}</p>
+              <p style="color:var(--muted);font-size:12px;">Resolution anchor: <code>${startNodeId}</code></p>
+            `;
+          } else {
+            hoverDetails.innerHTML = `<p>Hover any BeeKEM node or edge to inspect its direct path and copath without changing selection.</p>`;
+          }
+
+          if (pinnedTarget) {
+            const {directNodes, copathNodes} =
+              computeBeekemHighlight(pinnedTarget);
+            traceDetails.innerHTML = `
+              <p><strong>Pinned ${pinnedTarget.kind}:</strong> <code>${pinnedTarget.id}</code></p>
+              <p><strong>Direct Path:</strong> ${[...directNodes].join(' → ')}</p>
+              <p><strong>Copath:</strong> ${copathNodes.size ? [...copathNodes].join(', ') : 'none'}</p>
+            `;
+          } else {
+            traceDetails.innerHTML = `<p>Click any node or edge to pin its BeeKEM path, or right-click for actions.</p>`;
+          }
+        } else {
+          if (hoveredTarget) {
+            const {routes} = computeKeylineRoutes(hoveredTarget);
+            const liveCount = routes.filter((r) => r.status === 'live').length;
+            const revokedCount = routes.filter(
+              (r) => r.status === 'revoked',
+            ).length;
+            hoverDetails.innerHTML = `
+              <p><strong>Previewing ${hoveredTarget.kind}:</strong> <code>${hoveredTarget.id}</code></p>
+              <p><span class="status-pill pill-live">${liveCount} Live</span><span class="status-pill pill-revoked">${revokedCount} Revoked</span></p>
+            `;
+          } else {
+            hoverDetails.innerHTML = `<p>Hover a Keyline principal or certificate edge to preview its authority routes.</p>`;
+          }
+
+          if (pinnedTarget) {
+            const {routes} = computeKeylineRoutes(pinnedTarget);
+            const lines = routes.length
+              ? routes
+                  .map(
+                    (r) =>
+                      `<p><span class="status-pill ${r.status === 'live' ? 'pill-live' : 'pill-revoked'}">${r.status.toUpperCase()}</span> ${r.nodes.join(' → ')}</p>`,
+                  )
+                  .join('')
+              : '<p>No delegation routes from Root Authority.</p>';
+            traceDetails.innerHTML = `
+              <p><strong>Traced ${pinnedTarget.kind}:</strong> <code>${pinnedTarget.id}</code></p>
+              ${lines}
+            `;
+          } else {
+            traceDetails.innerHTML = `<p>Click a principal (e.g. <code>Bob (Read)</code>) or certificate edge to trace Live vs. Revoked Keyline routes.</p>`;
+          }
+        }
+      }
+
+      function updateSelectionIndicator() {
+        const selNodes = flow.nodes
+          .filter((n) => n.selected)
+          .map((n) => n.id);
+        const selEdges = flow.edges
+          .filter((e) => e.selected)
+          .map((e) => e.id);
+        const parts = [];
+        if (selNodes.length) parts.push(`nodes [${selNodes.join(', ')}]`);
+        if (selEdges.length) parts.push(`edges [${selEdges.join(', ')}]`);
+        selectionIndicator.innerHTML = `Persistent selection: <strong>${parts.length ? parts.join(' · ') : 'none'}</strong>`;
+      }
+
+      function closeContextMenu() {
+        contextMenu.classList.remove('open');
+        contextMenu.innerHTML = '';
+      }
+
+      function openContextMenu(title, x, y, items) {
+        contextMenu.innerHTML = '';
+        const header = document.createElement('div');
+        header.className = 'menu-header';
+        header.textContent = title;
+        contextMenu.appendChild(header);
+
+        for (const item of items) {
+          const btn = document.createElement('button');
+          btn.type = 'button';
+          btn.textContent = item.label;
+          btn.onclick = () => {
+            closeContextMenu();
+            item.action();
+          };
+          contextMenu.appendChild(btn);
+        }
+
+        contextMenu.style.left = `${Math.min(x, window.innerWidth - 210)}px`;
+        contextMenu.style.top = `${Math.min(y, window.innerHeight - 160)}px`;
+        contextMenu.classList.add('open');
+      }
+
+      function switchMode(mode) {
+        currentMode = mode;
+        hoveredTarget = null;
+        pinnedTarget = null;
+        closeContextMenu();
+        tabBeekem.classList.toggle('active', mode === 'beekem');
+        tabKeyline.classList.toggle('active', mode === 'keyline');
+        modeLegend.innerHTML =
+          mode === 'beekem'
+            ? '<span class="status-pill pill-direct">Direct Path</span><span class="status-pill pill-copath">Copath</span>'
+            : '<span class="status-pill pill-live">Live Route</span><span class="status-pill pill-revoked">Revoked Route</span>';
+        flow.nodes = [];
+        flow.edges = [];
+        applyGraphStyles();
+        updateSelectionIndicator();
+        setTimeout(() => flow.fitView({padding: 0.18}), 80);
+      }
+
+      // Public <lit-flow> pointer, hover, and contextmenu event listeners
+      flow.addEventListener('node-mouseenter', (e) => {
+        hoveredTarget = {kind: 'node', id: e.detail.node.id};
+        logEvent('node-mouseenter', e.detail.node.id);
+        applyGraphStyles();
+      });
+
+      flow.addEventListener('node-mouseleave', (e) => {
+        if (
+          hoveredTarget?.kind === 'node' &&
+          hoveredTarget.id === e.detail.node.id
+        ) {
+          hoveredTarget = null;
+        }
+        logEvent('node-mouseleave', e.detail.node.id);
+        applyGraphStyles();
+      });
+
+      flow.addEventListener('node-click', (e) => {
+        closeContextMenu();
+        pinnedTarget = {kind: 'node', id: e.detail.node.id};
+        logEvent('node-click', e.detail.node.id);
+        applyGraphStyles();
+      });
+
+      flow.addEventListener('node-dblclick', (e) => {
+        logEvent('node-dblclick', e.detail.node.id);
+      });
+
+      flow.addEventListener('node-contextmenu', (e) => {
+        e.preventDefault();
+        const {node, event} = e.detail;
+        logEvent('node-contextmenu', node.id);
+        openContextMenu(`Node: ${node.id}`, event.clientX, event.clientY, [
+          {
+            label: 'Pin & Trace Path',
+            action: () => {
+              pinnedTarget = {kind: 'node', id: node.id};
+              applyGraphStyles();
+            },
+          },
+          {
+            label: 'Clear Trace',
+            action: () => {
+              pinnedTarget = null;
+              applyGraphStyles();
+            },
+          },
+          {
+            label: 'Fit View',
+            action: () => flow.fitView({padding: 0.18}),
+          },
+        ]);
+      });
+
+      flow.addEventListener('edge-mouseenter', (e) => {
+        hoveredTarget = {kind: 'edge', id: e.detail.edge.id};
+        logEvent('edge-mouseenter', e.detail.edge.id);
+        applyGraphStyles();
+      });
+
+      flow.addEventListener('edge-mouseleave', (e) => {
+        if (
+          hoveredTarget?.kind === 'edge' &&
+          hoveredTarget.id === e.detail.edge.id
+        ) {
+          hoveredTarget = null;
+        }
+        logEvent('edge-mouseleave', e.detail.edge.id);
+        applyGraphStyles();
+      });
+
+      flow.addEventListener('edge-click', (e) => {
+        closeContextMenu();
+        pinnedTarget = {kind: 'edge', id: e.detail.edge.id};
+        logEvent('edge-click', e.detail.edge.id);
+        applyGraphStyles();
+      });
+
+      flow.addEventListener('edge-dblclick', (e) => {
+        logEvent('edge-dblclick', e.detail.edge.id);
+      });
+
+      flow.addEventListener('edge-contextmenu', (e) => {
+        e.preventDefault();
+        const {edge, event} = e.detail;
+        logEvent('edge-contextmenu', edge.id);
+        openContextMenu(`Edge: ${edge.id}`, event.clientX, event.clientY, [
+          {
+            label: 'Trace Certificate Route',
+            action: () => {
+              pinnedTarget = {kind: 'edge', id: edge.id};
+              applyGraphStyles();
+            },
+          },
+          {
+            label: 'Clear Trace',
+            action: () => {
+              pinnedTarget = null;
+              applyGraphStyles();
+            },
+          },
+        ]);
+      });
+
+      flow.addEventListener('pane-click', (e) => {
+        closeContextMenu();
+        pinnedTarget = null;
+        const {position} = e.detail;
+        logEvent(
+          'pane-click',
+          `(${Math.round(position.x)}, ${Math.round(position.y)})`,
+        );
+        applyGraphStyles();
+      });
+
+      flow.addEventListener('pane-dblclick', (e) => {
+        const {position} = e.detail;
+        logEvent(
+          'pane-dblclick',
+          `(${Math.round(position.x)}, ${Math.round(position.y)})`,
+        );
+        flow.fitView({padding: 0.18});
+      });
+
+      flow.addEventListener('pane-contextmenu', (e) => {
+        e.preventDefault();
+        const {event, position} = e.detail;
+        logEvent(
+          'pane-contextmenu',
+          `(${Math.round(position.x)}, ${Math.round(position.y)})`,
+        );
+        openContextMenu(
+          `Pane (${Math.round(position.x)}, ${Math.round(position.y)})`,
+          event.clientX,
+          event.clientY,
+          [
+            {
+              label: 'Fit View',
+              action: () => flow.fitView({padding: 0.18}),
+            },
+            {
+              label: 'Clear Trace',
+              action: () => {
+                pinnedTarget = null;
+                applyGraphStyles();
+              },
+            },
+            {
+              label:
+                currentMode === 'beekem'
+                  ? 'Switch to Keyline Routes'
+                  : 'Switch to BeeKEM Tree',
+              action: () =>
+                switchMode(currentMode === 'beekem' ? 'keyline' : 'beekem'),
+            },
+          ],
+        );
+      });
+
+      flow.addEventListener('selection-change', () => {
+        updateSelectionIndicator();
+      });
+
+      tabBeekem.addEventListener('click', () => switchMode('beekem'));
+      tabKeyline.addEventListener('click', () => switchMode('keyline'));
+      btnClear.addEventListener('click', () => {
+        hoveredTarget = null;
+        pinnedTarget = null;
+        closeContextMenu();
+        applyGraphStyles();
+      });
+
+      window.addEventListener('keydown', (e) => {
+        if (e.key === 'Escape') closeContextMenu();
+      });
+
+      switchMode('beekem');
+    </script>
+  </body>
+</html>

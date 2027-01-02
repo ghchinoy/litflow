@@ -22,6 +22,13 @@ import {
   getSmoothStepPath,
   getStraightPath,
   type EdgeProps,
+  type NodePointerEventDetail,
+  type EdgePointerEventDetail,
+  type PanePointerEventDetail,
+  type LayoutAdapter,
+  type LayoutContext,
+  type LayoutOptions,
+  type LayoutResult,
 } from './index';
 import {LitFlow} from './lit-flow';
 import {LitNode} from './lit-node';
@@ -2731,7 +2738,7 @@ describe('applyNodeChanges, applyEdgeChanges, snapToGrid, and selection', () => 
     ).toBeDefined();
   });
 
-  test('prevents duplicate edges on connect and reconnect', async () => {
+  test('creates unique IDs for parallel connections and prevents duplicate edges on reconnect', async () => {
     const flow = await fixture<LitFlow>(html`<lit-flow></lit-flow>`);
     flow.nodes = [
       {id: '1', position: {x: 0, y: 0}, data: {label: 'One'}},
@@ -2749,15 +2756,16 @@ describe('applyNodeChanges, applyEdgeChanges, snapToGrid, and selection', () => 
     flow.addEventListener('connect', onConnect);
     flow.addEventListener('reconnect', onReconnect);
 
-    // Attempt to connect 1 -> 2 again
+    // Connecting 1 -> 2 again creates a distinct parallel edge with a unique ID
     (flow as any)._completeConnection({
       source: '1',
       sourceHandle: null,
       target: '2',
       targetHandle: null,
     });
-    expect(flow.edges).toHaveLength(2);
-    expect(onConnect).not.toHaveBeenCalled();
+    expect(flow.edges).toHaveLength(3);
+    expect(flow.edges[2].id).toBe('e-1-2-2');
+    expect(onConnect).toHaveBeenCalledTimes(1);
 
     // Attempt to reconnect e-1-3 onto 1 -> 2 (already exists)
     const result = (flow as any)._completeReconnection(
@@ -2766,7 +2774,7 @@ describe('applyNodeChanges, applyEdgeChanges, snapToGrid, and selection', () => 
       'target',
     );
     expect(result).toBe(false);
-    expect(flow.edges).toHaveLength(2);
+    expect(flow.edges).toHaveLength(3);
     expect(onReconnect).not.toHaveBeenCalled();
   });
 
@@ -3150,8 +3158,9 @@ describe('edgeTypes, BaseEdge, and HTML EdgeLabelRenderer', () => {
     expect(getD('e-straight')).toBeTruthy();
     expect(getD('e-smooth')).toBeTruthy();
     expect(getD('e-step')).toBeTruthy();
-    // Unknown type falls back to default bezier path
-    expect(getD('e-unknown')).toBe(getD('e-bezier'));
+    expect(getD('e-unknown')).toBeTruthy();
+    // Parallel edges between the same nodes separate onto distinct paths
+    expect(getD('e-unknown')).not.toBe(getD('e-bezier'));
     // Built-in path helpers are re-exported from src/index.ts
     expect(typeof getBezierPath).toBe('function');
     expect(typeof getSmoothStepPath).toBe('function');
@@ -3172,6 +3181,17 @@ describe('edgeTypes, BaseEdge, and HTML EdgeLabelRenderer', () => {
         '.xyflow__edge[data-edge-id="e-straight"] .xyflow__edge-path.overridden-straight',
       ),
     ).not.toBeNull();
+
+    // Single unknown edge type falls back to the exact default bezier path
+    flow.edgeTypes = {};
+    flow.edges = [{id: 'single', source: '1', target: '2', type: 'bezier'}];
+    await flow.updateComplete;
+    const singleBezierD = getD('single');
+    flow.edges = [
+      {id: 'single', source: '1', target: '2', type: 'doesNotExist'},
+    ];
+    await flow.updateComplete;
+    expect(getD('single')).toBe(singleBezierD);
   });
 });
 
@@ -3646,6 +3666,1388 @@ describe('Standardized selection, marquee, cursor cues, inline editing, undo/red
     expect(controlled.nodes).toHaveLength(0);
     expect(controlled.canUndo).toBe(false);
     expect(controlled.undo()).toBe(false);
+  });
+
+  describe('pointer and hover events', () => {
+    function makeMouseEvent(type: string, x: number, y: number): MouseEvent {
+      const ev = new MouseEvent(type, {
+        bubbles: type !== 'mouseenter' && type !== 'mouseleave',
+        cancelable: true,
+        clientX: x,
+        clientY: y,
+        button: 0,
+      });
+      Object.defineProperty(ev, 'view', {value: window});
+      Object.defineProperty(ev, 'pageX', {value: x});
+      Object.defineProperty(ev, 'pageY', {value: y});
+      return ev;
+    }
+
+    test('emits composed bubbling node pointer and hover events with {node, event}', async () => {
+      const flow = await fixture<LitFlow>(html`<lit-flow></lit-flow>`);
+      flow.nodes = [
+        {id: 'n1', position: {x: 10, y: 20}, data: {label: 'Alpha'}},
+        {id: 'n2', position: {x: 200, y: 40}, data: {label: 'Beta'}},
+      ];
+      await flow.updateComplete;
+
+      const host = document.body;
+      const received: Array<{
+        type: string;
+        bubbles: boolean;
+        composed: boolean;
+        detail: NodePointerEventDetail;
+      }> = [];
+      const paneEvents: string[] = [];
+
+      for (const name of [
+        'node-click',
+        'node-dblclick',
+        'node-mouseenter',
+        'node-mouseleave',
+        'node-contextmenu',
+      ] as const) {
+        host.addEventListener(name, (e) => {
+          received.push({
+            type: e.type,
+            bubbles: e.bubbles,
+            composed: e.composed,
+            detail: e.detail,
+          });
+        });
+      }
+      for (const name of [
+        'pane-click',
+        'pane-dblclick',
+        'pane-contextmenu',
+      ] as const) {
+        host.addEventListener(name, (e) => paneEvents.push(e.type));
+      }
+
+      const nodeEl = flow.shadowRoot?.querySelector(
+        '.xyflow__node[data-id="n1"]',
+      ) as HTMLElement;
+      expect(nodeEl).toBeTruthy();
+
+      const enterEv = makeMouseEvent('mouseenter', 15, 25);
+      const clickEv = makeMouseEvent('click', 15, 25);
+      const dblClickEv = makeMouseEvent('dblclick', 15, 25);
+      const contextEv = makeMouseEvent('contextmenu', 15, 25);
+      const leaveEv = makeMouseEvent('mouseleave', 15, 25);
+
+      nodeEl.dispatchEvent(enterEv);
+      nodeEl.dispatchEvent(clickEv);
+      nodeEl.dispatchEvent(dblClickEv);
+      nodeEl.dispatchEvent(contextEv);
+      nodeEl.dispatchEvent(leaveEv);
+
+      expect(received.map((r) => r.type)).toEqual([
+        'node-mouseenter',
+        'node-click',
+        'node-dblclick',
+        'node-contextmenu',
+        'node-mouseleave',
+      ]);
+      for (const item of received) {
+        expect(item.bubbles).toBe(true);
+        expect(item.composed).toBe(true);
+        expect(item.detail.node.id).toBe('n1');
+      }
+      expect(received[0].detail.event).toBe(enterEv);
+      expect(received[1].detail.event).toBe(clickEv);
+      expect(received[2].detail.event).toBe(dblClickEv);
+      expect(received[3].detail.event).toBe(contextEv);
+      expect(received[4].detail.event).toBe(leaveEv);
+      expect(paneEvents).toEqual([]);
+    });
+
+    test('emits composed bubbling edge pointer and hover events with {edge, event}', async () => {
+      const flow = await fixture<LitFlow>(html`<lit-flow></lit-flow>`);
+      flow.nodes = [
+        {id: 'n1', position: {x: 0, y: 0}, data: {label: 'One'}},
+        {id: 'n2', position: {x: 200, y: 0}, data: {label: 'Two'}},
+      ];
+      flow.edges = [{id: 'e1-2', source: 'n1', target: 'n2', label: 'Link'}];
+      await flow.updateComplete;
+
+      const host = document.body;
+      const received: Array<{
+        type: string;
+        bubbles: boolean;
+        composed: boolean;
+        detail: EdgePointerEventDetail;
+      }> = [];
+      const paneEvents: string[] = [];
+
+      for (const name of [
+        'edge-click',
+        'edge-dblclick',
+        'edge-mouseenter',
+        'edge-mouseleave',
+        'edge-contextmenu',
+      ] as const) {
+        host.addEventListener(name, (e) => {
+          received.push({
+            type: e.type,
+            bubbles: e.bubbles,
+            composed: e.composed,
+            detail: e.detail,
+          });
+        });
+      }
+      for (const name of [
+        'pane-click',
+        'pane-dblclick',
+        'pane-contextmenu',
+      ] as const) {
+        host.addEventListener(name, (e) => paneEvents.push(e.type));
+      }
+
+      const edgeGroup = flow.shadowRoot?.querySelector(
+        'g.xyflow__edge[data-edge-id="e1-2"]',
+      ) as SVGGElement;
+      const interactionPath = edgeGroup?.querySelector(
+        '.xyflow__edge-interaction',
+      ) as SVGPathElement;
+      expect(edgeGroup).toBeTruthy();
+      expect(interactionPath).toBeTruthy();
+
+      const enterEv = makeMouseEvent('mouseenter', 100, 10);
+      const clickEv = makeMouseEvent('click', 100, 10);
+      const dblClickEv = makeMouseEvent('dblclick', 100, 10);
+      const contextEv = makeMouseEvent('contextmenu', 100, 10);
+      const leaveEv = makeMouseEvent('mouseleave', 100, 10);
+
+      edgeGroup.dispatchEvent(enterEv);
+      interactionPath.dispatchEvent(clickEv);
+      interactionPath.dispatchEvent(dblClickEv);
+      interactionPath.dispatchEvent(contextEv);
+      edgeGroup.dispatchEvent(leaveEv);
+
+      expect(received.map((r) => r.type)).toEqual([
+        'edge-mouseenter',
+        'edge-click',
+        'edge-dblclick',
+        'edge-contextmenu',
+        'edge-mouseleave',
+      ]);
+      for (const item of received) {
+        expect(item.bubbles).toBe(true);
+        expect(item.composed).toBe(true);
+        expect(item.detail.edge.id).toBe('e1-2');
+      }
+      expect(received[0].detail.event).toBe(enterEv);
+      expect(received[1].detail.event).toBe(clickEv);
+      expect(received[2].detail.event).toBe(dblClickEv);
+      expect(received[3].detail.event).toBe(contextEv);
+      expect(received[4].detail.event).toBe(leaveEv);
+      expect(paneEvents).toEqual([]);
+    });
+
+    test('emits composed bubbling pane pointer events with flow coordinates', async () => {
+      const flow = await fixture<LitFlow>(html`<lit-flow></lit-flow>`);
+      await flow.updateComplete;
+
+      const renderer = flow.shadowRoot?.querySelector(
+        '.xyflow__renderer',
+      ) as HTMLElement;
+      vi.spyOn(renderer, 'getBoundingClientRect').mockReturnValue({
+        left: 20,
+        top: 10,
+        right: 820,
+        bottom: 610,
+        width: 800,
+        height: 600,
+        x: 20,
+        y: 10,
+        toJSON: () => ({}),
+      });
+
+      flow.viewport = {x: 40, y: 20, zoom: 2};
+
+      const host = document.body;
+      const received: Array<{
+        type: string;
+        bubbles: boolean;
+        composed: boolean;
+        detail: PanePointerEventDetail;
+      }> = [];
+
+      for (const name of [
+        'pane-click',
+        'pane-dblclick',
+        'pane-contextmenu',
+      ] as const) {
+        host.addEventListener(name, (e) => {
+          received.push({
+            type: e.type,
+            bubbles: e.bubbles,
+            composed: e.composed,
+            detail: e.detail,
+          });
+        });
+      }
+
+      // client (160, 110) -> relative (140, 100) -> flow ((140-40)/2, (100-20)/2) = (50, 40)
+      const clickEv = makeMouseEvent('click', 160, 110);
+      const dblClickEv = makeMouseEvent('dblclick', 160, 110);
+      const contextEv = makeMouseEvent('contextmenu', 160, 110);
+
+      renderer.dispatchEvent(clickEv);
+      renderer.dispatchEvent(dblClickEv);
+      renderer.dispatchEvent(contextEv);
+
+      expect(received.map((r) => r.type)).toEqual([
+        'pane-click',
+        'pane-dblclick',
+        'pane-contextmenu',
+      ]);
+      for (const item of received) {
+        expect(item.bubbles).toBe(true);
+        expect(item.composed).toBe(true);
+        expect(item.detail.position).toEqual({x: 50, y: 40});
+      }
+      expect(received[0].detail.event).toBe(clickEv);
+      expect(received[1].detail.event).toBe(dblClickEv);
+      expect(received[2].detail.event).toBe(contextEv);
+    });
+
+    test('hovering nodes and edges does not mutate selection or emit selection-change', async () => {
+      const flow = await fixture<LitFlow>(html`<lit-flow></lit-flow>`);
+      flow.nodes = [
+        {
+          id: 'n1',
+          position: {x: 0, y: 0},
+          selected: true,
+          data: {label: 'Selected'},
+        },
+        {
+          id: 'n2',
+          position: {x: 200, y: 0},
+          selected: false,
+          data: {label: 'Unselected'},
+        },
+      ];
+      flow.edges = [{id: 'e1-2', source: 'n1', target: 'n2', selected: false}];
+      await flow.updateComplete;
+
+      const onSelectionChange = vi.fn();
+      flow.addEventListener('selection-change', onSelectionChange);
+
+      const node2 = flow.shadowRoot?.querySelector(
+        '.xyflow__node[data-id="n2"]',
+      ) as HTMLElement;
+      const edgeGroup = flow.shadowRoot?.querySelector(
+        'g.xyflow__edge[data-edge-id="e1-2"]',
+      ) as SVGGElement;
+
+      node2.dispatchEvent(makeMouseEvent('mouseenter', 210, 10));
+      node2.dispatchEvent(makeMouseEvent('mouseleave', 210, 10));
+      edgeGroup.dispatchEvent(makeMouseEvent('mouseenter', 100, 10));
+      edgeGroup.dispatchEvent(makeMouseEvent('mouseleave', 100, 10));
+
+      expect(onSelectionChange).not.toHaveBeenCalled();
+      expect(flow.getNode('n1')?.selected).toBe(true);
+      expect(flow.getNode('n2')?.selected).toBe(false);
+      expect(flow.getEdge('e1-2')?.selected).toBe(false);
+    });
+
+    test('suppresses node-click after node drag and pane-click after marquee selection', async () => {
+      const flow = await fixture<LitFlow>(html`<lit-flow></lit-flow>`);
+      flow.nodes = [
+        {id: '1', position: {x: 10, y: 20}, data: {label: 'Draggable'}},
+      ];
+      await flow.updateComplete;
+
+      const renderer = flow.shadowRoot?.querySelector(
+        '.xyflow__renderer',
+      ) as HTMLElement;
+      vi.spyOn(renderer, 'getBoundingClientRect').mockReturnValue({
+        x: 0,
+        y: 0,
+        left: 0,
+        top: 0,
+        right: 800,
+        bottom: 600,
+        width: 800,
+        height: 600,
+        toJSON: () => ({}),
+      });
+      renderer.setPointerCapture = vi.fn();
+      renderer.releasePointerCapture = vi.fn();
+
+      const onNodeClick = vi.fn();
+      const onPaneClick = vi.fn();
+      flow.addEventListener('node-click', onNodeClick);
+      flow.addEventListener('pane-click', onPaneClick);
+
+      const nodeEl = flow.shadowRoot?.querySelector(
+        '.xyflow__node[data-id="1"]',
+      ) as HTMLElement;
+
+      // Simulate a node drag followed immediately by a click
+      nodeEl.dispatchEvent(makeMouseEvent('mousedown', 50, 50));
+      window.dispatchEvent(makeMouseEvent('mousemove', 90, 80));
+      window.dispatchEvent(makeMouseEvent('mouseup', 90, 80));
+      nodeEl.dispatchEvent(makeMouseEvent('click', 90, 80));
+      await flow.updateComplete;
+
+      expect(onNodeClick).not.toHaveBeenCalled();
+      expect(onPaneClick).not.toHaveBeenCalled();
+
+      // Wait for suppression flag reset, then confirm normal click still works
+      await new Promise((r) => setTimeout(r, 10));
+      nodeEl.dispatchEvent(makeMouseEvent('click', 90, 80));
+      expect(onNodeClick).toHaveBeenCalledTimes(1);
+
+      // Simulate a marquee selection drag on the pane followed immediately by a click
+      flow.selectionMode = 'select';
+      await flow.updateComplete;
+
+      const mkPointer = (type: string, x: number, y: number) => {
+        const ev = new MouseEvent(type, {
+          bubbles: true,
+          cancelable: true,
+          clientX: x,
+          clientY: y,
+        });
+        Object.defineProperty(ev, 'pointerId', {value: 1});
+        return ev;
+      };
+
+      renderer.dispatchEvent(mkPointer('pointerdown', 10, 10));
+      renderer.dispatchEvent(mkPointer('pointermove', 200, 200));
+      renderer.dispatchEvent(mkPointer('pointerup', 200, 200));
+      renderer.dispatchEvent(makeMouseEvent('click', 200, 200));
+
+      expect(onPaneClick).not.toHaveBeenCalled();
+
+      // After suppression resets, normal pane click emits pane-click
+      await new Promise((r) => setTimeout(r, 10));
+      renderer.dispatchEvent(makeMouseEvent('click', 300, 300));
+      expect(onPaneClick).toHaveBeenCalledTimes(1);
+    });
+
+    test('propagates preventDefault() on contextmenu events to underlying DOM event', async () => {
+      const flow = await fixture<LitFlow>(html`<lit-flow></lit-flow>`);
+      flow.nodes = [
+        {id: 'n1', position: {x: 0, y: 0}, data: {label: 'One'}},
+        {id: 'n2', position: {x: 200, y: 0}, data: {label: 'Two'}},
+      ];
+      flow.edges = [{id: 'e1-2', source: 'n1', target: 'n2'}];
+      await flow.updateComplete;
+
+      const nodeEl = flow.shadowRoot?.querySelector(
+        '.xyflow__node[data-id="n1"]',
+      ) as HTMLElement;
+      const edgePath = flow.shadowRoot?.querySelector(
+        'g.xyflow__edge[data-edge-id="e1-2"] .xyflow__edge-interaction',
+      ) as SVGPathElement;
+      const renderer = flow.shadowRoot?.querySelector(
+        '.xyflow__renderer',
+      ) as HTMLElement;
+
+      // Without preventDefault(), native events remain un-canceled
+      const rawNodeEv1 = makeMouseEvent('contextmenu', 10, 10);
+      const rawEdgeEv1 = makeMouseEvent('contextmenu', 100, 10);
+      const rawPaneEv1 = makeMouseEvent('contextmenu', 300, 300);
+      nodeEl.dispatchEvent(rawNodeEv1);
+      edgePath.dispatchEvent(rawEdgeEv1);
+      renderer.dispatchEvent(rawPaneEv1);
+      expect(rawNodeEv1.defaultPrevented).toBe(false);
+      expect(rawEdgeEv1.defaultPrevented).toBe(false);
+      expect(rawPaneEv1.defaultPrevented).toBe(false);
+
+      // With preventDefault(), all three cancelable contextmenu events cancel the native DOM event
+      flow.addEventListener('node-contextmenu', (e) => {
+        expect(e.cancelable).toBe(true);
+        e.preventDefault();
+      });
+      flow.addEventListener('edge-contextmenu', (e) => {
+        expect(e.cancelable).toBe(true);
+        e.preventDefault();
+      });
+      flow.addEventListener('pane-contextmenu', (e) => {
+        expect(e.cancelable).toBe(true);
+        e.preventDefault();
+      });
+
+      const rawNodeEv2 = makeMouseEvent('contextmenu', 10, 10);
+      const rawEdgeEv2 = makeMouseEvent('contextmenu', 100, 10);
+      const rawPaneEv2 = makeMouseEvent('contextmenu', 300, 300);
+      nodeEl.dispatchEvent(rawNodeEv2);
+      edgePath.dispatchEvent(rawEdgeEv2);
+      renderer.dispatchEvent(rawPaneEv2);
+      expect(rawNodeEv2.defaultPrevented).toBe(true);
+      expect(rawEdgeEv2.defaultPrevented).toBe(true);
+      expect(rawPaneEv2.defaultPrevented).toBe(true);
+    });
+  });
+
+  test('set nodes defaults missing/nullish data, filters non-object entries, and renders safely', async () => {
+    const flow = await fixture<LitFlow>(html`<lit-flow></lit-flow>`);
+    flow.nodes = [
+      null,
+      undefined,
+      42,
+      'invalid',
+      ['nested'],
+      {id: 'no-data', position: {x: 10, y: 20}},
+      {id: 'null-data', position: {x: 30, y: 40}, data: null},
+      {id: 'with-label', position: {x: 50, y: 60}, data: {label: 'Hello'}},
+    ] as any;
+    await flow.updateComplete;
+
+    expect(flow.nodes).toHaveLength(3);
+    expect(flow.nodes[0].data).toEqual({});
+    expect(flow.nodes[1].data).toEqual({});
+    expect(flow.nodes[2].data).toEqual({label: 'Hello'});
+
+    const renderedNodes = flow.shadowRoot?.querySelectorAll('.xyflow__node');
+    expect(renderedNodes?.length).toBe(3);
+    expect(renderedNodes?.[0].getAttribute('aria-label')).toBe('Node no-data');
+    expect(renderedNodes?.[2].getAttribute('aria-label')).toBe('Node Hello');
+  });
+
+  test('set edges guards non-array and nullish/non-object entries and always returns an array', async () => {
+    const flow = await fixture<LitFlow>(html`<lit-flow></lit-flow>`);
+    flow.nodes = [
+      {id: '1', position: {x: 0, y: 0}, data: {label: 'One'}},
+      {id: '2', position: {x: 100, y: 0}, data: {label: 'Two'}},
+    ];
+
+    flow.edges = null as any;
+    await flow.updateComplete;
+    expect(Array.isArray(flow.edges)).toBe(true);
+    expect(flow.edges).toEqual([]);
+
+    flow.edges = 'not-an-array' as any;
+    await flow.updateComplete;
+    expect(Array.isArray(flow.edges)).toBe(true);
+    expect(flow.edges).toEqual([]);
+
+    flow.edges = [
+      null,
+      undefined,
+      123,
+      'bad-edge',
+      ['arr'],
+      {id: 'e1-2', source: '1', target: '2'},
+    ] as any;
+    await flow.updateComplete;
+    expect(flow.edges).toHaveLength(1);
+    expect(flow.edges[0].id).toBe('e1-2');
+  });
+
+  test('LitGeminiImageNode handles nullish data, clearing imageUrl, error status, and broken image @error', async () => {
+    const imageNode = await fixture<
+      HTMLElement & {
+        data: any;
+        imageUrl: string;
+        status: string;
+        errorMessage: string;
+        updateComplete: Promise<boolean>;
+      }
+    >(html`<lit-gemini-image-node></lit-gemini-image-node>`);
+
+    imageNode.data = {
+      imageUrl: 'https://example.com/pic.png',
+      status: 'success',
+    };
+    await imageNode.updateComplete;
+    expect(imageNode.imageUrl).toBe('https://example.com/pic.png');
+    expect(imageNode.querySelector('img')?.getAttribute('src')).toBe(
+      'https://example.com/pic.png',
+    );
+
+    // Clearing imageUrl to empty string clears prior value
+    imageNode.data = {imageUrl: ''};
+    await imageNode.updateComplete;
+    expect(imageNode.imageUrl).toBe('');
+    expect(imageNode.querySelector('img')).toBeNull();
+    expect(imageNode.textContent).toContain('No image generated');
+
+    // Setting data = null does not throw and resets state
+    imageNode.data = {
+      imageUrl: 'https://example.com/stale.png',
+      status: 'error',
+      errorMessage: 'API quota exceeded',
+    };
+    await imageNode.updateComplete;
+    expect(imageNode.querySelector('.image-error')?.textContent).toContain(
+      'API quota exceeded',
+    );
+    expect(imageNode.querySelector('img')).toBeNull();
+    expect(imageNode.querySelector('[role="alert"]')).not.toBeNull();
+
+    imageNode.data = null;
+    await imageNode.updateComplete;
+    expect(imageNode.imageUrl).toBe('');
+    expect(imageNode.status).toBe('idle');
+    expect(imageNode.errorMessage).toBe('');
+    expect(imageNode.textContent).toContain('No image generated');
+
+    // Broken image triggers @error and displays error state
+    imageNode.data = {
+      imageUrl: 'https://example.com/broken.png',
+      status: 'success',
+    };
+    await imageNode.updateComplete;
+    const img = imageNode.querySelector('img') as HTMLImageElement;
+    expect(img).not.toBeNull();
+    img.dispatchEvent(new Event('error'));
+    await imageNode.updateComplete;
+    expect(imageNode.status).toBe('error');
+    expect(imageNode.querySelector('.image-error')?.textContent).toContain(
+      'Failed to load image',
+    );
+    expect(imageNode.querySelector('img')).toBeNull();
+  });
+
+  test('LitGeminiPromptNode handles nullish data, clearing prompt, empty submit guard, and loading state', async () => {
+    const promptNode = await fixture<
+      HTMLElement & {
+        nodeId: string;
+        data: any;
+        prompt: string;
+        loading: boolean;
+        updateComplete: Promise<boolean>;
+      }
+    >(html`<lit-gemini-prompt-node></lit-gemini-prompt-node>`);
+    promptNode.nodeId = 'p1';
+
+    const events: CustomEvent[] = [];
+    promptNode.addEventListener('gemini-generate', (e) => {
+      events.push(e as CustomEvent);
+    });
+
+    // Empty prompt disables Generate and blocks dispatch
+    const button = promptNode.querySelector('button') as HTMLButtonElement;
+    expect(button.disabled).toBe(true);
+    button.click();
+    expect(events).toHaveLength(0);
+
+    // Whitespace-only prompt stays disabled and blocks dispatch
+    promptNode.data = {prompt: '   '};
+    await promptNode.updateComplete;
+    expect(button.disabled).toBe(true);
+    button.click();
+    expect(events).toHaveLength(0);
+
+    // Valid prompt enables Generate and dispatches gemini-generate
+    promptNode.data = {prompt: 'A sunset over mountains'};
+    await promptNode.updateComplete;
+    expect(button.disabled).toBe(false);
+    expect(button.textContent?.trim()).toBe('Generate');
+    button.click();
+    expect(events).toHaveLength(1);
+    expect(events[0].detail).toEqual({
+      id: 'p1',
+      prompt: 'A sunset over mountains',
+    });
+
+    // Loading state disables Generate, shows loading label, and blocks duplicate clicks
+    promptNode.loading = true;
+    await promptNode.updateComplete;
+    expect(button.disabled).toBe(true);
+    expect(button.textContent?.trim()).toBe('Generating...');
+    button.click();
+    expect(events).toHaveLength(1);
+
+    // Clearing prompt to empty string clears prior value
+    promptNode.loading = false;
+    promptNode.data = {prompt: ''};
+    await promptNode.updateComplete;
+    expect(promptNode.prompt).toBe('');
+    expect(button.disabled).toBe(true);
+
+    // Setting data = null does not throw and clears prior values
+    promptNode.data = {prompt: 'Temp', loading: true};
+    await promptNode.updateComplete;
+    promptNode.data = null;
+    await promptNode.updateComplete;
+    expect(promptNode.prompt).toBe('');
+    expect(promptNode.loading).toBe(false);
+  });
+});
+
+describe('Multigraph routing, self-loops, sanitized edge styling, and unique connection IDs', () => {
+  afterEach(() => {
+    document.body.innerHTML = '';
+    vi.restoreAllMocks();
+  });
+
+  function parseLabelTranslate(el: HTMLElement | null): {x: number; y: number} {
+    const transform = el?.style.transform || '';
+    const match = transform.match(/translate\(([-\d.]+)px,\s*([-\d.]+)px\)/g);
+    const last = match?.[match.length - 1] || '';
+    const coords = last.match(/translate\(([-\d.]+)px,\s*([-\d.]+)px\)/);
+    return {
+      x: coords ? Number(coords[1]) : NaN,
+      y: coords ? Number(coords[2]) : NaN,
+    };
+  }
+
+  test('separates parallel same-direction edges symmetrically with matching interaction paths and distinct labels', async () => {
+    const flow = await fixture<LitFlow>(html`<lit-flow></lit-flow>`);
+    flow.nodes = [
+      {
+        id: 'dan',
+        position: {x: 0, y: 100},
+        measured: {width: 120, height: 40},
+        data: {label: 'Dan'},
+      },
+      {
+        id: 'members',
+        position: {x: 320, y: 100},
+        measured: {width: 120, height: 40},
+        data: {label: 'Members'},
+      },
+    ];
+    flow.edges = [
+      {id: 'e1', source: 'dan', target: 'members', label: 'Write'},
+      {id: 'e2', source: 'dan', target: 'members', label: 'Read'},
+      {id: 'e3', source: 'dan', target: 'members', label: 'Audit'},
+    ];
+    await flow.updateComplete;
+
+    const paths = ['e1', 'e2', 'e3'].map((id) => {
+      const group = flow.shadowRoot?.querySelector(
+        `.xyflow__edge[data-edge-id="${id}"]`,
+      );
+      return {
+        visible: group?.querySelector('.xyflow__edge-path')?.getAttribute('d'),
+        interaction: group
+          ?.querySelector('.xyflow__edge-interaction')
+          ?.getAttribute('d'),
+      };
+    });
+
+    // All three paths must be distinct cubic curves and match their hit-test paths
+    expect(new Set(paths.map((p) => p.visible)).size).toBe(3);
+    for (const p of paths) {
+      expect(p.visible).toBeTruthy();
+      expect(p.interaction).toBe(p.visible);
+    }
+
+    // Labels must be symmetrically separated along the perpendicular (Y) axis
+    const labels = ['e1', 'e2', 'e3'].map((id) =>
+      parseLabelTranslate(
+        flow.shadowRoot?.querySelector(
+          `.xyflow__edge-label-wrapper[data-edge-id="${id}"]`,
+        ) as HTMLElement | null,
+      ),
+    );
+    expect(labels[0].y).toBeLessThan(labels[1].y);
+    expect(labels[1].y).toBeLessThan(labels[2].y);
+    expect(Math.abs(labels[1].y - labels[0].y)).toBeGreaterThan(30);
+    expect(Math.abs(labels[2].y - labels[1].y)).toBeCloseTo(
+      Math.abs(labels[1].y - labels[0].y),
+      3,
+    );
+  });
+
+  test('separates bidirectional edges (A -> B and B -> A) to opposite sides of the chord', async () => {
+    const flow = await fixture<LitFlow>(html`<lit-flow></lit-flow>`);
+    flow.nodes = [
+      {
+        id: 'dan',
+        position: {x: 0, y: 100},
+        measured: {width: 120, height: 40},
+        data: {label: 'Dan'},
+      },
+      {
+        id: 'members',
+        position: {x: 320, y: 100},
+        measured: {width: 120, height: 40},
+        data: {label: 'Members'},
+      },
+    ];
+    flow.edges = [
+      {id: 'supply', source: 'dan', target: 'members', label: 'Supply'},
+      {id: 'create', source: 'members', target: 'dan', label: 'Created'},
+    ];
+    await flow.updateComplete;
+
+    const supplyPath = flow.shadowRoot
+      ?.querySelector('.xyflow__edge[data-edge-id="supply"] .xyflow__edge-path')
+      ?.getAttribute('d');
+    const createPath = flow.shadowRoot
+      ?.querySelector('.xyflow__edge[data-edge-id="create"] .xyflow__edge-path')
+      ?.getAttribute('d');
+    expect(supplyPath).toBeTruthy();
+    expect(createPath).toBeTruthy();
+    expect(supplyPath).not.toBe(createPath);
+
+    const supplyLabel = parseLabelTranslate(
+      flow.shadowRoot?.querySelector(
+        '.xyflow__edge-label-wrapper[data-edge-id="supply"]',
+      ) as HTMLElement | null,
+    );
+    const createLabel = parseLabelTranslate(
+      flow.shadowRoot?.querySelector(
+        '.xyflow__edge-label-wrapper[data-edge-id="create"]',
+      ) as HTMLElement | null,
+    );
+    // Labels must be on opposite sides of the horizontal chord with non-zero vertical separation
+    expect(Math.abs(supplyLabel.y - createLabel.y)).toBeGreaterThan(35);
+  });
+
+  test('renders self-loops outside node bounds and scales radius for multiple self-loops', async () => {
+    const flow = await fixture<LitFlow>(html`<lit-flow></lit-flow>`);
+    flow.nodes = [
+      {
+        id: 'caretaker',
+        position: {x: 100, y: 200},
+        measured: {width: 140, height: 48},
+        data: {label: 'Caretaker'},
+      },
+    ];
+    flow.edges = [
+      {
+        id: 'self-1',
+        source: 'caretaker',
+        target: 'caretaker',
+        label: 'Rotate Key',
+      },
+      {
+        id: 'self-2',
+        source: 'caretaker',
+        target: 'caretaker',
+        label: 'Audit Self',
+      },
+    ];
+    await flow.updateComplete;
+
+    const self1Group = flow.shadowRoot?.querySelector(
+      '.xyflow__edge[data-edge-id="self-1"]',
+    );
+    const self2Group = flow.shadowRoot?.querySelector(
+      '.xyflow__edge[data-edge-id="self-2"]',
+    );
+    const self1Path = self1Group
+      ?.querySelector('.xyflow__edge-path')
+      ?.getAttribute('d');
+    const self1Interaction = self1Group
+      ?.querySelector('.xyflow__edge-interaction')
+      ?.getAttribute('d');
+    const self2Path = self2Group
+      ?.querySelector('.xyflow__edge-path')
+      ?.getAttribute('d');
+
+    expect(self1Path).toMatch(/^M .+ C .+/);
+    expect(self1Interaction).toBe(self1Path);
+    expect(self2Path).toMatch(/^M .+ C .+/);
+    expect(self2Path).not.toBe(self1Path);
+
+    const label1 = parseLabelTranslate(
+      flow.shadowRoot?.querySelector(
+        '.xyflow__edge-label-wrapper[data-edge-id="self-1"]',
+      ) as HTMLElement | null,
+    );
+    const label2 = parseLabelTranslate(
+      flow.shadowRoot?.querySelector(
+        '.xyflow__edge-label-wrapper[data-edge-id="self-2"]',
+      ) as HTMLElement | null,
+    );
+
+    // Self-loop labels must lie outside the node bounding box (100..240, 200..248)
+    const outsideNode = (pt: {x: number; y: number}) =>
+      pt.x < 100 || pt.x > 240 || pt.y < 200 || pt.y > 248;
+    expect(outsideNode(label1)).toBe(true);
+    expect(outsideNode(label2)).toBe(true);
+    // Second self-loop must scale further outward than the first
+    const dist1 = Math.hypot(label1.x - 170, label1.y - 224);
+    const dist2 = Math.hypot(label2.x - 170, label2.y - 224);
+    expect(dist2).toBeGreaterThan(dist1 + 20);
+  });
+
+  test('sanitizes edge.style and edge.className, exposes Shadow DOM parts, matches marker colors, and preserves selection feedback', async () => {
+    const flow = await fixture<LitFlow>(html`<lit-flow></lit-flow>`);
+    flow.nodes = [
+      {id: '1', position: {x: 0, y: 0}, data: {label: 'A'}},
+      {id: '2', position: {x: 240, y: 0}, data: {label: 'B'}},
+    ];
+    flow.edges = [
+      {
+        id: 'styled',
+        source: '1',
+        target: '2',
+        label: 'Revoked',
+        markerEnd: 'arrowclosed',
+        markerStart: 'arrow',
+        className: 'revoked capability-edge 123bad bad;token <xss>',
+        style: {
+          stroke: '#dc2626',
+          strokeWidth: 3,
+          strokeDasharray: '6 4',
+          opacity: 0.65,
+          // Disallowed & unsafe entries that must be stripped:
+          backgroundImage: 'url(javascript:alert(1))',
+          strokeLinecap: 'round; fill: red',
+          strokeLinejoin: 'expression(alert(1))',
+          strokeDashoffset: '@import evil',
+          strokeOpacity: '0.8\u0007',
+        },
+      } as any,
+    ];
+    await flow.updateComplete;
+
+    const group = flow.shadowRoot?.querySelector(
+      '.xyflow__edge[data-edge-id="styled"]',
+    ) as SVGGElement | null;
+    const pathEl = group?.querySelector(
+      '.xyflow__edge-path',
+    ) as SVGPathElement | null;
+    const labelEl = flow.shadowRoot?.querySelector(
+      '.xyflow__edge-label-wrapper[data-edge-id="styled"] .xyflow__edge-label',
+    ) as HTMLElement | null;
+
+    // Shadow DOM parts
+    expect(group?.getAttribute('part')).toBe('edge');
+    expect(pathEl?.getAttribute('part')).toBe('edge-path');
+    expect(labelEl?.getAttribute('part')).toBe('edge-label');
+
+    // Validated className tokens only
+    expect(group?.classList.contains('revoked')).toBe(true);
+    expect(group?.classList.contains('capability-edge')).toBe(true);
+    expect(group?.classList.contains('123bad')).toBe(false);
+    expect(group?.getAttribute('class')).not.toContain(';');
+    expect(group?.getAttribute('class')).not.toContain('<xss>');
+
+    // Safe styles applied, unsafe styles stripped
+    const inlineStyle = pathEl?.getAttribute('style') || '';
+    expect(inlineStyle).toContain('stroke:#dc2626');
+    expect(inlineStyle).toContain('stroke-width:3');
+    expect(inlineStyle).toContain('stroke-dasharray:6 4');
+    expect(inlineStyle).toContain('opacity:0.65');
+    expect(inlineStyle).not.toContain('url(');
+    expect(inlineStyle).not.toContain('expression(');
+    expect(inlineStyle).not.toContain('@import');
+    expect(inlineStyle).not.toContain('fill: red');
+    expect(inlineStyle).not.toContain('stroke-opacity');
+
+    // Custom-color markers generated in <defs> matching #dc2626
+    const markerEndAttr = pathEl?.getAttribute('marker-end') || '';
+    const markerStartAttr = pathEl?.getAttribute('marker-start') || '';
+    expect(markerEndAttr).toMatch(
+      /^url\(#lit-flow__arrowclosed-c-[0-9a-f]+\)$/,
+    );
+    expect(markerStartAttr).toMatch(/^url\(#lit-flow__arrow-c-[0-9a-f]+\)$/);
+
+    const endMarkerId = markerEndAttr.slice(5, -1);
+    const startMarkerId = markerStartAttr.slice(5, -1);
+    const endMarkerPath = flow.shadowRoot?.querySelector(
+      `marker#${endMarkerId} path`,
+    );
+    const startMarkerPath = flow.shadowRoot?.querySelector(
+      `marker#${startMarkerId} path`,
+    );
+    expect(endMarkerPath?.getAttribute('fill')).toBe('#dc2626');
+    expect(startMarkerPath?.getAttribute('stroke')).toBe('#dc2626');
+
+    // Selecting the custom-styled edge preserves clear visual selection feedback
+    flow.edges = [{...flow.edges[0], selected: true}];
+    await flow.updateComplete;
+
+    const selectedGroup = flow.shadowRoot?.querySelector(
+      '.xyflow__edge[data-edge-id="styled"]',
+    );
+    const selectedPath = selectedGroup?.querySelector(
+      '.xyflow__edge-path',
+    ) as SVGPathElement | null;
+    expect(selectedGroup?.classList.contains('selected')).toBe(true);
+    expect(selectedPath?.getAttribute('marker-end')).toBe(
+      'url(#lit-flow__arrowclosed-selected)',
+    );
+    expect(selectedPath?.getAttribute('marker-start')).toBe(
+      'url(#lit-flow__arrow-selected)',
+    );
+    // Custom stroke should not mask selected stroke color
+    expect(selectedPath?.getAttribute('style') || '').not.toContain('#dc2626');
+    // Non-conflicting style like dasharray is preserved
+    expect(selectedPath?.getAttribute('style') || '').toMatch(
+      /stroke-dasharray:\s*6 4/,
+    );
+  });
+
+  test('generates collision-free unique edge IDs when connecting parallel edges and self-loops interactively', async () => {
+    const flow = await fixture<LitFlow>(html`<lit-flow></lit-flow>`);
+    flow.nodes = [
+      {id: '1', position: {x: 0, y: 0}, data: {label: 'One'}},
+      {id: '2', position: {x: 200, y: 0}, data: {label: 'Two'}},
+    ];
+    flow.edges = [];
+    await flow.updateComplete;
+
+    (flow as any)._completeConnection({
+      source: '1',
+      sourceHandle: null,
+      target: '2',
+      targetHandle: null,
+    });
+    (flow as any)._completeConnection({
+      source: '1',
+      sourceHandle: null,
+      target: '2',
+      targetHandle: null,
+    });
+    (flow as any)._completeConnection({
+      source: '1',
+      sourceHandle: null,
+      target: '2',
+      targetHandle: null,
+    });
+    // Self-loop interactive connections
+    (flow as any)._completeConnection({
+      source: '1',
+      sourceHandle: null,
+      target: '1',
+      targetHandle: null,
+    });
+    (flow as any)._completeConnection({
+      source: '1',
+      sourceHandle: null,
+      target: '1',
+      targetHandle: null,
+    });
+
+    const ids = flow.edges.map((e) => e.id);
+    expect(ids).toEqual(['e-1-2', 'e-1-2-2', 'e-1-2-3', 'e-1-1', 'e-1-1-2']);
+    expect(new Set(ids).size).toBe(5);
+  });
+});
+
+describe('LayoutAdapter registry and compound Dagre', () => {
+  afterEach(() => {
+    document.body.innerHTML = '';
+    vi.restoreAllMocks();
+  });
+
+  test('runs custom async LayoutAdapter, updates positions & container bounds, triggers autoFit, and emits layout-complete', async () => {
+    const flow = await fixture<LitFlow>(
+      html`<lit-flow layout-direction="TB" layout-padding="32"></lit-flow>`,
+    );
+    const fitViewSpy = vi.spyOn(flow, 'fitView').mockResolvedValue(undefined);
+
+    let capturedOptions: LayoutOptions | undefined;
+    const customAdapter: LayoutAdapter = async (nodes, edges, options) => {
+      capturedOptions = options;
+      const ctx: LayoutContext = {nodes, edges, options};
+      expect(ctx.edges).toHaveLength(1);
+      await new Promise((resolve) => setTimeout(resolve, 10));
+      const result: LayoutResult = {
+        nodes: nodes.map((node, index) => ({
+          id: node.id,
+          position: {x: index * 120, y: index * 80},
+          ...(node.id === 'group' ? {width: 420, height: 260} : {}),
+        })),
+      };
+      return result;
+    };
+
+    const completeEvents: CustomEvent[] = [];
+    flow.addEventListener('layout-complete', (e) => {
+      completeEvents.push(e as CustomEvent);
+    });
+
+    flow.layoutAdapters = {'custom-grid': customAdapter};
+    flow.layoutStrategy = 'custom-grid';
+    flow.autoFit = true;
+    flow.nodes = [
+      {
+        id: 'group',
+        position: {x: 0, y: 0},
+        measured: {width: 200, height: 100},
+        data: {label: 'Group'},
+      },
+      {
+        id: 'leaf',
+        position: {x: 0, y: 0},
+        measured: {width: 120, height: 48},
+        data: {label: 'Leaf'},
+      },
+    ];
+    flow.edges = [{id: 'e1', source: 'group', target: 'leaf'}];
+    flow.layoutEnabled = true;
+    await flow.updateComplete;
+
+    await vi.waitFor(() => {
+      expect(completeEvents).toHaveLength(1);
+    });
+
+    expect(capturedOptions).toBeDefined();
+    expect(capturedOptions?.direction).toBe('TB');
+    expect(capturedOptions?.padding).toBe(32);
+    expect(capturedOptions?.signal).toBeInstanceOf(AbortSignal);
+    expect(capturedOptions?.signal.aborted).toBe(false);
+
+    expect(completeEvents[0].detail).toEqual({
+      strategy: 'custom-grid',
+      direction: 'TB',
+    });
+
+    const groupNode = flow.nodes.find((n) => n.id === 'group')!;
+    const leafNode = flow.nodes.find((n) => n.id === 'leaf')!;
+    expect(groupNode.position).toEqual({x: 0, y: 0});
+    expect(groupNode.width).toBe(420);
+    expect(groupNode.height).toBe(260);
+    expect(leafNode.position).toEqual({x: 120, y: 80});
+
+    await vi.waitFor(() => {
+      expect(fitViewSpy).toHaveBeenCalled();
+    });
+  });
+
+  test('re-runs layout when layoutAdapters changes while layoutEnabled is true', async () => {
+    const flow = await fixture<LitFlow>(html`<lit-flow></lit-flow>`);
+    flow.nodes = [
+      {
+        id: 'a',
+        position: {x: 0, y: 0},
+        measured: {width: 100, height: 40},
+        data: {label: 'A'},
+      },
+    ];
+    flow.layoutStrategy = 'custom-pos';
+    flow.layoutAdapters = {
+      'custom-pos': (nodes) =>
+        nodes.map((n) => ({...n, position: {x: 50, y: 60}})),
+    };
+    flow.layoutEnabled = true;
+    await flow.updateComplete;
+
+    await vi.waitFor(() => {
+      expect(flow.nodes[0].position).toEqual({x: 50, y: 60});
+    });
+
+    const completeEvents: CustomEvent[] = [];
+    flow.addEventListener('layout-complete', (e) => {
+      completeEvents.push(e as CustomEvent);
+    });
+
+    flow.layoutAdapters = {
+      'custom-pos': (nodes) =>
+        nodes.map((n) => ({...n, position: {x: 250, y: 310}})),
+    };
+    await flow.updateComplete;
+
+    await vi.waitFor(() => {
+      expect(completeEvents).toHaveLength(1);
+    });
+    expect(flow.nodes[0].position).toEqual({x: 250, y: 310});
+    expect(completeEvents[0].detail.strategy).toBe('custom-pos');
+  });
+
+  test('aborts in-flight async adapter and ignores stale results when nodes change', async () => {
+    const flow = await fixture<LitFlow>(html`<lit-flow></lit-flow>`);
+
+    let firstSignal: AbortSignal | undefined;
+    let resolveFirst!: (res: LayoutResult) => void;
+    const firstPromise = new Promise<LayoutResult>((resolve) => {
+      resolveFirst = resolve;
+    });
+
+    const slowAdapter: LayoutAdapter = (_nodes, _edges, options) => {
+      firstSignal = options.signal;
+      return firstPromise;
+    };
+
+    const completeEvents: CustomEvent[] = [];
+    flow.addEventListener('layout-complete', (e) => {
+      completeEvents.push(e as CustomEvent);
+    });
+
+    flow.layoutAdapters = {slow: slowAdapter};
+    flow.layoutStrategy = 'slow';
+    flow.nodes = [
+      {
+        id: 'n1',
+        position: {x: 10, y: 10},
+        measured: {width: 100, height: 40},
+        data: {label: 'N1'},
+      },
+    ];
+    flow.layoutEnabled = true;
+    await flow.updateComplete;
+
+    await vi.waitFor(() => {
+      expect(firstSignal).toBeDefined();
+    });
+    expect(firstSignal!.aborted).toBe(false);
+
+    // Supersede in-flight layout by assigning new nodes
+    flow.nodes = [
+      {
+        id: 'n2',
+        position: {x: 77, y: 88},
+        measured: {width: 100, height: 40},
+        data: {label: 'N2'},
+      },
+    ];
+    expect(firstSignal!.aborted).toBe(true);
+
+    // Resolve stale promise after cancellation
+    resolveFirst([{id: 'n1', position: {x: 999, y: 999}}]);
+    await new Promise((resolve) => setTimeout(resolve, 20));
+
+    // Stale result must be ignored and no layout-complete emitted for aborted run
+    expect(flow.nodes).toHaveLength(1);
+    expect(flow.nodes[0].id).toBe('n2');
+    expect(flow.nodes[0].position).toEqual({x: 77, y: 88});
+    expect(completeEvents).toHaveLength(0);
+  });
+
+  test('aborts in-flight async adapter when layoutDirection changes', async () => {
+    const flow = await fixture<LitFlow>(
+      html`<lit-flow layout-direction="LR"></lit-flow>`,
+    );
+
+    const signals: AbortSignal[] = [];
+    const resolvers: Array<(res: LayoutResult) => void> = [];
+
+    const adapter: LayoutAdapter = (_nodes, _edges, options) => {
+      signals.push(options.signal);
+      return new Promise<LayoutResult>((resolve) => {
+        resolvers.push(resolve);
+      });
+    };
+
+    flow.layoutAdapters = {asyncEngine: adapter};
+    flow.layoutStrategy = 'asyncEngine';
+    flow.nodes = [
+      {
+        id: 'n1',
+        position: {x: 0, y: 0},
+        measured: {width: 100, height: 40},
+        data: {label: 'N1'},
+      },
+    ];
+    flow.layoutEnabled = true;
+    await flow.updateComplete;
+
+    await vi.waitFor(() => {
+      expect(signals).toHaveLength(1);
+    });
+    expect(signals[0].aborted).toBe(false);
+
+    flow.layoutDirection = 'TB';
+    await flow.updateComplete;
+
+    await vi.waitFor(() => {
+      expect(signals).toHaveLength(2);
+    });
+    expect(signals[0].aborted).toBe(true);
+    expect(signals[1].aborted).toBe(false);
+
+    // Resolve stale first run, then active second run
+    resolvers[0]([{id: 'n1', position: {x: 999, y: 999}}]);
+    resolvers[1]([{id: 'n1', position: {x: 42, y: 84}}]);
+
+    await vi.waitFor(() => {
+      expect(flow.nodes[0].position).toEqual({x: 42, y: 84});
+    });
+  });
+
+  test('falls back to hierarchical Dagre layout when strategy is not registered', async () => {
+    const flow = await fixture<LitFlow>(html`<lit-flow></lit-flow>`);
+    flow.layoutStrategy = 'unregistered-strategy';
+    const baseNodes: NodeBase[] = [
+      {
+        id: 'a',
+        position: {x: 0, y: 0},
+        measured: {width: 140, height: 50},
+        data: {label: 'A'},
+      },
+      {
+        id: 'b',
+        position: {x: 0, y: 0},
+        measured: {width: 140, height: 50},
+        data: {label: 'B'},
+      },
+    ];
+    const baseEdges: EdgeBase[] = [{id: 'e1', source: 'a', target: 'b'}];
+
+    const laidOut = await (flow as any)._performLayout(baseNodes, baseEdges);
+    expect(laidOut).toHaveLength(2);
+    const nodeA = laidOut.find((n: NodeBase) => n.id === 'a');
+    const nodeB = laidOut.find((n: NodeBase) => n.id === 'b');
+    expect(nodeB.position.x).toBeGreaterThan(nodeA.position.x);
+  });
+
+  test('compound Dagre lays out multi-level nested parentId subflows with resized parents and relative child coordinates', async () => {
+    const flow = await fixture<LitFlow>(
+      html`<lit-flow layout-direction="TB" layout-padding="30"></lit-flow>`,
+    );
+    flow.layoutStrategy = 'hierarchical';
+
+    const nodes: NodeBase[] = [
+      {
+        id: 'block-b',
+        type: 'group',
+        position: {x: 0, y: 0},
+        data: {label: 'Block B'},
+      },
+      {
+        id: 'ancestors',
+        type: 'group',
+        parentId: 'block-b',
+        position: {x: 0, y: 0},
+        data: {label: 'Ancestors'},
+      },
+      {
+        id: 'ptr-1',
+        parentId: 'ancestors',
+        position: {x: 0, y: 0},
+        measured: {width: 120, height: 44},
+        data: {label: 'Pointer 1'},
+      },
+      {
+        id: 'key-1',
+        parentId: 'ancestors',
+        position: {x: 0, y: 0},
+        measured: {width: 120, height: 44},
+        data: {label: 'Key 1'},
+      },
+      {
+        id: 'payload-b',
+        parentId: 'block-b',
+        position: {x: 0, y: 0},
+        measured: {width: 140, height: 44},
+        data: {label: 'Payload B'},
+      },
+      {
+        id: 'block-a',
+        type: 'group',
+        position: {x: 0, y: 0},
+        data: {label: 'Block A'},
+      },
+      {
+        id: 'payload-a',
+        parentId: 'block-a',
+        position: {x: 0, y: 0},
+        measured: {width: 140, height: 44},
+        data: {label: 'Payload A'},
+      },
+    ];
+    const edges: EdgeBase[] = [
+      {id: 'e1', source: 'ptr-1', target: 'key-1'},
+      {id: 'e2', source: 'key-1', target: 'payload-b'},
+      {id: 'e3', source: 'ptr-1', target: 'payload-a'},
+    ];
+
+    const laidOut: NodeBase[] = await (flow as any)._performLayout(
+      nodes,
+      edges,
+    );
+    flow.nodes = laidOut;
+    await flow.updateComplete;
+
+    const byId = new Map(laidOut.map((n) => [n.id, n]));
+    const blockB = byId.get('block-b')!;
+    const ancestors = byId.get('ancestors')!;
+    const ptr1 = byId.get('ptr-1')!;
+    const key1 = byId.get('key-1')!;
+    const payloadB = byId.get('payload-b')!;
+    const blockA = byId.get('block-a')!;
+    const payloadA = byId.get('payload-a')!;
+
+    // Compound parents must be resized to wrap their children
+    expect(blockB.width).toBeGreaterThan(ancestors.width!);
+    expect(blockB.height).toBeGreaterThan(ancestors.height!);
+    expect(ancestors.width).toBeGreaterThan(120);
+    expect(ancestors.height).toBeGreaterThan(44);
+    expect(blockA.width).toBeGreaterThan(140);
+    expect(blockA.height).toBeGreaterThan(44);
+
+    // Direct children must have non-negative parent-relative positions within parent bounds
+    expect(ancestors.position.x).toBeGreaterThanOrEqual(0);
+    expect(ancestors.position.y).toBeGreaterThanOrEqual(0);
+    expect(ancestors.position.x + ancestors.width!).toBeLessThanOrEqual(
+      blockB.width! + 1,
+    );
+    expect(ancestors.position.y + ancestors.height!).toBeLessThanOrEqual(
+      blockB.height! + 1,
+    );
+
+    expect(ptr1.position.x).toBeGreaterThanOrEqual(0);
+    expect(ptr1.position.y).toBeGreaterThanOrEqual(0);
+    expect(ptr1.position.x + 120).toBeLessThanOrEqual(ancestors.width! + 1);
+    expect(key1.position.y + 44).toBeLessThanOrEqual(ancestors.height! + 1);
+    expect(payloadB.position.y + 44).toBeLessThanOrEqual(blockB.height! + 1);
+    expect(payloadA.position.x + 140).toBeLessThanOrEqual(blockA.width! + 1);
+
+    // Verify adoptUserNodes + updateAbsolutePositions computes consistent absolute bounds
+    const nodeLookup = (flow as any)._state.nodeLookup;
+    const absBlockB = nodeLookup.get('block-b').internals.positionAbsolute;
+    const absAncestors = nodeLookup.get('ancestors').internals.positionAbsolute;
+    const absPtr1 = nodeLookup.get('ptr-1').internals.positionAbsolute;
+    expect(absAncestors.x).toBeCloseTo(absBlockB.x + ancestors.position.x, 3);
+    expect(absAncestors.y).toBeCloseTo(absBlockB.y + ancestors.position.y, 3);
+    expect(absPtr1.x).toBeCloseTo(absAncestors.x + ptr1.position.x, 3);
+    expect(absPtr1.y).toBeCloseTo(absAncestors.y + ptr1.position.y, 3);
+  });
+
+  test('compound Dagre safely handles missing parentId targets, parent cycles, and edges to parent nodes', async () => {
+    const flow = await fixture<LitFlow>(html`<lit-flow></lit-flow>`);
+    flow.layoutStrategy = 'hierarchical';
+
+    const nodes: NodeBase[] = [
+      {
+        id: 'orphan',
+        parentId: 'does-not-exist',
+        position: {x: 0, y: 0},
+        measured: {width: 120, height: 40},
+        data: {label: 'Orphan'},
+      },
+      {
+        id: 'cyc-a',
+        parentId: 'cyc-b',
+        position: {x: 0, y: 0},
+        measured: {width: 120, height: 40},
+        data: {label: 'Cycle A'},
+      },
+      {
+        id: 'cyc-b',
+        parentId: 'cyc-a',
+        position: {x: 0, y: 0},
+        measured: {width: 120, height: 40},
+        data: {label: 'Cycle B'},
+      },
+      {
+        id: 'valid-parent',
+        type: 'group',
+        position: {x: 0, y: 0},
+        data: {label: 'Valid Parent'},
+      },
+      {
+        id: 'valid-child',
+        parentId: 'valid-parent',
+        position: {x: 0, y: 0},
+        measured: {width: 120, height: 40},
+        data: {label: 'Valid Child'},
+      },
+    ];
+    const edges: EdgeBase[] = [
+      // Edge directly attached to compound parent node must not crash Dagre
+      {id: 'e-parent', source: 'valid-parent', target: 'orphan'},
+      {id: 'e-normal', source: 'valid-child', target: 'cyc-a'},
+    ];
+
+    const laidOut: NodeBase[] = await (flow as any)._performLayout(
+      nodes,
+      edges,
+    );
+    expect(laidOut).toHaveLength(5);
+    for (const node of laidOut) {
+      expect(Number.isFinite(node.position.x)).toBe(true);
+      expect(Number.isFinite(node.position.y)).toBe(true);
+    }
+    const validParent = laidOut.find((n) => n.id === 'valid-parent')!;
+    const validChild = laidOut.find((n) => n.id === 'valid-child')!;
+    expect(validParent.width).toBeGreaterThan(120);
+    expect(validChild.position.x).toBeGreaterThanOrEqual(0);
+    expect(validChild.position.y).toBeGreaterThanOrEqual(0);
   });
 });
 

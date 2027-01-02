@@ -74,6 +74,12 @@ import {
   type EdgeTypes,
 } from './lit-edge';
 import type {LitControls} from './lit-controls';
+import type {
+  LayoutAdapterMap,
+  LayoutNodeUpdate,
+  LayoutOptions,
+  LayoutResult,
+} from './layout';
 import type dagreType from 'dagre';
 import * as d3 from 'd3-force';
 import * as d3h from 'd3-hierarchy';
@@ -154,6 +160,34 @@ const PX_NUMERIC_STYLE_PROPS = new Set([
   'padding',
 ]);
 
+const ALLOWED_EDGE_STYLE_PROPS = new Set([
+  'stroke',
+  'strokeWidth',
+  'strokeDasharray',
+  'strokeDashoffset',
+  'strokeLinecap',
+  'strokeLinejoin',
+  'strokeOpacity',
+  'opacity',
+]);
+
+const SAFE_CLASS_TOKEN_RE = /^[A-Za-z_-][A-Za-z0-9_-]*$/;
+
+const BUILT_IN_MARKER_TYPES = new Set(['arrow', 'arrowclosed']);
+
+const PARALLEL_EDGE_SPACING = 44;
+const SELF_LOOP_BASE_RADIUS = 44;
+const SELF_LOOP_RADIUS_STEP = 34;
+
+function hashMarkerColor(color: string): string {
+  let hash = 2166136261;
+  for (let i = 0; i < color.length; i++) {
+    hash ^= color.charCodeAt(i);
+    hash = Math.imul(hash, 16777619);
+  }
+  return (hash >>> 0).toString(16);
+}
+
 const UNSAFE_CSS_VALUE_RE =
   /url\s*\(|expression\s*\(|-moz-binding|@import|[;{}<>\\]/i;
 
@@ -188,6 +222,21 @@ export interface LitFlowObject<
   nodes: NodeType[];
   edges: EdgeType[];
   viewport: Viewport;
+}
+
+export interface NodePointerEventDetail<NodeType extends NodeBase = NodeBase> {
+  node: NodeType;
+  event: MouseEvent;
+}
+
+export interface EdgePointerEventDetail<EdgeType extends EdgeBase = EdgeBase> {
+  edge: EdgeType;
+  event: MouseEvent;
+}
+
+export interface PanePointerEventDetail {
+  event: MouseEvent;
+  position: XYPosition;
 }
 
 @customElement('lit-flow')
@@ -389,6 +438,16 @@ export class LitFlow extends (
           var(--md-sys-color-primary, #005ac1)
         );
         stroke-width: 4;
+      }
+
+      .xyflow__edge.selected .xyflow__edge-path {
+        filter: drop-shadow(
+          0 0 3px
+            var(
+              --lit-flow-edge-selected-stroke,
+              var(--md-sys-color-primary, #005ac1)
+            )
+        );
       }
 
       .xyflow__node[type='input'] {
@@ -860,7 +919,10 @@ export class LitFlow extends (
   layoutPadding = 40;
 
   @property({type: String, attribute: 'layout-strategy'})
-  layoutStrategy: 'hierarchical' | 'organic' | 'tree' = 'hierarchical';
+  layoutStrategy = 'hierarchical';
+
+  @property({attribute: false})
+  layoutAdapters: LayoutAdapterMap = {};
 
   @property({type: String, attribute: 'layout-direction'})
   layoutDirection: 'LR' | 'TB' = 'LR';
@@ -923,6 +985,8 @@ export class LitFlow extends (
 
   private _selectionStart: {x: number; y: number} | null = null;
   private _ignoreNextPaneClick = false;
+  private _ignoreNextNodeClick = false;
+  private _nodeDragOccurred = false;
   private _graphVersion = 0;
   private _hiddenNodeIds = new Set<string>();
   private _pendingConnectHandle: {
@@ -959,11 +1023,30 @@ export class LitFlow extends (
   set nodes(nodes: NodeBase[]) {
     if (!Array.isArray(nodes)) return;
 
-    // Filter out any null/undefined entries and ensure all nodes have a position
-    const validNodes = nodes.filter((n) => n !== null && n !== undefined);
+    if (!this._isApplyingLayoutResult) {
+      this._cancelPendingLayout();
+    }
+
+    // Filter out any null/undefined/non-object entries and normalize position and data
+    const validNodes = nodes.filter(
+      (n): n is NodeBase =>
+        n !== null &&
+        n !== undefined &&
+        typeof n === 'object' &&
+        !Array.isArray(n),
+    );
     const nodesWithPosition = validNodes.map((node) => ({
       ...node,
-      position: node.position || {x: 0, y: 0},
+      data:
+        node.data !== null &&
+        node.data !== undefined &&
+        typeof node.data === 'object'
+          ? node.data
+          : {},
+      position:
+        node.position && typeof node.position === 'object'
+          ? node.position
+          : {x: 0, y: 0},
     }));
 
     // If layout is enabled and any node is missing measurement, enter measuring mode
@@ -1059,12 +1142,102 @@ export class LitFlow extends (
   }
 
   private _layoutGeneration = 0;
+  private _layoutAbortController: AbortController | null = null;
+  private _isApplyingLayoutResult = false;
+
+  private _cancelPendingLayout() {
+    this._layoutGeneration++;
+    if (this._layoutAbortController) {
+      this._layoutAbortController.abort();
+      this._layoutAbortController = null;
+    }
+  }
+
+  private _startLayoutRun(): {generation: number; signal: AbortSignal} {
+    this._cancelPendingLayout();
+    const controller = new AbortController();
+    this._layoutAbortController = controller;
+    return {
+      generation: this._layoutGeneration,
+      signal: controller.signal,
+    };
+  }
+
+  private _normalizeLayoutResult(
+    nodesToLayout: NodeBase[],
+    result: LayoutResult,
+  ): LayoutNode[] {
+    const entries = Array.isArray(result) ? result : result?.nodes;
+    if (!Array.isArray(entries)) {
+      return nodesToLayout.map(
+        (node) =>
+          ({...node, position: node.position || {x: 0, y: 0}}) as LayoutNode,
+      );
+    }
+
+    const updateById = new Map<string, NodeBase | LayoutNodeUpdate>();
+    for (const entry of entries) {
+      if (entry && typeof entry.id === 'string') {
+        updateById.set(entry.id, entry);
+      }
+    }
+
+    return nodesToLayout.map((node) => {
+      const updated = updateById.get(node.id);
+      if (!updated) {
+        return {
+          ...node,
+          position: node.position || {x: 0, y: 0},
+        } as LayoutNode;
+      }
+
+      const merged: LayoutNode = {
+        ...node,
+        ...updated,
+        position: updated.position ?? node.position ?? {x: 0, y: 0},
+      };
+
+      if (typeof updated.width === 'number' && Number.isFinite(updated.width)) {
+        merged.width = updated.width;
+      }
+      if (
+        typeof updated.height === 'number' &&
+        Number.isFinite(updated.height)
+      ) {
+        merged.height = updated.height;
+      }
+      return merged;
+    });
+  }
 
   private async _performLayout(
     nodesToLayout: NodeBase[],
     edgesToLayout: any[],
+    signal?: AbortSignal,
   ): Promise<LayoutNode[]> {
     if (nodesToLayout.length === 0) return [];
+
+    const activeSignal = signal ?? new AbortController().signal;
+    const options: LayoutOptions = {
+      direction: this.layoutDirection,
+      padding: this.layoutPadding,
+      signal: activeSignal,
+    };
+
+    // 1. Check custom layoutAdapters registry first
+    if (
+      this.layoutAdapters &&
+      Object.hasOwn(this.layoutAdapters, this.layoutStrategy)
+    ) {
+      const adapter = this.layoutAdapters[this.layoutStrategy];
+      if (typeof adapter === 'function') {
+        const result = await adapter(nodesToLayout, edgesToLayout, options);
+        if (activeSignal.aborted) {
+          return nodesToLayout as LayoutNode[];
+        }
+        return this._normalizeLayoutResult(nodesToLayout, result);
+      }
+    }
 
     if (this.layoutStrategy === 'tree') {
       try {
@@ -1175,7 +1348,7 @@ export class LitFlow extends (
       const maxTicks = 300;
       const minAlpha = simulation.alphaMin();
       while (tick < maxTicks && simulation.alpha() > minAlpha) {
-        if (gen !== this._layoutGeneration) {
+        if (activeSignal.aborted || gen !== this._layoutGeneration) {
           return nodesToLayout as LayoutNode[];
         }
         const sliceStart = performance.now();
@@ -1208,8 +1381,49 @@ export class LitFlow extends (
 
     // Hierarchical Layout (Dagre) - Default
     const dagre = await loadDagre();
-    const g = new dagre.graphlib.Graph({multigraph: true});
+    if (activeSignal.aborted) {
+      return nodesToLayout as LayoutNode[];
+    }
+
+    // Resolve valid, cycle-free parentId links so compound mode is only enabled
+    // when parent-child hierarchy exists (keeping flat graphs fast).
+    const nodeIdSet = new Set(nodesToLayout.map((n) => String(n.id)));
+    const rawParentMap = new Map<string, string>();
+    for (const node of nodesToLayout) {
+      const id = String(node.id);
+      const pid = node.parentId !== undefined ? String(node.parentId) : '';
+      if (pid && pid !== id && nodeIdSet.has(pid)) {
+        rawParentMap.set(id, pid);
+      }
+    }
+
+    const validParentLinks = new Map<string, string>();
+    for (const [childId, parentId] of rawParentMap.entries()) {
+      // Guard against parent cycles (e.g. A -> B -> A)
+      const visited = new Set<string>([childId]);
+      let curr: string | undefined = parentId;
+      let hasCycle = false;
+      while (curr !== undefined) {
+        if (visited.has(curr)) {
+          hasCycle = true;
+          break;
+        }
+        visited.add(curr);
+        curr = rawParentMap.get(curr);
+      }
+      if (!hasCycle) {
+        validParentLinks.set(childId, parentId);
+      }
+    }
+
+    const isCompound = validParentLinks.size > 0;
+    const compoundParentIds = new Set<string>(validParentLinks.values());
+
+    const g = new dagre.graphlib.Graph(
+      isCompound ? {multigraph: true, compound: true} : {multigraph: true},
+    );
     g.setGraph({});
+    g.setDefaultEdgeLabel(() => ({}));
 
     g.graph().rankdir = this.layoutDirection;
     g.graph().nodesep = this.layoutPadding;
@@ -1217,22 +1431,49 @@ export class LitFlow extends (
     g.graph().ranksep = this.layoutPadding * 2;
 
     nodesToLayout.forEach((node) => {
-      const width = node.measured?.width || 150;
-      const height = node.measured?.height || 50;
-      g.setNode(String(node.id), {label: node.id, width, height});
+      const id = String(node.id);
+      if (compoundParentIds.has(id)) {
+        g.setNode(id, {label: node.id});
+      } else {
+        const width =
+          node.measured?.width ||
+          (typeof node.width === 'number' ? node.width : 150);
+        const height =
+          node.measured?.height ||
+          (typeof node.height === 'number' ? node.height : 50);
+        g.setNode(id, {label: node.id, width, height});
+      }
     });
 
+    if (isCompound) {
+      for (const [childId, parentId] of validParentLinks.entries()) {
+        g.setParent(childId, parentId);
+      }
+    }
+
     // CRITICAL STABILITY CHECK:
-    // Only add edges if all nodes have been added to the graph.
-    const allNodesHaveDimensions = nodesToLayout.every(
-      (n) => n.measured?.width && n.measured.width > 0,
-    );
+    // Only add edges if all non-compound nodes have dimensions.
+    const allNodesHaveDimensions = nodesToLayout.every((n) => {
+      const id = String(n.id);
+      if (compoundParentIds.has(id)) return true;
+      return Boolean(
+        (n.measured?.width && n.measured.width > 0) ||
+        (typeof n.width === 'number' && n.width > 0),
+      );
+    });
 
     if (allNodesHaveDimensions && edgesToLayout.length > 0) {
       edgesToLayout.forEach((edge) => {
         const v = String(edge.source);
         const w = String(edge.target);
         const name = String(edge.id);
+        // Dagre throws if an edge connects directly to/from a compound parent node.
+        if (
+          isCompound &&
+          (compoundParentIds.has(v) || compoundParentIds.has(w))
+        ) {
+          return;
+        }
         // Ensure BOTH nodes exist in Dagre graph before adding edge
         if (g.hasNode(v) && g.hasNode(w)) {
           // Providing {} as the value is required for some dagre versions to avoid 'points' error
@@ -1249,45 +1490,85 @@ export class LitFlow extends (
     }
 
     return nodesToLayout.map((node) => {
-      const graphNode = g.node(String(node.id));
+      const id = String(node.id);
+      const graphNode = g.node(id);
       // Fallback if dagre didn't position the node
-      if (!graphNode || graphNode.x === undefined) {
+      if (
+        !graphNode ||
+        graphNode.x === undefined ||
+        graphNode.y === undefined ||
+        graphNode.width === undefined ||
+        graphNode.height === undefined
+      ) {
         return {...node, position: node.position || {x: 0, y: 0}} as LayoutNode;
       }
 
-      return {
+      const absX = graphNode.x - graphNode.width / 2;
+      const absY = graphNode.y - graphNode.height / 2;
+
+      let x = absX;
+      let y = absY;
+
+      const parentId = validParentLinks.get(id);
+      if (parentId !== undefined) {
+        const parentGraphNode = g.node(parentId);
+        if (
+          parentGraphNode &&
+          parentGraphNode.x !== undefined &&
+          parentGraphNode.y !== undefined &&
+          parentGraphNode.width !== undefined &&
+          parentGraphNode.height !== undefined
+        ) {
+          const parentAbsX = parentGraphNode.x - parentGraphNode.width / 2;
+          const parentAbsY = parentGraphNode.y - parentGraphNode.height / 2;
+          x = absX - parentAbsX;
+          y = absY - parentAbsY;
+        }
+      }
+
+      const nextNode: LayoutNode = {
         ...node,
-        position: {
-          x: graphNode.x - graphNode.width / 2,
-          y: graphNode.y - graphNode.height / 2,
-        },
-      } as LayoutNode;
+        position: {x, y},
+      };
+
+      if (compoundParentIds.has(id)) {
+        nextNode.width = graphNode.width;
+        nextNode.height = graphNode.height;
+      }
+
+      return nextNode;
     });
   }
 
   @property({type: Array})
   set edges(edges: any[]) {
-    this._state.edges.set(edges);
+    const validEdges = Array.isArray(edges)
+      ? edges.filter(
+          (edge) =>
+            edge !== null &&
+            edge !== undefined &&
+            typeof edge === 'object' &&
+            !Array.isArray(edge),
+        )
+      : [];
+    this._state.edges.set(validEdges);
     this._edgesByNode.clear();
-    if (Array.isArray(edges)) {
-      for (const edge of edges) {
-        if (!edge) continue;
-        if (edge.source) {
-          let list = this._edgesByNode.get(edge.source);
-          if (!list) {
-            list = [];
-            this._edgesByNode.set(edge.source, list);
-          }
-          list.push(edge);
+    for (const edge of validEdges) {
+      if (edge.source) {
+        let list = this._edgesByNode.get(edge.source);
+        if (!list) {
+          list = [];
+          this._edgesByNode.set(edge.source, list);
         }
-        if (edge.target && edge.target !== edge.source) {
-          let list = this._edgesByNode.get(edge.target);
-          if (!list) {
-            list = [];
-            this._edgesByNode.set(edge.target, list);
-          }
-          list.push(edge);
+        list.push(edge);
+      }
+      if (edge.target && edge.target !== edge.source) {
+        let list = this._edgesByNode.get(edge.target);
+        if (!list) {
+          list = [];
+          this._edgesByNode.set(edge.target, list);
         }
+        list.push(edge);
       }
     }
     this._edgeElementsDirty = true;
@@ -1295,7 +1576,8 @@ export class LitFlow extends (
   }
 
   get edges() {
-    return this._state.edges.get();
+    const edges = this._state.edges.get();
+    return Array.isArray(edges) ? edges : [];
   }
 
   private _viewportState: Viewport = {x: 0, y: 0, zoom: 1};
@@ -1350,7 +1632,9 @@ export class LitFlow extends (
         }
       }
       if (nodeTargets.length > 0) {
-        this._batchUpdateNodeDimensions(nodeTargets);
+        this._batchUpdateNodeDimensions(nodeTargets).catch((err) => {
+          console.warn('Failed to update node dimensions:', err);
+        });
       }
     });
     this._resizeObserver.observe(this);
@@ -1361,6 +1645,7 @@ export class LitFlow extends (
   disconnectedCallback() {
     super.disconnectedCallback();
     this.removeEventListener('palette-add-node', this._boundOnPaletteAddNode);
+    this._cancelPendingLayout();
     this._resizeObserver?.disconnect();
     this._renderer?.removeEventListener(
       'pointerdown',
@@ -1436,6 +1721,7 @@ export class LitFlow extends (
         }
       }),
     );
+    if (!this.isConnected) return;
 
     const zoom = this._state.transform.get()[2] || 1;
     let anyUpdated = false;
@@ -1522,6 +1808,77 @@ export class LitFlow extends (
         composed: true,
       }),
     );
+  }
+
+  private _emitNodeEvent(
+    type:
+      | 'node-click'
+      | 'node-dblclick'
+      | 'node-mouseenter'
+      | 'node-mouseleave'
+      | 'node-contextmenu',
+    nodeId: string,
+    event: MouseEvent,
+    cancelable = false,
+  ) {
+    const node = this.getNode(nodeId);
+    if (!node) return;
+    const customEvent = new CustomEvent<NodePointerEventDetail>(type, {
+      detail: {node, event},
+      bubbles: true,
+      composed: true,
+      cancelable,
+    });
+    const allowed = this.dispatchEvent(customEvent);
+    if (cancelable && (!allowed || customEvent.defaultPrevented)) {
+      event.preventDefault();
+    }
+  }
+
+  private _emitEdgeEvent(
+    type:
+      | 'edge-click'
+      | 'edge-dblclick'
+      | 'edge-mouseenter'
+      | 'edge-mouseleave'
+      | 'edge-contextmenu',
+    edgeId: string,
+    event: MouseEvent,
+    cancelable = false,
+  ) {
+    const edge = this.getEdge(edgeId);
+    if (!edge) return;
+    const customEvent = new CustomEvent<EdgePointerEventDetail>(type, {
+      detail: {edge, event},
+      bubbles: true,
+      composed: true,
+      cancelable,
+    });
+    const allowed = this.dispatchEvent(customEvent);
+    if (cancelable && (!allowed || customEvent.defaultPrevented)) {
+      event.preventDefault();
+    }
+  }
+
+  private _emitPaneEvent(
+    type: 'pane-click' | 'pane-dblclick' | 'pane-contextmenu',
+    event: MouseEvent,
+    cancelable = false,
+  ) {
+    const position = this.screenToFlowPosition({
+      x: event.clientX,
+      y: event.clientY,
+    });
+    const customEvent = new CustomEvent<PanePointerEventDetail>(type, {
+      detail: {event, position},
+      bubbles: true,
+      composed: true,
+      cancelable,
+    });
+    const allowed = this.dispatchEvent(customEvent);
+    if (cancelable && (!allowed || customEvent.defaultPrevented)) {
+      event.preventDefault();
+    }
   }
 
   private _cloneSnapshot(
@@ -2472,16 +2829,26 @@ export class LitFlow extends (
       // Use double rAF to ensure browser has painted and ResizeObserver has updated
       requestAnimationFrame(() => {
         requestAnimationFrame(() => {
+          if (!this._isMeasuring) return;
           const allMeasured = this.nodes.every(
             (n) => n.measured?.width && n.measured.width > 0,
           );
           if (allMeasured) {
-            const generation = ++this._layoutGeneration;
-            void this._performLayout(this.nodes, this.edges).then(
+            const {generation, signal} = this._startLayoutRun();
+            const strategy = this.layoutStrategy;
+            const direction = this.layoutDirection;
+            void this._performLayout(this.nodes, this.edges, signal).then(
               (newNodes) => {
-                if (generation !== this._layoutGeneration) return;
+                if (generation !== this._layoutGeneration || signal.aborted) {
+                  return;
+                }
                 this._isMeasuring = false;
-                this.nodes = newNodes;
+                this._isApplyingLayoutResult = true;
+                try {
+                  this.nodes = newNodes;
+                } finally {
+                  this._isApplyingLayoutResult = false;
+                }
 
                 if (this.autoFit) {
                   setTimeout(() => this.fitView(), 50);
@@ -2489,9 +2856,18 @@ export class LitFlow extends (
 
                 this.dispatchEvent(
                   new CustomEvent('layout-complete', {
-                    detail: {strategy: this.layoutStrategy},
+                    detail: {strategy, direction},
+                    bubbles: true,
+                    composed: true,
                   }),
                 );
+              },
+              (err) => {
+                if (generation !== this._layoutGeneration || signal.aborted) {
+                  return;
+                }
+                this._isMeasuring = false;
+                console.error('LitFlow: Layout adapter failed', err);
               },
             );
           }
@@ -2507,28 +2883,46 @@ export class LitFlow extends (
       (changedProperties.has('layoutEnabled') ||
         changedProperties.has('layoutPadding') ||
         changedProperties.has('layoutStrategy') ||
-        changedProperties.has('layoutDirection'))
+        changedProperties.has('layoutDirection') ||
+        changedProperties.has('layoutAdapters'))
     ) {
-      const generation = ++this._layoutGeneration;
+      const {generation, signal} = this._startLayoutRun();
       const strategy = this.layoutStrategy;
       const direction = this.layoutDirection;
-      void this._performLayout(this.nodes, this.edges).then((newNodes) => {
-        if (generation !== this._layoutGeneration) return;
-        this.nodes = newNodes;
+      void this._performLayout(this.nodes, this.edges, signal).then(
+        (newNodes) => {
+          if (generation !== this._layoutGeneration || signal.aborted) {
+            return;
+          }
+          this._isApplyingLayoutResult = true;
+          try {
+            this.nodes = newNodes;
+          } finally {
+            this._isApplyingLayoutResult = false;
+          }
 
-        if (this.autoFit) {
-          setTimeout(() => this.fitView(), 50);
-        }
+          if (this.autoFit) {
+            setTimeout(() => this.fitView(), 50);
+          }
 
-        this.dispatchEvent(
-          new CustomEvent('layout-complete', {
-            detail: {
-              strategy,
-              direction,
-            },
-          }),
-        );
-      });
+          this.dispatchEvent(
+            new CustomEvent('layout-complete', {
+              detail: {
+                strategy,
+                direction,
+              },
+              bubbles: true,
+              composed: true,
+            }),
+          );
+        },
+        (err) => {
+          if (generation !== this._layoutGeneration || signal.aborted) {
+            return;
+          }
+          console.error('LitFlow: Layout adapter failed', err);
+        },
+      );
     }
 
     // Re-measure handles whenever layoutStrategy or layoutDirection changes,
@@ -2546,9 +2940,15 @@ export class LitFlow extends (
             return hEl.dataset.id ? {id: hEl.dataset.id, el: hEl} : null;
           })
           .filter((t): t is {id: string; el: HTMLElement} => t !== null);
-        this._batchUpdateNodeDimensions(targets).then(() =>
-          this.requestUpdate(),
-        );
+        this._batchUpdateNodeDimensions(targets)
+          .then(() => {
+            if (this.isConnected) {
+              this.requestUpdate();
+            }
+          })
+          .catch((err) => {
+            console.warn('Failed to update node dimensions:', err);
+          });
       }
     }
 
@@ -2593,19 +2993,6 @@ export class LitFlow extends (
         }
         this._resizeObserver?.observe(nodeEl);
         this._dragElements.set(id, nodeEl);
-        nodeEl.onclick = (e) => {
-          if (this._isNestedInteractiveEvent(e, nodeEl)) {
-            return;
-          }
-          e.stopPropagation();
-          if (this._pendingMoveNodeId) {
-            this._pendingMoveNodeId = null;
-          }
-          this._selectNode(
-            id,
-            e.shiftKey || e.metaKey || e.ctrlKey || this.multiSelectMode,
-          );
-        };
       }
 
       // Update cursor based on draggability
@@ -2650,6 +3037,9 @@ export class LitFlow extends (
             },
             updateNodePositions: (dragItems, dragging = false) => {
               const isDragging = dragging !== false;
+              if (isDragging) {
+                this._nodeDragOccurred = true;
+              }
               if (
                 isDragging &&
                 !this._dragSnapshot &&
@@ -2696,6 +3086,15 @@ export class LitFlow extends (
               if (isDragging) {
                 this._updateMinimapNodes(affectedIds);
               } else {
+                if (this._nodeDragOccurred) {
+                  this._nodeDragOccurred = false;
+                  this._ignoreNextNodeClick = true;
+                  this._ignoreNextPaneClick = true;
+                  setTimeout(() => {
+                    this._ignoreNextNodeClick = false;
+                    this._ignoreNextPaneClick = false;
+                  }, 0);
+                }
                 if (this._dragSnapshot) {
                   const snapshot = this._dragSnapshot;
                   this._dragSnapshot = null;
@@ -2849,6 +3248,7 @@ export class LitFlow extends (
     }
 
     const visitedEdges = new Set<string>();
+    const edgeBundles = this._computeEdgeBundles();
 
     for (const nodeId of nodeIds) {
       const incident = this._edgesByNode.get(nodeId);
@@ -2858,7 +3258,7 @@ export class LitFlow extends (
         if (visitedEdges.has(edge.id)) continue;
         visitedEdges.add(edge.id);
 
-        const geom = this._computeEdgeGeometry(edge);
+        const geom = this._computeEdgeGeometry(edge, edgeBundles.get(edge.id));
         if (!geom) continue;
 
         let entry = this._edgeElements.get(edge.id);
@@ -2916,7 +3316,159 @@ export class LitFlow extends (
     }
   }
 
-  private _computeEdgeGeometry(edge: any): {
+  private _computeEdgeBundles(): Map<string, {index: number; count: number}> {
+    const groups = new Map<string, any[]>();
+    for (const edge of this.edges as any[]) {
+      if (!edge || edge.hidden) continue;
+      if (
+        !this._state.nodeLookup.has(edge.source) ||
+        !this._state.nodeLookup.has(edge.target)
+      ) {
+        continue;
+      }
+      if (
+        this._hiddenNodeIds.has(edge.source) ||
+        this._hiddenNodeIds.has(edge.target)
+      ) {
+        continue;
+      }
+      const key =
+        edge.source <= edge.target
+          ? `${edge.source}\0${edge.target}`
+          : `${edge.target}\0${edge.source}`;
+      let list = groups.get(key);
+      if (!list) {
+        list = [];
+        groups.set(key, list);
+      }
+      list.push(edge);
+    }
+
+    const bundles = new Map<string, {index: number; count: number}>();
+    for (const list of groups.values()) {
+      const count = list.length;
+      for (let i = 0; i < count; i++) {
+        bundles.set(list[i].id, {index: i, count});
+      }
+    }
+    return bundles;
+  }
+
+  private _computeSelfLoopPath(
+    sourceNode: InternalNodeBase,
+    sPos: XYPosition,
+    tPos: XYPosition,
+    sourcePosition: Position,
+    targetPosition: Position,
+    loopIndex: number,
+  ): [string, number, number] {
+    const nodeX = sourceNode.internals.positionAbsolute.x;
+    const nodeY = sourceNode.internals.positionAbsolute.y;
+    const nodeW = sourceNode.measured.width || (sourceNode as any).width || 150;
+    const nodeH =
+      sourceNode.measured.height || (sourceNode as any).height || 50;
+    const loopRadius =
+      SELF_LOOP_BASE_RADIUS + loopIndex * SELF_LOOP_RADIUS_STEP;
+
+    const sX = sPos.x;
+    const sY = sPos.y;
+    const tX = tPos.x;
+    const tY = tPos.y;
+
+    let c1x: number;
+    let c1y: number;
+    let c2x: number;
+    let c2y: number;
+
+    const samePoint = Math.hypot(tX - sX, tY - sY) < 1;
+    if (samePoint) {
+      if (sourcePosition === Position.Left) {
+        c1x = nodeX - loopRadius * 1.4;
+        c1y = sY - loopRadius * 0.9;
+        c2x = nodeX - loopRadius * 1.4;
+        c2y = sY + loopRadius * 0.9;
+      } else if (sourcePosition === Position.Top) {
+        c1x = sX - loopRadius * 0.9;
+        c1y = nodeY - loopRadius * 1.4;
+        c2x = sX + loopRadius * 0.9;
+        c2y = nodeY - loopRadius * 1.4;
+      } else if (sourcePosition === Position.Bottom) {
+        c1x = sX - loopRadius * 0.9;
+        c1y = nodeY + nodeH + loopRadius * 1.4;
+        c2x = sX + loopRadius * 0.9;
+        c2y = nodeY + nodeH + loopRadius * 1.4;
+      } else {
+        c1x = nodeX + nodeW + loopRadius * 1.4;
+        c1y = sY - loopRadius * 0.9;
+        c2x = nodeX + nodeW + loopRadius * 1.4;
+        c2y = sY + loopRadius * 0.9;
+      }
+    } else if (
+      (sourcePosition === Position.Bottom && targetPosition === Position.Top) ||
+      (sourcePosition === Position.Top && targetPosition === Position.Bottom)
+    ) {
+      const desiredApexX = nodeX + nodeW + loopRadius;
+      const cx = (desiredApexX - 0.125 * (sX + tX)) / 0.75;
+      const dir = sourcePosition === Position.Bottom ? 1 : -1;
+      c1x = cx;
+      c1y = sY + dir * loopRadius * 0.65;
+      c2x = cx;
+      c2y = tY - dir * loopRadius * 0.65;
+    } else {
+      const desiredApexY = nodeY - loopRadius;
+      const cy = (desiredApexY - 0.125 * (sY + tY)) / 0.75;
+      const dir = sX >= tX ? 1 : -1;
+      c1x = sX + dir * loopRadius * 0.65;
+      c1y = cy;
+      c2x = tX - dir * loopRadius * 0.65;
+      c2y = cy;
+    }
+
+    const path = `M ${sX} ${sY} C ${c1x} ${c1y}, ${c2x} ${c2y}, ${tX} ${tY}`;
+    const labelX = 0.125 * sX + 0.375 * c1x + 0.375 * c2x + 0.125 * tX;
+    const labelY = 0.125 * sY + 0.375 * c1y + 0.375 * c2y + 0.125 * tY;
+    return [path, labelX, labelY];
+  }
+
+  private _computeParallelEdgePath(
+    edge: any,
+    sPos: XYPosition,
+    tPos: XYPosition,
+    bundle: {index: number; count: number},
+  ): [string, number, number] {
+    const sX = sPos.x;
+    const sY = sPos.y;
+    const tX = tPos.x;
+    const tY = tPos.y;
+    const dx = tX - sX;
+    const dy = tY - sY;
+    const len = Math.hypot(dx, dy);
+
+    // Orient normal consistently for the canonical undirected pair so
+    // bidirectional edges (A -> B and B -> A) bow to opposite sides.
+    const canonicalSign = edge.source <= edge.target ? 1 : -1;
+    const nx = len > 1e-6 ? (-dy / len) * canonicalSign : 0;
+    const ny = len > 1e-6 ? (dx / len) * canonicalSign : -1;
+
+    const centeredIndex = bundle.index - (bundle.count - 1) / 2;
+    const peakOffset = centeredIndex * PARALLEL_EDGE_SPACING;
+    const controlOffset = peakOffset * (4 / 3);
+
+    const c1x = sX + dx * 0.25 + nx * controlOffset;
+    const c1y = sY + dy * 0.25 + ny * controlOffset;
+    const c2x = sX + dx * 0.75 + nx * controlOffset;
+    const c2y = sY + dy * 0.75 + ny * controlOffset;
+
+    const path = `M ${sX} ${sY} C ${c1x} ${c1y}, ${c2x} ${c2y}, ${tX} ${tY}`;
+    const labelX = (sX + tX) / 2 + nx * peakOffset;
+    const labelY = (sY + tY) / 2 + ny * peakOffset;
+    return [path, labelX, labelY];
+  }
+
+  private _computeEdgeGeometry(
+    edge: any,
+    bundle?: {index: number; count: number},
+  ): {
     sourceX: number;
     sourceY: number;
     targetX: number;
@@ -2927,6 +3479,7 @@ export class LitFlow extends (
     labelX: number;
     labelY: number;
   } | null {
+    if (!edge || edge.hidden) return null;
     const sourceNode = this._state.nodeLookup.get(edge.source);
     const targetNode = this._state.nodeLookup.get(edge.target);
     if (!sourceNode || !targetNode) return null;
@@ -2983,32 +3536,50 @@ export class LitFlow extends (
     let labelX = 0;
     let labelY = 0;
 
-    const pathParams = {
-      sourceX: sPos.x,
-      sourceY: sPos.y,
-      sourcePosition: sourceHandle.position,
-      targetX: tPos.x,
-      targetY: tPos.y,
-      targetPosition: targetHandle.position,
-    };
+    if (edge.source === edge.target) {
+      [path, labelX, labelY] = this._computeSelfLoopPath(
+        sourceNode,
+        sPos,
+        tPos,
+        sourceHandle.position,
+        targetHandle.position,
+        bundle?.index ?? 0,
+      );
+    } else if (bundle && bundle.count >= 2) {
+      [path, labelX, labelY] = this._computeParallelEdgePath(
+        edge,
+        sPos,
+        tPos,
+        bundle,
+      );
+    } else {
+      const pathParams = {
+        sourceX: sPos.x,
+        sourceY: sPos.y,
+        sourcePosition: sourceHandle.position,
+        targetX: tPos.x,
+        targetY: tPos.y,
+        targetPosition: targetHandle.position,
+      };
 
-    switch (edge.type) {
-      case 'straight':
-        [path, labelX, labelY] = getStraightPath(pathParams);
-        break;
-      case 'smoothstep':
-        [path, labelX, labelY] = getSmoothStepPath(pathParams);
-        break;
-      case 'step':
-        [path, labelX, labelY] = getSmoothStepPath({
-          ...pathParams,
-          borderRadius: 0,
-        });
-        break;
-      case 'bezier':
-      default:
-        [path, labelX, labelY] = getBezierPath(pathParams);
-        break;
+      switch (edge.type) {
+        case 'straight':
+          [path, labelX, labelY] = getStraightPath(pathParams);
+          break;
+        case 'smoothstep':
+          [path, labelX, labelY] = getSmoothStepPath(pathParams);
+          break;
+        case 'step':
+          [path, labelX, labelY] = getSmoothStepPath({
+            ...pathParams,
+            borderRadius: 0,
+          });
+          break;
+        case 'bezier':
+        default:
+          [path, labelX, labelY] = getBezierPath(pathParams);
+          break;
+      }
     }
 
     return {
@@ -3051,11 +3622,86 @@ export class LitFlow extends (
     return null;
   }
 
-  private _resolveMarkerId(marker: any, selected: boolean): string | null {
+  private _sanitizeEdgeClassName(raw?: unknown): string {
+    if (typeof raw !== 'string') return '';
+    return raw
+      .trim()
+      .split(/\s+/)
+      .filter((token) => SAFE_CLASS_TOKEN_RE.test(token))
+      .join(' ');
+  }
+
+  private _sanitizeEdgeStyle(
+    edge: any,
+    selected: boolean,
+  ): {styleInfo: StyleInfo; strokeColor?: string} {
+    const styleInfo: StyleInfo = {};
+    let strokeColor: string | undefined;
+    const rawStyle = edge?.style;
+    if (!rawStyle || typeof rawStyle !== 'object') {
+      return {styleInfo};
+    }
+
+    for (const [k, v] of Object.entries(rawStyle as Record<string, unknown>)) {
+      if (!ALLOWED_EDGE_STYLE_PROPS.has(k) || v === null || v === undefined) {
+        continue;
+      }
+      const cssKey = k.replace(/([A-Z])/g, '-$1').toLowerCase();
+      if (typeof v === 'number' && Number.isFinite(v)) {
+        if (k === 'strokeWidth' && selected) {
+          styleInfo[cssKey] = String(Math.max(3, v));
+        } else {
+          styleInfo[cssKey] = String(v);
+        }
+      } else if (typeof v === 'string' && isSafeCssValue(v)) {
+        const trimmed = v.trim();
+        if (!trimmed) continue;
+        if (k === 'stroke') {
+          strokeColor = trimmed;
+          if (!selected) {
+            styleInfo[cssKey] = trimmed;
+          }
+        } else if (k === 'strokeWidth' && selected) {
+          const parsed = Number.parseFloat(trimmed);
+          styleInfo[cssKey] = Number.isFinite(parsed)
+            ? String(Math.max(3, parsed))
+            : '3';
+        } else {
+          styleInfo[cssKey] = trimmed;
+        }
+      }
+    }
+
+    return {styleInfo, strokeColor};
+  }
+
+  private _resolveMarkerId(
+    marker: any,
+    selected: boolean,
+    customStrokeColor?: string,
+    customMarkers?: Map<string, {id: string; type: string; color: string}>,
+  ): string | null {
     if (!marker) return null;
     const type = typeof marker === 'string' ? marker : marker.type;
     if (!type) return null;
-    return `lit-flow__${type}${selected ? '-selected' : ''}`;
+    if (selected) {
+      return `lit-flow__${type}-selected`;
+    }
+    const rawMarkerColor =
+      typeof marker === 'object' &&
+      typeof marker.color === 'string' &&
+      isSafeCssValue(marker.color)
+        ? marker.color.trim()
+        : undefined;
+    const effectiveColor = rawMarkerColor || customStrokeColor;
+    if (effectiveColor && customMarkers && BUILT_IN_MARKER_TYPES.has(type)) {
+      const id = `lit-flow__${type}-c-${hashMarkerColor(effectiveColor)}`;
+      if (!customMarkers.has(id)) {
+        customMarkers.set(id, {id, type, color: effectiveColor});
+      }
+      return id;
+    }
+    return `lit-flow__${type}`;
   }
 
   private _renderEdgeLabelTag(
@@ -3092,7 +3738,8 @@ export class LitFlow extends (
     if (label === undefined || label === null || label === '') {
       return null;
     }
-    return html`<div class="xyflow__edge-label">${label}</div>`;
+    // prettier-ignore
+    return html`<div class="xyflow__edge-label" part="edge-label">${label}</div>`;
   }
 
   private _resolveCustomEdgeLabel(
@@ -3145,16 +3792,19 @@ export class LitFlow extends (
     return null;
   }
 
-  private _prepareEdges(): Array<{
-    edge: any;
-    svgGroup: SVGTemplateResult;
-    label: {
-      x: number;
-      y: number;
-      content: TemplateResult | string | number;
-      className?: string;
-    } | null;
-  }> {
+  private _prepareEdges(): {
+    edges: Array<{
+      edge: any;
+      svgGroup: SVGTemplateResult;
+      label: {
+        x: number;
+        y: number;
+        content: TemplateResult | string | number;
+        className?: string;
+      } | null;
+    }>;
+    customMarkers: Array<{id: string; type: string; color: string}>;
+  } {
     const prepared: Array<{
       edge: any;
       svgGroup: SVGTemplateResult;
@@ -3165,15 +3815,33 @@ export class LitFlow extends (
         className?: string;
       } | null;
     }> = [];
+    const customMarkersMap = new Map<
+      string,
+      {id: string; type: string; color: string}
+    >();
+    const edgeBundles = this._computeEdgeBundles();
 
     for (const edge of this.edges as any[]) {
-      const geom = this._computeEdgeGeometry(edge);
+      const geom = this._computeEdgeGeometry(edge, edgeBundles.get(edge.id));
       if (!geom) continue;
 
       const selected = !!edge.selected;
       const animated = !!edge.animated;
-      const markerEndId = this._resolveMarkerId(edge.markerEnd, selected);
-      const markerStartId = this._resolveMarkerId(edge.markerStart, selected);
+      const {styleInfo, strokeColor} = this._sanitizeEdgeStyle(edge, selected);
+      const hasCustomStyle = Object.keys(styleInfo).length > 0;
+      const sanitizedClassName = this._sanitizeEdgeClassName(edge.className);
+      const markerEndId = this._resolveMarkerId(
+        edge.markerEnd,
+        selected,
+        strokeColor,
+        customMarkersMap,
+      );
+      const markerStartId = this._resolveMarkerId(
+        edge.markerStart,
+        selected,
+        strokeColor,
+        customMarkersMap,
+      );
       const markerEnd = markerEndId ? `url(#${markerEndId})` : undefined;
       const markerStart = markerStartId ? `url(#${markerStartId})` : undefined;
 
@@ -3239,6 +3907,7 @@ export class LitFlow extends (
             animated,
             markerStart,
             markerEnd,
+            style: hasCustomStyle ? styleInfo : undefined,
           });
         }
       } else if (typeof customEntry === 'string') {
@@ -3248,6 +3917,7 @@ export class LitFlow extends (
           animated,
           markerStart,
           markerEnd,
+          style: hasCustomStyle ? styleInfo : undefined,
         });
         const tagTpl = this._renderEdgeLabelTag(customEntry, edgeProps);
         if (tagTpl) {
@@ -3269,6 +3939,7 @@ export class LitFlow extends (
           animated,
           markerStart,
           markerEnd,
+          style: hasCustomStyle ? styleInfo : undefined,
         });
         const defaultContent = this._renderDefaultEdgeLabel(edge.label);
         if (defaultContent) {
@@ -3284,10 +3955,19 @@ export class LitFlow extends (
       const canReconnectSource = this._isEndpointReconnectable(edge, 'source');
       const canReconnectTarget = this._isEndpointReconnectable(edge, 'target');
       const updaterRadius = Math.max(0, this.reconnectRadius);
+      const groupClasses = [
+        'xyflow__edge',
+        selected ? 'selected' : '',
+        isReconnecting ? 'reconnecting' : '',
+        sanitizedClassName,
+      ]
+        .filter(Boolean)
+        .join(' ');
 
       const svgGroup = svg`
         <g
-          class="xyflow__edge ${selected ? 'selected' : ''} ${isReconnecting ? 'reconnecting' : ''}"
+          part="edge"
+          class="${groupClasses}"
           data-edge-id="${edge.id}"
           tabindex="0"
           role="button"
@@ -3303,6 +3983,21 @@ export class LitFlow extends (
               edge.id,
               e.shiftKey || e.metaKey || e.ctrlKey || this.multiSelectMode,
             );
+            this._emitEdgeEvent('edge-click', edge.id, e);
+          }}"
+          @dblclick="${(e: MouseEvent) => {
+            e.stopPropagation();
+            this._emitEdgeEvent('edge-dblclick', edge.id, e);
+          }}"
+          @mouseenter="${(e: MouseEvent) => {
+            this._emitEdgeEvent('edge-mouseenter', edge.id, e);
+          }}"
+          @mouseleave="${(e: MouseEvent) => {
+            this._emitEdgeEvent('edge-mouseleave', edge.id, e);
+          }}"
+          @contextmenu="${(e: MouseEvent) => {
+            e.stopPropagation();
+            this._emitEdgeEvent('edge-contextmenu', edge.id, e, true);
           }}"
           @keydown="${(e: KeyboardEvent) => {
             if (e.key === 'Enter' || e.key === ' ') {
@@ -3358,7 +4053,10 @@ export class LitFlow extends (
       prepared.push({edge, svgGroup, label: labelEntry});
     }
 
-    return prepared;
+    return {
+      edges: prepared,
+      customMarkers: Array.from(customMarkersMap.values()),
+    };
   }
 
   private _isNestedInteractiveEvent(
@@ -3472,8 +4170,10 @@ export class LitFlow extends (
         (this._selectionRect.width > 2 || this._selectionRect.height > 2)
       ) {
         this._ignoreNextPaneClick = true;
+        this._ignoreNextNodeClick = true;
         setTimeout(() => {
           this._ignoreNextPaneClick = false;
+          this._ignoreNextNodeClick = false;
         }, 0);
       }
 
@@ -3914,9 +4614,13 @@ export class LitFlow extends (
       this._emitConnectInvalid(connection);
       return;
     }
-    const id = `e-${connection.source}${connection.sourceHandle || ''}-${connection.target}${connection.targetHandle || ''}`;
-    if (this._hasDuplicateEdge(connection, id)) {
-      return;
+    const baseId = `e-${connection.source}${connection.sourceHandle || ''}-${connection.target}${connection.targetHandle || ''}`;
+    const existingIds = new Set(this.edges.map((e) => e.id));
+    let id = baseId;
+    let suffix = 2;
+    while (existingIds.has(id)) {
+      id = `${baseId}-${suffix}`;
+      suffix++;
     }
     this.dispatchEvent(
       new CustomEvent('connect', {
@@ -4556,7 +5260,7 @@ export class LitFlow extends (
       (this.nodesDraggable || !!resizableSelectedNode);
     const moveStepX = this.snapToGrid ? this.snapGrid[0] : 20;
     const moveStepY = this.snapToGrid ? this.snapGrid[1] : 20;
-    const preparedEdges = this._prepareEdges();
+    const {edges: preparedEdges, customMarkers} = this._prepareEdges();
     const labeledEdges = preparedEdges.filter((item) => item.label !== null);
 
     return html`
@@ -4599,6 +5303,17 @@ export class LitFlow extends (
             if (hadSelection) {
               this._notifySelectionChange();
             }
+            this._emitPaneEvent('pane-click', e);
+          }
+        }}"
+        @dblclick="${(e: MouseEvent) => {
+          if (this._isPaneClick(e.target)) {
+            this._emitPaneEvent('pane-dblclick', e);
+          }
+        }}"
+        @contextmenu="${(e: MouseEvent) => {
+          if (this._isPaneClick(e.target)) {
+            this._emitPaneEvent('pane-contextmenu', e, true);
           }
         }}"
       >
@@ -4655,12 +5370,53 @@ export class LitFlow extends (
                   .nodeId="${node.id}"
                   style="${styleMap(nodeStyle)}"
                   .data="${node.data}"
-                  .label="${(node.data as any).label}"
+                  .label="${(node.data as any)?.label}"
                   .type="${node.type || 'default'}"
                   ?selected="${node.selected}"
                   ?resizable="${(node as any).resizable}"
                   ?editing="${this._editingNodeId === node.id}"
                   .orientation="${orientation}"
+                  @click="${(e: MouseEvent) => {
+                    if (this._isNestedInteractiveEvent(e, e.currentTarget)) {
+                      return;
+                    }
+                    e.stopPropagation();
+                    if (this._ignoreNextNodeClick) {
+                      this._ignoreNextNodeClick = false;
+                      return;
+                    }
+                    if (this._pendingMoveNodeId) {
+                      this._pendingMoveNodeId = null;
+                    }
+                    this._selectNode(
+                      node.id,
+                      e.shiftKey ||
+                        e.metaKey ||
+                        e.ctrlKey ||
+                        this.multiSelectMode,
+                    );
+                    this._emitNodeEvent('node-click', node.id, e);
+                  }}"
+                  @dblclick="${(e: MouseEvent) => {
+                    if (this._isNestedInteractiveEvent(e, e.currentTarget)) {
+                      return;
+                    }
+                    e.stopPropagation();
+                    this._emitNodeEvent('node-dblclick', node.id, e);
+                  }}"
+                  @mouseenter="${(e: MouseEvent) => {
+                    this._emitNodeEvent('node-mouseenter', node.id, e);
+                  }}"
+                  @mouseleave="${(e: MouseEvent) => {
+                    this._emitNodeEvent('node-mouseleave', node.id, e);
+                  }}"
+                  @contextmenu="${(e: MouseEvent) => {
+                    if (this._isNestedInteractiveEvent(e, e.currentTarget)) {
+                      return;
+                    }
+                    e.stopPropagation();
+                    this._emitNodeEvent('node-contextmenu', node.id, e, true);
+                  }}"
                   @keydown="${(e: KeyboardEvent) => {
                     if (e.key !== 'Enter' && e.key !== ' ') return;
                     if (this._isNestedInteractiveEvent(e, e.currentTarget)) {
@@ -4748,6 +5504,45 @@ export class LitFlow extends (
                     fill="var(--lit-flow-edge-selected-stroke, var(--md-sys-color-primary))"
                   />
                 </marker>
+                ${customMarkers.map((marker) =>
+                  marker.type === 'arrow'
+                    ? svg`
+                      <marker
+                        id="${marker.id}"
+                        viewBox="0 0 10 10"
+                        refX="8"
+                        refY="5"
+                        markerWidth="6"
+                        markerHeight="6"
+                        orient="auto-start-reverse"
+                      >
+                        <path
+                          d="M 1.5 1.5 L 8.5 5 L 1.5 8.5"
+                          fill="none"
+                          stroke="${marker.color}"
+                          stroke-width="1.5"
+                          stroke-linecap="round"
+                          stroke-linejoin="round"
+                        />
+                      </marker>
+                    `
+                    : svg`
+                      <marker
+                        id="${marker.id}"
+                        viewBox="0 0 10 10"
+                        refX="9"
+                        refY="5"
+                        markerWidth="6"
+                        markerHeight="6"
+                        orient="auto-start-reverse"
+                      >
+                        <path
+                          d="M 0 0 L 10 5 L 0 10 z"
+                          fill="${marker.color}"
+                        />
+                      </marker>
+                    `,
+                )}
               </defs>
               ${repeat(
                 preparedEdges,
@@ -5008,5 +5803,27 @@ export class LitFlow extends (
         </div>
       </div>
     `;
+  }
+}
+
+declare global {
+  interface HTMLElementTagNameMap {
+    'lit-flow': LitFlow;
+  }
+
+  interface HTMLElementEventMap {
+    'node-click': CustomEvent<NodePointerEventDetail>;
+    'node-dblclick': CustomEvent<NodePointerEventDetail>;
+    'node-mouseenter': CustomEvent<NodePointerEventDetail>;
+    'node-mouseleave': CustomEvent<NodePointerEventDetail>;
+    'node-contextmenu': CustomEvent<NodePointerEventDetail>;
+    'edge-click': CustomEvent<EdgePointerEventDetail>;
+    'edge-dblclick': CustomEvent<EdgePointerEventDetail>;
+    'edge-mouseenter': CustomEvent<EdgePointerEventDetail>;
+    'edge-mouseleave': CustomEvent<EdgePointerEventDetail>;
+    'edge-contextmenu': CustomEvent<EdgePointerEventDetail>;
+    'pane-click': CustomEvent<PanePointerEventDetail>;
+    'pane-dblclick': CustomEvent<PanePointerEventDetail>;
+    'pane-contextmenu': CustomEvent<PanePointerEventDetail>;
   }
 }

@@ -1,0 +1,379 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Authority Multigraph (Keyhive Keyline) - LitFlow</title>
+  <style>
+    body, html {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+      color: #1f2937;
+    }
+    #app {
+      width: 100vw;
+      height: 100vh;
+      display: flex;
+      flex-direction: column;
+    }
+    .toolbar {
+      padding: 10px 16px;
+      background: #ffffff;
+      border-bottom: 1px solid #e2e8f0;
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      z-index: 20;
+      flex-wrap: wrap;
+    }
+    .back-link {
+      text-decoration: none;
+      color: #1d4ed8;
+      font-size: 14px;
+      font-weight: 600;
+    }
+    .title-block {
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+    }
+    .title-block h1 {
+      margin: 0;
+      font-size: 15px;
+      font-weight: 700;
+      color: #0f172a;
+    }
+    .attribution {
+      font-size: 12px;
+      color: #475569;
+    }
+    .attribution a {
+      color: #1d4ed8;
+      text-decoration: none;
+      font-weight: 500;
+    }
+    .attribution a:hover {
+      text-decoration: underline;
+    }
+    .actions {
+      margin-left: auto;
+      display: flex;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+    .btn {
+      padding: 6px 12px;
+      border-radius: 6px;
+      border: 1px solid #cbd5e1;
+      background: #f8fafc;
+      color: #0f172a;
+      font-size: 12px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .btn:hover {
+      background: #e2e8f0;
+    }
+    .flow-container {
+      flex-grow: 1;
+      position: relative;
+    }
+    .legend {
+      position: absolute;
+      right: 16px;
+      bottom: 16px;
+      background: rgba(255, 255, 255, 0.95);
+      border: 1px solid #e2e8f0;
+      border-radius: 10px;
+      padding: 12px 14px;
+      box-shadow: 0 4px 12px rgba(15, 23, 42, 0.08);
+      font-size: 12px;
+      line-height: 1.5;
+      max-width: 280px;
+      z-index: 10;
+    }
+    .legend h2 {
+      margin: 0 0 8px;
+      font-size: 12px;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      color: #475569;
+    }
+    .legend-item {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      margin-bottom: 4px;
+    }
+    .swatch {
+      width: 24px;
+      height: 0;
+      border-top-width: 2.5px;
+      border-top-style: solid;
+      flex-shrink: 0;
+    }
+    .swatch.live { border-top-color: #15803d; }
+    .swatch.role { border-top-color: #1d4ed8; }
+    .swatch.attenuated { border-top-color: #d97706; border-top-style: dashed; }
+    .swatch.revoked { border-top-color: #94a3b8; border-top-style: dotted; opacity: 0.7; }
+    .swatch.self { border-top-color: #7c3aed; }
+    .legend-credit {
+      margin-top: 8px;
+      padding-top: 8px;
+      border-top: 1px solid #e2e8f0;
+      color: #64748b;
+      font-size: 11px;
+    }
+
+    /* Shadow DOM ::part styling hook demonstration */
+    lit-flow::part(edge-label) {
+      font-weight: 600;
+      letter-spacing: 0.01em;
+    }
+  </style>
+</head>
+<body>
+  <div id="app">
+    <div class="toolbar">
+      <a href="../index.html" class="back-link">← Back to Examples</a>
+      <div class="title-block">
+        <h1>Authority Multigraph — Parallel Edges, Self-Loops &amp; Semantic Styling</h1>
+        <div class="attribution">
+          Authority graph model credited to
+          <a href="https://github.com/inkandswitch/keyhive/blob/main/design/keyline/README.md" target="_blank" rel="noopener noreferrer">Ink &amp; Switch Keyhive Keyline</a>
+          (<a href="https://github.com/inkandswitch/keyhive/blob/main/design/keyline/patterns.md" target="_blank" rel="noopener noreferrer">Role &amp; Caretaker patterns</a>).
+        </div>
+      </div>
+      <div class="actions">
+        <button id="toggle-revoked" class="btn" type="button">Toggle Legacy Revocation</button>
+        <button id="add-parallel" class="btn" type="button">Add Parallel Delegation</button>
+        <button id="reset-graph" class="btn" type="button">Reset</button>
+      </div>
+    </div>
+    <div class="flow-container">
+      <lit-flow id="authority-flow" layout-direction="LR" show-controls auto-fit></lit-flow>
+      <div class="legend" aria-label="Authority edge legend">
+        <h2>Capability States</h2>
+        <div class="legend-item"><span class="swatch live"></span> Live supply / write capability</div>
+        <div class="legend-item"><span class="swatch role"></span> Role creation / admin binding</div>
+        <div class="legend-item"><span class="swatch attenuated"></span> Attenuated (read-only / backup)</div>
+        <div class="legend-item"><span class="swatch revoked"></span> Revoked / dead capability</div>
+        <div class="legend-item"><span class="swatch self"></span> Self-loop (key rotation)</div>
+        <div class="legend-credit">
+          Inspired by Ink &amp; Switch's Keyhive Keyline authority visualization design.
+          Drag between connected handles to add more parallel edges.
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script type="module">
+    import '../../src/index.ts';
+
+    const flow = document.getElementById('authority-flow');
+
+    const INITIAL_NODES = [
+      {
+        id: 'dan',
+        position: { x: 60, y: 110 },
+        data: { label: 'Dan\n(Founder)' },
+      },
+      {
+        id: 'caretaker',
+        position: { x: 60, y: 400 },
+        data: { label: 'Caretaker\n(Recovery Agent)' },
+      },
+      {
+        id: 'members',
+        position: { x: 470, y: 210 },
+        data: { label: 'Members\n(Role)' },
+      },
+      {
+        id: 'alice',
+        position: { x: 850, y: 90 },
+        data: { label: 'Alice\n(Collaborator)' },
+      },
+      {
+        id: 'doc',
+        position: { x: 850, y: 310 },
+        data: { label: 'Project Doc\n(Resource)' },
+      },
+    ];
+
+    function createInitialEdges() {
+      return [
+        {
+          id: 'dan-supply-members',
+          source: 'dan',
+          target: 'members',
+          label: 'Supply (Write)',
+          markerEnd: 'arrowclosed',
+          className: 'edge-live',
+          style: {
+            stroke: '#15803d',
+            strokeWidth: 2.5,
+          },
+        },
+        {
+          id: 'dan-revoked-members',
+          source: 'dan',
+          target: 'members',
+          label: 'Revoked (Legacy)',
+          markerEnd: 'arrowclosed',
+          className: 'edge-revoked',
+          style: {
+            stroke: '#94a3b8',
+            strokeWidth: 2,
+            strokeDasharray: '4 4',
+            opacity: 0.65,
+          },
+        },
+        {
+          id: 'members-create-dan',
+          source: 'members',
+          target: 'dan',
+          label: 'Created / Admin',
+          markerEnd: 'arrowclosed',
+          className: 'edge-role',
+          style: {
+            stroke: '#1d4ed8',
+            strokeWidth: 2.5,
+          },
+        },
+        {
+          id: 'members-delegate-alice',
+          source: 'members',
+          target: 'alice',
+          label: 'Attenuated (Read)',
+          markerEnd: 'arrowclosed',
+          className: 'edge-attenuated',
+          style: {
+            stroke: '#d97706',
+            strokeWidth: 2,
+            strokeDasharray: '8 4',
+          },
+        },
+        {
+          id: 'members-access-doc',
+          source: 'members',
+          target: 'doc',
+          label: 'Live (Write)',
+          markerEnd: 'arrowclosed',
+          className: 'edge-live',
+          style: {
+            stroke: '#15803d',
+            strokeWidth: 2.5,
+          },
+        },
+        {
+          id: 'caretaker-supply-members',
+          source: 'caretaker',
+          target: 'members',
+          label: 'Supply (Recovery)',
+          markerEnd: 'arrowclosed',
+          className: 'edge-attenuated',
+          style: {
+            stroke: '#d97706',
+            strokeWidth: 2,
+            strokeDasharray: '8 4',
+          },
+        },
+        {
+          id: 'members-bind-caretaker',
+          source: 'members',
+          target: 'caretaker',
+          label: 'Caretaker Binding',
+          markerEnd: 'arrowclosed',
+          className: 'edge-role',
+          style: {
+            stroke: '#1d4ed8',
+            strokeWidth: 2,
+          },
+        },
+        {
+          id: 'caretaker-self-rotate',
+          source: 'caretaker',
+          target: 'caretaker',
+          label: 'Key Rotation',
+          markerEnd: 'arrowclosed',
+          className: 'edge-self',
+          style: {
+            stroke: '#7c3aed',
+            strokeWidth: 2,
+          },
+        },
+      ];
+    }
+
+    let isRevoked = true;
+    let extraCount = 0;
+
+    function resetGraph() {
+      isRevoked = true;
+      extraCount = 0;
+      flow.nodes = INITIAL_NODES.map((n) => ({
+        ...n,
+        position: { ...n.position },
+        data: { ...n.data },
+      }));
+      flow.edges = createInitialEdges();
+    }
+
+    resetGraph();
+
+    document.getElementById('toggle-revoked').addEventListener('click', () => {
+      isRevoked = !isRevoked;
+      flow.edges = flow.edges.map((edge) => {
+        if (edge.id !== 'dan-revoked-members') return edge;
+        return isRevoked
+          ? {
+              ...edge,
+              label: 'Revoked (Legacy)',
+              className: 'edge-revoked',
+              style: {
+                stroke: '#94a3b8',
+                strokeWidth: 2,
+                strokeDasharray: '4 4',
+                opacity: 0.65,
+              },
+            }
+          : {
+              ...edge,
+              label: 'Restored (Audit)',
+              className: 'edge-live',
+              style: {
+                stroke: '#0d9488',
+                strokeWidth: 2.5,
+              },
+            };
+      });
+    });
+
+    document.getElementById('add-parallel').addEventListener('click', () => {
+      extraCount += 1;
+      flow.edges = [
+        ...flow.edges,
+        {
+          id: `dan-extra-${extraCount}`,
+          source: 'dan',
+          target: 'members',
+          label: `Delegation #${extraCount}`,
+          markerEnd: 'arrowclosed',
+          className: 'edge-attenuated',
+          style: {
+            stroke: '#d97706',
+            strokeWidth: 2,
+            strokeDasharray: '6 4',
+          },
+        },
+      ];
+    });
+
+    document.getElementById('reset-graph').addEventListener('click', resetGraph);
+  </script>
+</body>
+</html>

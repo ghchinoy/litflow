@@ -9,22 +9,15 @@ permissions:
   contents: read
 
 jobs:
-  verify:
-    name: Verify Tag, Build & Tests
+  validate-tag:
+    name: Verify Tag Parity
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
-        with:
-          fetch-depth: 0
-
-      - uses: pnpm/action-setup@v6
-        with:
-          version: 12
 
       - uses: actions/setup-node@v7
         with:
           node-version: '22.23.4'
-          cache: 'pnpm'
 
       - name: Verify Git tag matches package.json version
         run: |
@@ -39,22 +32,18 @@ jobs:
             console.log(`Verified tag ${tag} matches package.json version ${pkg.version}.`);
           '
 
-      - name: Install dependencies
-        run: pnpm install --frozen-lockfile
-
-      - name: Typecheck, Build, Test & Lint
-        run: |
-          pnpm run compile
-          pnpm run build
-          pnpm test
+  verify:
+    name: Verify Build, Tests & Docs
+    uses: ./.github/workflows/verify.yml
 
   publish:
     name: Publish to npm & Create GitHub Release
-    needs: verify
+    needs: [validate-tag, verify]
     runs-on: ubuntu-latest
     permissions:
       contents: write
       id-token: write
+      attestations: write
     steps:
       - uses: actions/checkout@v7
         with:
@@ -79,6 +68,14 @@ jobs:
 
       - name: Pack release tarball
         run: pnpm pack
+
+      - name: Generate SHA-256 checksums
+        run: sha256sum *.tgz > SHA256SUMS
+
+      - name: Attest build provenance
+        uses: actions/attest-build-provenance@v4
+        with:
+          subject-path: '*.tgz'
 
       - name: Publish to public npm with provenance (OIDC Trusted Publishing)
         env:
@@ -128,7 +125,7 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          gh release create "$GITHUB_REF_NAME" *.tgz \
+          gh release create "$GITHUB_REF_NAME" *.tgz SHA256SUMS \
             --title "$GITHUB_REF_NAME" \
             --notes-file release-notes.md
-          rm -f release-notes.md *.tgz
+          rm -f release-notes.md *.tgz SHA256SUMS

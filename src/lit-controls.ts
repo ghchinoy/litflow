@@ -157,15 +157,15 @@ export class LitControls extends (
   panStep = 100;
 
   private _zoomIn() {
-    this.panZoom?.scaleBy(1.2);
+    void this.panZoom?.scaleBy(1.2);
   }
 
   private _zoomOut() {
-    this.panZoom?.scaleBy(1 / 1.2);
+    void this.panZoom?.scaleBy(1 / 1.2);
   }
 
   private _resetZoom() {
-    this.panZoom?.scaleTo(1);
+    void this.panZoom?.scaleTo(1);
     this.dispatchEvent(
       new CustomEvent('reset-zoom', {
         bubbles: true,
