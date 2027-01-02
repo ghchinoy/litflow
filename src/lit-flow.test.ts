@@ -10110,4 +10110,134 @@ describe('LitEdge', () => {
     );
     expect(edge.hasAttribute('selected')).toBe(true);
   });
+
+  test('selectAll() and Cmd/Ctrl+A select all visible nodes and edges, emit events, announce, and skip Shadow DOM inputs', async () => {
+    const flow = await fixture<LitFlow>(html`<lit-flow></lit-flow>`);
+    flow.nodes = [
+      {id: '1', position: {x: 0, y: 0}, data: {label: 'One'}},
+      {id: '2', position: {x: 150, y: 0}, data: {label: 'Two'}},
+      {
+        id: '3',
+        position: {x: 300, y: 0},
+        hidden: true,
+        data: {label: 'Hidden'},
+      },
+    ];
+    flow.edges = [
+      {id: 'e1-2', source: '1', target: '2'},
+      {id: 'e2-3', source: '2', target: '3', hidden: true},
+    ];
+    await flow.updateComplete;
+
+    const renderer = flow.shadowRoot!.querySelector(
+      '.xyflow__renderer',
+    ) as HTMLElement;
+
+    // Input inside Shadow DOM must NOT trigger selectAll on Cmd/Ctrl+A
+    const input = document.createElement('input');
+    renderer.appendChild(input);
+    input.dispatchEvent(
+      new KeyboardEvent('keydown', {
+        key: 'a',
+        ctrlKey: true,
+        bubbles: true,
+        composed: true,
+      }),
+    );
+    expect(flow.nodes.filter((n) => n.selected)).toHaveLength(0);
+    expect(flow.edges.filter((e) => e.selected)).toHaveLength(0);
+    input.remove();
+
+    const nodeChangeEvents: unknown[] = [];
+    const edgeChangeEvents: unknown[] = [];
+    const selectionEvents: unknown[] = [];
+    flow.addEventListener('nodes-change', (e) =>
+      nodeChangeEvents.push((e as CustomEvent).detail),
+    );
+    flow.addEventListener('edges-change', (e) =>
+      edgeChangeEvents.push((e as CustomEvent).detail),
+    );
+    flow.addEventListener('selection-change', (e) =>
+      selectionEvents.push((e as CustomEvent).detail),
+    );
+
+    renderer.dispatchEvent(
+      new KeyboardEvent('keydown', {
+        key: 'a',
+        ctrlKey: true,
+        bubbles: true,
+        composed: true,
+      }),
+    );
+    await flow.updateComplete;
+
+    expect(flow.nodes.filter((n) => n.selected).map((n) => n.id)).toEqual([
+      '1',
+      '2',
+    ]);
+    expect(flow.edges.filter((e) => e.selected).map((e) => e.id)).toEqual([
+      'e1-2',
+    ]);
+    expect(nodeChangeEvents).toHaveLength(1);
+    expect(edgeChangeEvents).toHaveLength(1);
+    expect(selectionEvents).toHaveLength(1);
+    expect(
+      flow.shadowRoot?.querySelector('[aria-live="polite"]')?.textContent,
+    ).toContain('Selected 2 nodes, 1 edge');
+  });
+
+  test('dispatches node-drag-start and node-drag-stop events during node drag', async () => {
+    const makeMouseEvent = (type: string, clientX: number, clientY: number) => {
+      const ev = new MouseEvent(type, {
+        bubbles: true,
+        cancelable: true,
+        clientX,
+        clientY,
+        button: 0,
+      });
+      Object.defineProperty(ev, 'view', {value: window});
+      return ev;
+    };
+
+    const flow = await fixture<LitFlow>(html`<lit-flow></lit-flow>`);
+    flow.nodes = [
+      {
+        id: '1',
+        position: {x: 10, y: 20},
+        measured: {width: 120, height: 40},
+        data: {label: 'One'},
+      },
+    ];
+    await flow.updateComplete;
+
+    vi.spyOn(flow._renderer!, 'getBoundingClientRect').mockReturnValue({
+      x: 0,
+      y: 0,
+      left: 0,
+      top: 0,
+      right: 800,
+      bottom: 600,
+      width: 800,
+      height: 600,
+      toJSON: () => ({}),
+    });
+
+    const dragEvents: string[] = [];
+    flow.addEventListener('node-drag-start', () =>
+      dragEvents.push('node-drag-start'),
+    );
+    flow.addEventListener('node-drag-stop', () =>
+      dragEvents.push('node-drag-stop'),
+    );
+
+    const nodeEl = flow.shadowRoot?.querySelector(
+      '.xyflow__node[data-id="1"]',
+    ) as HTMLElement;
+    nodeEl.dispatchEvent(makeMouseEvent('mousedown', 100, 100));
+    window.dispatchEvent(makeMouseEvent('mousemove', 130, 120));
+    window.dispatchEvent(makeMouseEvent('mouseup', 130, 120));
+    await flow.updateComplete;
+
+    expect(dragEvents).toEqual(['node-drag-start', 'node-drag-stop']);
+  });
 });
