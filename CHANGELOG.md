@@ -2,6 +2,26 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.14.0] - 2027-01-01
+
+### Added
+- **Built-in `<lit-group-node>`, Collapse, Edge Proxying, & `expandParent` (`#31`)**: Added `<lit-group-node>` with recursive multi-level collapse, non-mutating boundary edge proxying, expanded dimension caching, `expandAllGroups()`/`collapseAllGroups()`, and recursive `expandParent` sizing, plus the `examples/causal-encryption/` showcase.
+- **Declarative Emphasis Sets & Non-Destructive Focus Modes (`#32`)**: Added `highlightedNodeIds`, `highlightedEdgeIds`, `focus-mode="dim" | "hide"`, and `FocusSubgraphOptions` (`{ mode, fitView }`), plus the `examples/keyhive-beekem-paths/` showcase.
+- **Floating Edge Routing & Perimeter Geometry (`#33`)**: Added `edge-routing="floating" | "handles"` with per-edge overrides and `src/floating-edges.ts` geometry helpers, plus the `examples/floating-edges/` showcase.
+- **Standalone `<lit-node-resizer>` & Portal-Layered `<lit-node-toolbar>` (`#36`)**: Built `<lit-node-resizer>` on `@xyflow/system`'s `XYResizer` (8 controls, min/max, `keepAspectRatio`, `snapToGrid`) and portaled `<lit-node-toolbar>` into `.xyflow__node-toolbars` so toolbars stay unscaled across zoom.
+- **Composable `<lit-background>` & `<lit-panel>` Components (`#37`)**: Added `<lit-background>` and `<lit-panel>` with named overlay slots, `controls-position`, and `minimap-position` anchoring.
+- **Pan-on-Scroll, `preventScrolling`, & Viewport Extents (`#28`)**: Exposed `pan-on-scroll`, `pan-on-scroll-mode`, `pan-on-scroll-speed`, `prevent-scrolling`, `nodeExtent`, and `translateExtent` on `<lit-flow>`.
+- **Runtime Diagnostics & `flow-error` Event (`#30`)**: Added `FlowDiagnostics`, `FLOW_ERROR_MESSAGES`, and cancelable `flow-error` events for unregistered node types, zero-size `fitView`, missing edge endpoints, missing handles, and Shadow DOM custom nodes.
+- **Designer Pan Toggle & Space/Middle-Drag Pan (`#38`)**: Gated marquee selection to primary button and added Spacebar temporary pan plus Select/Pan toolbar toggle in Designer.
+
+### Improved (Accessibility & Design Tokens)
+- **Designer Accessibility (`#27`)**: Fixed modal, toolbar, tablist, toast, and node ID accessibility contracts in `examples/designer/index.html`.
+- **Semantic Contrast Tokens & Non-Color States (`#29`, `#40`)**: Added WCAG 1.4.11 contrast tokens, forced-colors mappings, minimap viewport outline, non-color stroke patterns/badges for connection states, and deduplicated live-region announcements.
+- **Example Form Control Labels (`#34`)**: Added programmatic labels to remaining example form controls and integrated `@axe-core/playwright` checks.
+- **Motion Tokens & Pause Control (`#35`)**: Centralized transition tokens, added `prefers-reduced-motion: reduce` guards, and added `animations-paused` + `<lit-controls>` pause/resume button.
+- **Safe-Viewport Focus Auto-Pan & Delete Handoff (`#39`)**: Added overlay-aware focus auto-pan (`viewportInsets` + CSS custom property fallback) and DOM-order focus handoff on element deletion.
+- **Keyboard Resize, Pan, & Focus Rings (`#41`)**: Added arrow-key resizing (with `Shift` 40px steps), viewport arrow-key panning on `.xyflow__renderer`, minimap keyboard navigation, and 2px `:focus-visible` outlines.
+
 ## [0.13.0] - 2027-01-01
 
 ### Added
