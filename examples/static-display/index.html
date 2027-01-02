@@ -70,14 +70,8 @@
 
   <script type="module">
     import '../../src/index.ts';
-    import '../subflows/group-node.ts';
 
     const flow = document.getElementById('static-flow');
-
-    flow.nodeTypes = {
-      ...flow.nodeTypes,
-      'group': 'group-node'
-    };
 
     flow.nodes = [
       {
@@ -117,39 +111,6 @@
       { id: 'eA1-A2', source: 'A-1', target: 'A-2', type: 'smoothstep', markerEnd: 'arrowclosed' },
       { id: 'eA2-B', source: 'A-2', target: 'B', type: 'smoothstep', markerEnd: 'arrowclosed' },
     ];
-
-    // Handle group collapse
-    flow.addEventListener('group-collapse', (e) => {
-      const { id, collapsed } = e.detail;
-      
-      flow.nodes = flow.nodes.map(node => {
-        if (node.id === id) {
-          return { 
-            ...node, 
-            data: { ...node.data, collapsed },
-            width: collapsed ? 180 : 400, 
-            height: collapsed ? 100 : 250 
-          };
-        }
-        if (node.parentId === id) {
-          return { ...node, hidden: collapsed };
-        }
-        return node;
-      });
-
-      // Re-route edges if collapsed
-      if (collapsed) {
-        flow.edges = flow.edges.map(edge => {
-          if (edge.source === 'A-2') return { ...edge, source: 'A' };
-          return edge;
-        });
-      } else {
-        flow.edges = flow.edges.map(edge => {
-          if (edge.source === 'A' && edge.target === 'B') return { ...edge, source: 'A-2' };
-          return edge;
-        });
-      }
-    });
   </script>
 </body>
 </html>
