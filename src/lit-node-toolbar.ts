@@ -9,7 +9,8 @@ export class LitNodeToolbar extends LitElement {
       gap: 8px;
       padding: 4px;
       background-color: var(--md-sys-color-surface-container-high);
-      border: 1px solid var(--md-sys-color-outline-variant);
+      border: 1px solid
+        var(--lit-flow-toolbar-border, var(--md-sys-color-outline, #74777f));
       border-radius: var(--md-sys-shape-corner-small);
       box-shadow: var(--md-sys-elevation-2);
       pointer-events: all;

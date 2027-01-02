@@ -1847,7 +1847,9 @@ describe('applyNodeChanges, applyEdgeChanges, snapToGrid, and selection', () => 
     const cssText = (styles || []).map((s) => s.cssText || '').join('\n');
     expect(cssText).toContain('var(--lit-sidebar-width, 200px)');
     expect(cssText).toContain('--lit-sidebar-border-right');
-    expect(cssText).toContain('1px solid var(--md-sys-color-outline-variant)');
+    expect(cssText).toContain(
+      'var(--lit-flow-sidebar-border, var(--md-sys-color-outline, #74777f))',
+    );
   });
 
   test('emits connect-invalid on rejected pointer drags and ignores empty drops or clicks', async () => {
@@ -5293,5 +5295,102 @@ describe('WCAG 2.2 target size and single-pointer controls', () => {
       '[aria-live="polite"]',
     ) as HTMLElement;
     expect(liveRegion.textContent).toContain('Added Input Node to canvas');
+  });
+
+  test('m3Tokens defines WCAG 1.4.11 semantic contrast tokens and forced-colors mappings', async () => {
+    const {m3Tokens} = await import('./theme');
+    const cssText = m3Tokens.cssText;
+
+    expect(cssText).toContain('--lit-flow-minimap-mask: rgba(0, 0, 0, 0.45);');
+    expect(cssText).toContain(
+      '--lit-flow-minimap-mask: rgba(255, 255, 255, 0.35);',
+    );
+    expect(cssText).toContain(
+      '--lit-flow-minimap-viewport-stroke: var(--md-sys-color-primary);',
+    );
+    expect(cssText).toContain(
+      '--lit-flow-toolbar-border: var(--md-sys-color-outline);',
+    );
+    expect(cssText).toContain(
+      '--lit-flow-sidebar-border: var(--md-sys-color-outline);',
+    );
+    expect(cssText).toContain(
+      '--lit-flow-chiclet-border: var(--md-sys-color-secondary);',
+    );
+    expect(cssText).toContain(
+      '--lit-flow-chiclet-input-border: var(--md-sys-color-primary);',
+    );
+    expect(cssText).toContain('--lit-flow-minimap-viewport-stroke: Highlight;');
+    expect(cssText).toContain('--lit-flow-toolbar-border: ButtonBorder;');
+    expect(cssText).toContain('--lit-flow-sidebar-border: CanvasText;');
+    expect(cssText).toContain('--lit-flow-chiclet-border: CanvasText;');
+    expect(cssText).toContain('--lit-flow-chiclet-input-border: CanvasText;');
+  });
+
+  test('LitMinimap renders an explicit .minimap-viewport outline styled by --lit-flow-minimap-viewport-stroke', async () => {
+    const minimap = await fixture<HTMLElement>(
+      html`<lit-minimap .width="${800}" .height="${600}"></lit-minimap>`,
+    );
+    const styles = (minimap.constructor as {styles?: {cssText?: string}})
+      .styles;
+    const cssText = styles?.cssText || '';
+    expect(cssText).toContain('.minimap-viewport');
+    expect(cssText).toContain('--lit-flow-minimap-viewport-stroke');
+
+    const viewportRect = minimap.shadowRoot?.querySelector(
+      'rect.minimap-viewport',
+    ) as SVGRectElement | null;
+    expect(viewportRect).not.toBeNull();
+    expect(viewportRect?.getAttribute('x')).toBe('0');
+    expect(viewportRect?.getAttribute('y')).toBe('0');
+    expect(viewportRect?.getAttribute('width')).toBe('800');
+    expect(viewportRect?.getAttribute('height')).toBe('600');
+  });
+
+  test('companion components consume high-contrast semantic border and stroke tokens', async () => {
+    const edge = await fixture<HTMLElement>(html`<lit-edge></lit-edge>`);
+    const edgeCss =
+      (edge.constructor as {styles?: {cssText?: string}}).styles?.cssText || '';
+    expect(edgeCss).toContain(
+      'var(--lit-flow-edge-stroke, var(--md-sys-color-outline, #74777f))',
+    );
+    expect(edgeCss).toContain('--lit-flow-edge-selected-stroke');
+    expect(edgeCss).not.toContain('#b1b1b7');
+    expect(edgeCss).not.toContain('#555');
+
+    const toolbar = await fixture<HTMLElement>(
+      html`<lit-node-toolbar></lit-node-toolbar>`,
+    );
+    const toolbarCss =
+      (toolbar.constructor as {styles?: {cssText?: string}}).styles?.cssText ||
+      '';
+    expect(toolbarCss).toContain(
+      'var(--lit-flow-toolbar-border, var(--md-sys-color-outline, #74777f))',
+    );
+
+    const chiclet = await fixture<HTMLElement>(
+      html`<lit-chiclet></lit-chiclet>`,
+    );
+    const chicletCss =
+      (chiclet.constructor as {styles?: {cssText?: string}}).styles?.cssText ||
+      '';
+    expect(chicletCss).toContain(
+      'var(--lit-flow-chiclet-border, var(--md-sys-color-secondary, #575e71))',
+    );
+    expect(chicletCss).toContain('--lit-flow-chiclet-input-border');
+
+    const promptNode = await fixture<HTMLElement>(
+      html`<lit-gemini-prompt-node></lit-gemini-prompt-node>`,
+    );
+    expect(promptNode.innerHTML).toContain(
+      'var(--lit-flow-node-border, var(--md-sys-color-outline, #74777f))',
+    );
+
+    const imageNode = await fixture<HTMLElement>(
+      html`<lit-gemini-image-node></lit-gemini-image-node>`,
+    );
+    expect(imageNode.innerHTML).toContain(
+      'var(--lit-flow-node-border, var(--md-sys-color-outline, #74777f))',
+    );
   });
 });

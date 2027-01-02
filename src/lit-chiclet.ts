@@ -15,7 +15,8 @@ export class LitChiclet extends LitElement {
       font-family: var(--md-sys-typescale-body-medium-font, sans-serif);
       font-size: 11px;
       line-height: 1;
-      border: 1px solid var(--md-sys-color-outline-variant, #c4c6d0);
+      border: 1px solid
+        var(--lit-flow-chiclet-border, var(--md-sys-color-secondary, #575e71));
       white-space: nowrap;
       user-select: none;
     }
@@ -49,6 +50,10 @@ export class LitChiclet extends LitElement {
     :host([type='input']) {
       background: var(--md-sys-color-primary-container, #d8e2ff);
       color: var(--md-sys-color-on-primary-container, #001a41);
+      border-color: var(
+        --lit-flow-chiclet-input-border,
+        var(--md-sys-color-primary, #005ac1)
+      );
     }
   `;
 

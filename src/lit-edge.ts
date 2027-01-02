@@ -141,8 +141,8 @@ export function renderBaseEdge(options: BaseEdgeOptions): SVGTemplateResult {
   const resolvedStroke =
     stroke ??
     (selected
-      ? 'var(--lit-flow-edge-selected-stroke, var(--md-sys-color-primary))'
-      : 'var(--lit-flow-edge-stroke, var(--md-sys-color-outline-variant))');
+      ? 'var(--lit-flow-edge-selected-stroke, var(--md-sys-color-primary, #005ac1))'
+      : 'var(--lit-flow-edge-stroke, var(--md-sys-color-outline, #74777f))');
   const resolvedStrokeWidth =
     strokeWidth !== undefined ? String(strokeWidth) : selected ? '3' : '2';
   const resolvedMarkerStart = resolveMarkerUrl(markerStart);
@@ -222,12 +222,15 @@ export class LitEdge extends (
 
     path {
       fill: none;
-      stroke: #b1b1b7;
+      stroke: var(--lit-flow-edge-stroke, var(--md-sys-color-outline, #74777f));
       stroke-width: 2;
     }
 
     :host([selected]) path {
-      stroke: #555;
+      stroke: var(
+        --lit-flow-edge-selected-stroke,
+        var(--md-sys-color-primary, #005ac1)
+      );
     }
   `;
 
