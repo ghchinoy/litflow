@@ -86,6 +86,119 @@ export type EdgeChange<EdgeType extends EdgeBase = EdgeBase> =
   | EdgeAddChange<EdgeType>
   | EdgeReplaceChange<EdgeType>;
 
+type ChangeableItem = {
+  id: string;
+  selected?: boolean;
+};
+
+type RemoveChange = {
+  id: string;
+  type: 'remove';
+};
+
+type ReplaceChange<Item extends ChangeableItem> = {
+  id: string;
+  type: 'replace';
+  item: Item;
+};
+
+type SelectChange = {
+  id: string;
+  type: 'select';
+  selected: boolean;
+};
+
+type AddChange<Item extends ChangeableItem> = {
+  type: 'add';
+  item: Item;
+  index?: number;
+};
+
+type CommonItemChange<Item extends ChangeableItem> =
+  RemoveChange | ReplaceChange<Item> | SelectChange;
+
+type CommonChange<Item extends ChangeableItem> =
+  CommonItemChange<Item> | AddChange<Item>;
+
+function applyChanges<
+  Item extends ChangeableItem,
+  ExtraChange extends {id: string; type: string} = never,
+>(
+  changes: (CommonChange<Item> | ExtraChange)[],
+  items: Item[],
+  applyCustomChange?: (current: Item, change: ExtraChange) => Item,
+): Item[] {
+  if (!changes.length) return items;
+
+  const updatedItems: Item[] = [];
+  const changesById = new Map<
+    string,
+    (CommonItemChange<Item> | ExtraChange)[]
+  >();
+  const addChanges: AddChange<Item>[] = [];
+
+  for (const change of changes) {
+    if (change.type === 'add') {
+      addChanges.push(change as AddChange<Item>);
+      continue;
+    }
+    const itemChange = change as CommonItemChange<Item> | ExtraChange;
+    const list = changesById.get(itemChange.id);
+    if (list) {
+      list.push(itemChange);
+    } else {
+      changesById.set(itemChange.id, [itemChange]);
+    }
+  }
+
+  for (const item of items) {
+    const itemChanges = changesById.get(item.id);
+    if (!itemChanges) {
+      updatedItems.push(item);
+      continue;
+    }
+
+    let current: Item | null = item;
+    for (const change of itemChanges) {
+      if (!current) break;
+      switch (change.type) {
+        case 'remove':
+          current = null;
+          break;
+        case 'replace':
+          current = (change as ReplaceChange<Item>).item;
+          break;
+        case 'select':
+          current = {...current, selected: (change as SelectChange).selected};
+          break;
+        default:
+          if (applyCustomChange) {
+            current = applyCustomChange(current, change as ExtraChange);
+          }
+          break;
+      }
+    }
+
+    if (current) {
+      updatedItems.push(current);
+    }
+  }
+
+  for (const addChange of addChanges) {
+    if (
+      typeof addChange.index === 'number' &&
+      addChange.index >= 0 &&
+      addChange.index <= updatedItems.length
+    ) {
+      updatedItems.splice(addChange.index, 0, addChange.item);
+    } else {
+      updatedItems.push(addChange.item);
+    }
+  }
+
+  return updatedItems;
+}
+
 /**
  * Applies an ordered list of incremental NodeChange objects to a nodes array,
  * returning a new array without mutating existing node references unnecessarily.
@@ -94,56 +207,21 @@ export function applyNodeChanges<NodeType extends NodeBase = NodeBase>(
   changes: NodeChange<NodeType>[],
   nodes: NodeType[],
 ): NodeType[] {
-  if (!changes.length) return nodes;
-
-  const updatedNodes: NodeType[] = [];
-  const changesById = new Map<string, NodeChange<NodeType>[]>();
-  const addChanges: NodeAddChange<NodeType>[] = [];
-
-  for (const change of changes) {
-    if (change.type === 'add') {
-      addChanges.push(change);
-      continue;
-    }
-    const list = changesById.get(change.id);
-    if (list) {
-      list.push(change);
-    } else {
-      changesById.set(change.id, [change]);
-    }
-  }
-
-  for (const node of nodes) {
-    const itemChanges = changesById.get(node.id);
-    if (!itemChanges) {
-      updatedNodes.push(node);
-      continue;
-    }
-
-    let current: NodeType | null = node;
-    for (const change of itemChanges) {
-      if (!current) break;
+  return applyChanges<NodeType, NodePositionChange | NodeDimensionChange>(
+    changes,
+    nodes,
+    (current, change) => {
       switch (change.type) {
-        case 'remove':
-          current = null;
-          break;
-        case 'replace':
-          current = change.item;
-          break;
-        case 'select':
-          current = {...current, selected: change.selected};
-          break;
         case 'position':
-          current = {
+          return {
             ...current,
             ...(change.position ? {position: change.position} : {}),
             ...(typeof change.dragging === 'boolean'
               ? {dragging: change.dragging}
               : {}),
           };
-          break;
         case 'dimensions':
-          current = {
+          return {
             ...current,
             ...(change.dimensions
               ? {
@@ -159,28 +237,9 @@ export function applyNodeChanges<NodeType extends NodeBase = NodeBase>(
               ? {resizing: change.resizing}
               : {}),
           };
-          break;
       }
-    }
-
-    if (current) {
-      updatedNodes.push(current);
-    }
-  }
-
-  for (const addChange of addChanges) {
-    if (
-      typeof addChange.index === 'number' &&
-      addChange.index >= 0 &&
-      addChange.index <= updatedNodes.length
-    ) {
-      updatedNodes.splice(addChange.index, 0, addChange.item);
-    } else {
-      updatedNodes.push(addChange.item);
-    }
-  }
-
-  return updatedNodes;
+    },
+  );
 }
 
 /**
@@ -191,66 +250,7 @@ export function applyEdgeChanges<EdgeType extends EdgeBase = EdgeBase>(
   changes: EdgeChange<EdgeType>[],
   edges: EdgeType[],
 ): EdgeType[] {
-  if (!changes.length) return edges;
-
-  const updatedEdges: EdgeType[] = [];
-  const changesById = new Map<string, EdgeChange<EdgeType>[]>();
-  const addChanges: EdgeAddChange<EdgeType>[] = [];
-
-  for (const change of changes) {
-    if (change.type === 'add') {
-      addChanges.push(change);
-      continue;
-    }
-    const list = changesById.get(change.id);
-    if (list) {
-      list.push(change);
-    } else {
-      changesById.set(change.id, [change]);
-    }
-  }
-
-  for (const edge of edges) {
-    const itemChanges = changesById.get(edge.id);
-    if (!itemChanges) {
-      updatedEdges.push(edge);
-      continue;
-    }
-
-    let current: EdgeType | null = edge;
-    for (const change of itemChanges) {
-      if (!current) break;
-      switch (change.type) {
-        case 'remove':
-          current = null;
-          break;
-        case 'replace':
-          current = change.item;
-          break;
-        case 'select':
-          current = {...current, selected: change.selected};
-          break;
-      }
-    }
-
-    if (current) {
-      updatedEdges.push(current);
-    }
-  }
-
-  for (const addChange of addChanges) {
-    if (
-      typeof addChange.index === 'number' &&
-      addChange.index >= 0 &&
-      addChange.index <= updatedEdges.length
-    ) {
-      updatedEdges.splice(addChange.index, 0, addChange.item);
-    } else {
-      updatedEdges.push(addChange.item);
-    }
-  }
-
-  return updatedEdges;
+  return applyChanges(changes, edges);
 }
 
 /**

@@ -1,10 +1,9 @@
-import {LitElement, html, css, svg} from 'lit';
+import {html, css, svg} from 'lit';
 import {customElement, property} from 'lit/decorators.js';
 import {styleMap} from 'lit/directives/style-map.js';
-import {SignalWatcher, signal} from '@lit-labs/signals';
+import {signal} from '@lit-labs/signals';
 import type {Transform} from '@xyflow/system';
-
-type Constructor<T> = new (...args: any[]) => T;
+import {SignalLitElement} from './signal-lit-element';
 
 export type BackgroundVariant = 'dots' | 'lines' | 'cross';
 
@@ -57,9 +56,7 @@ const offsetConverter = {
 };
 
 @customElement('lit-background')
-export class LitBackground extends (
-  SignalWatcher as <T extends Constructor<LitElement>>(base: T) => T
-)(LitElement) {
+export class LitBackground extends SignalLitElement {
   static styles = css`
     :host {
       position: absolute;

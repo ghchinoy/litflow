@@ -1,0 +1,10 @@
+pre-commit:
+  parallel: true
+  commands:
+    lint:
+      glob: "*.{js,cjs,mjs,ts,tsx}"
+      run: pnpm exec eslint --max-warnings=0 --no-warn-ignored {staged_files}
+    typecheck:
+      run: pnpm run compile
+    beads:
+      run: if command -v bd >/dev/null 2>&1; then bd hooks run pre-commit; fi

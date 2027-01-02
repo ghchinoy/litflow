@@ -20,5 +20,6 @@ export default function () {
       .replace('.git', ''),
     npmUrl: `https://www.npmjs.com/package/${packageJson.name}`,
     importMap: getImportMap(rootDir),
+    telemetryEndpoint: (process.env.LITFLOW_TELEMETRY_ENDPOINT || '').trim(),
   };
 }

@@ -20,6 +20,7 @@
     <script type="module">
         import '@ghchinoy/litflow';
     </script>
+    <script type="module" src="{{ '/' | url }}public/telemetry.js" data-telemetry-endpoint="{{ project.telemetryEndpoint }}"></script>
 </head>
 <body>
     <header>
@@ -44,6 +45,10 @@
     </main>
     <footer>
         <p>&copy; 2025&ndash;2026 G. Hussain Chinoy</p>
+        <p class="privacy-notice">
+            Privacy: This site collects anonymous, aggregated page paths and coarse canvas feature counts with zero cookies, zero local storage, and zero personal data.
+            Enable Global Privacy Control (GPC) or Do Not Track (DNT) in your browser to opt out.
+        </p>
     </footer>
 </body>
 </html>

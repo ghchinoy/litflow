@@ -1,15 +1,12 @@
-import {LitElement, html, css} from 'lit';
+import {html, css} from 'lit';
 import {customElement, property} from 'lit/decorators.js';
-import {SignalWatcher, signal} from '@lit-labs/signals';
+import {signal} from '@lit-labs/signals';
 import {type PanZoomInstance, type Transform} from '@xyflow/system';
 import {panelPositionStyles, type PanelPosition} from './lit-panel';
-
-type Constructor<T> = new (...args: any[]) => T;
+import {SignalLitElement} from './signal-lit-element';
 
 @customElement('lit-controls')
-export class LitControls extends (
-  SignalWatcher as <T extends Constructor<LitElement>>(base: T) => T
-)(LitElement) {
+export class LitControls extends SignalLitElement {
   static styles = [
     css`
       :host {
