@@ -66,6 +66,7 @@ import {
   type EdgeChange,
 } from './changes';
 import {m3Tokens} from './theme';
+import {FlowDiagnostics} from './diagnostics';
 import './lit-node';
 import {
   renderBaseEdge,
@@ -1159,6 +1160,7 @@ export class LitFlow extends (
   private _edgeElementsDirty = false;
   private _minimapEl: LitMinimap | null = null;
   private _resizingNodeId: string | null = null;
+  private _diagnostics = new FlowDiagnostics(this);
 
   @state()
   private _width = 0;
@@ -1819,6 +1821,7 @@ export class LitFlow extends (
     this._dragElements.clear();
     this._edgeElements.clear();
     this._minimapEl = null;
+    this._diagnostics.clear();
   }
 
   private _measureNodeHandles(
@@ -1888,6 +1891,13 @@ export class LitFlow extends (
       if (id === this._resizingNodeId) continue;
       const node = this._state.nodeLookup.get(id);
       if (!node) continue;
+
+      if (el.shadowRoot !== null) {
+        this._diagnostics.warn('litflow-001', id, {
+          nodeId: id,
+          tagName: el.tagName.toLowerCase(),
+        });
+      }
 
       const {width, height} = el.getBoundingClientRect();
       node.measured = {
@@ -2889,7 +2899,13 @@ export class LitFlow extends (
     const containerWidth = this.offsetWidth;
     const containerHeight = this.offsetHeight;
 
-    if (containerWidth === 0 || containerHeight === 0) return;
+    if (containerWidth === 0 || containerHeight === 0) {
+      this._diagnostics.warn('004', 'container', {
+        width: containerWidth,
+        height: containerHeight,
+      });
+      return;
+    }
 
     const zoomX =
       graphWidth > 0 ? (containerWidth - padding * 2) / graphWidth : 1;
@@ -3784,7 +3800,17 @@ export class LitFlow extends (
     if (!edge || edge.hidden) return null;
     const sourceNode = this._state.nodeLookup.get(edge.source);
     const targetNode = this._state.nodeLookup.get(edge.target);
-    if (!sourceNode || !targetNode) return null;
+    if (!sourceNode || !targetNode) {
+      const edgeId = edge.id ?? `${edge.source ?? ''}-${edge.target ?? ''}`;
+      this._diagnostics.warn('006', edgeId, {
+        edgeId,
+        source: edge.source,
+        target: edge.target,
+        missingSource: !sourceNode,
+        missingTarget: !targetNode,
+      });
+      return null;
+    }
 
     if (
       this._hiddenNodeIds.has(edge.source) ||
@@ -3793,10 +3819,28 @@ export class LitFlow extends (
       return null;
     }
 
-    const sourceHandle = (sourceNode.internals.handleBounds?.source || []).find(
+    const sourceBounds = sourceNode.internals.handleBounds?.source;
+    const matchedSourceHandle = (sourceBounds || []).find(
       (h: any) => h.id === (edge.sourceHandle || null),
-    ) ||
-      sourceNode.internals.handleBounds?.source?.[0] || {
+    );
+    if (
+      edge.sourceHandle &&
+      sourceNode.internals.handleBounds &&
+      !matchedSourceHandle
+    ) {
+      this._diagnostics.warn(
+        '008',
+        `${edge.id ?? ''}:source:${edge.sourceHandle}`,
+        {
+          edgeId: edge.id,
+          nodeId: edge.source,
+          handleType: 'source',
+          handleId: edge.sourceHandle,
+        },
+      );
+    }
+    const sourceHandle = matchedSourceHandle ||
+      sourceBounds?.[0] || {
         id: null,
         type: 'source',
         nodeId: edge.source,
@@ -3807,10 +3851,28 @@ export class LitFlow extends (
         height: 1,
       };
 
-    const targetHandle = (targetNode.internals.handleBounds?.target || []).find(
+    const targetBounds = targetNode.internals.handleBounds?.target;
+    const matchedTargetHandle = (targetBounds || []).find(
       (h: any) => h.id === (edge.targetHandle || null),
-    ) ||
-      targetNode.internals.handleBounds?.target?.[0] || {
+    );
+    if (
+      edge.targetHandle &&
+      targetNode.internals.handleBounds &&
+      !matchedTargetHandle
+    ) {
+      this._diagnostics.warn(
+        '008',
+        `${edge.id ?? ''}:target:${edge.targetHandle}`,
+        {
+          edgeId: edge.id,
+          nodeId: edge.target,
+          handleType: 'target',
+          handleId: edge.targetHandle,
+        },
+      );
+    }
+    const targetHandle = matchedTargetHandle ||
+      targetBounds?.[0] || {
         id: null,
         type: 'target',
         nodeId: edge.target,
@@ -5963,13 +6025,23 @@ export class LitFlow extends (
 
   private _resolveNodeTag(type?: string): string {
     const key = type || 'default';
-    const rawTag = Object.hasOwn(this.nodeTypes, key)
+    const hasKey = Object.hasOwn(this.nodeTypes, key);
+    const rawTag = hasKey
       ? this.nodeTypes[key]
       : Object.hasOwn(this.nodeTypes, 'default')
         ? this.nodeTypes.default
         : 'lit-node';
+    if (!hasKey) {
+      this._diagnostics.warn('003', key, {nodeType: key});
+    }
     if (typeof rawTag === 'string' && CUSTOM_ELEMENT_TAG_RE.test(rawTag)) {
       return rawTag;
+    }
+    if (hasKey) {
+      this._diagnostics.warn('003', key, {
+        nodeType: key,
+        tagName: String(rawTag),
+      });
     }
     return 'lit-node';
   }

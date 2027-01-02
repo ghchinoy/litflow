@@ -13,6 +13,7 @@ export * from './lit-schema-node';
 export * from './lit-chiclet';
 export * from './store';
 export * from './changes';
+export * from './diagnostics';
 export * from './utils';
 export * from './theme';
 export {
