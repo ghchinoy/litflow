@@ -58,10 +58,6 @@
 
       .title-group .credit a {
         color: var(--primary);
-        text-decoration: none;
-      }
-
-      .title-group .credit a:hover {
         text-decoration: underline;
       }
 
@@ -236,7 +232,7 @@
 
       footer.credit-footer a {
         color: var(--primary);
-        text-decoration: none;
+        text-decoration: underline;
       }
 
       #context-menu {
@@ -278,8 +274,14 @@
         cursor: pointer;
       }
 
-      #context-menu button:hover {
+      #context-menu button:hover,
+      #context-menu button:focus-visible {
         background: #f1f5f9;
+      }
+
+      #context-menu button:focus-visible {
+        outline: 2px solid var(--primary);
+        outline-offset: -2px;
       }
     </style>
     <script type="module" src="../shared/example-shell.js"></script>
@@ -317,10 +319,20 @@
           </div>
         </div>
         <div class="mode-tabs">
-          <button id="tab-beekem" class="tab active" type="button">
+          <button
+            id="tab-beekem"
+            class="tab active"
+            type="button"
+            aria-pressed="true"
+          >
             BeeKEM Tree (Hover)
           </button>
-          <button id="tab-keyline" class="tab" type="button">
+          <button
+            id="tab-keyline"
+            class="tab"
+            type="button"
+            aria-pressed="false"
+          >
             Keyline Routes (Click)
           </button>
           <button id="btn-clear" class="action-btn" type="button">
@@ -338,7 +350,7 @@
             show-grid
           ></lit-flow>
         </div>
-        <aside class="inspector">
+        <aside class="inspector" aria-label="Cryptographic path inspector">
           <div class="inspector-section">
             <h2>Transient Hover Preview</h2>
             <div id="hover-details" class="detail-box">
@@ -855,41 +867,126 @@
         selectionIndicator.innerHTML = `Persistent selection: <strong>${parts.length ? parts.join(' · ') : 'none'}</strong>`;
       }
 
-      function closeContextMenu() {
+      let contextMenuTrigger = null;
+
+      function focusContextMenuItem(index) {
+        const menuItems = Array.from(
+          contextMenu.querySelectorAll('[role="menuitem"]'),
+        );
+        if (!menuItems.length) return;
+        const nextIndex = (index + menuItems.length) % menuItems.length;
+        menuItems.forEach((item, idx) => {
+          item.tabIndex = idx === nextIndex ? 0 : -1;
+        });
+        menuItems[nextIndex].focus();
+      }
+
+      function closeContextMenu({restoreFocus = true} = {}) {
+        if (!contextMenu.classList.contains('open')) return;
         contextMenu.classList.remove('open');
         contextMenu.innerHTML = '';
+        const target = contextMenuTrigger;
+        contextMenuTrigger = null;
+        if (!restoreFocus) return;
+        if (
+          target &&
+          target.isConnected &&
+          target !== document.body &&
+          target !== flow &&
+          typeof target.focus === 'function'
+        ) {
+          target.focus();
+        } else {
+          if (!flow.hasAttribute('tabindex')) {
+            flow.setAttribute('tabindex', '-1');
+          }
+          flow.focus();
+        }
       }
 
       function openContextMenu(title, x, y, items) {
+        if (!contextMenu.classList.contains('open')) {
+          const activeEl = document.activeElement;
+          contextMenuTrigger =
+            activeEl instanceof HTMLElement &&
+            activeEl !== document.body &&
+            !contextMenu.contains(activeEl)
+              ? activeEl
+              : null;
+        }
         contextMenu.innerHTML = '';
         const header = document.createElement('div');
         header.className = 'menu-header';
+        header.setAttribute('role', 'presentation');
         header.textContent = title;
         contextMenu.appendChild(header);
 
-        for (const item of items) {
+        items.forEach((item, idx) => {
           const btn = document.createElement('button');
           btn.type = 'button';
+          btn.setAttribute('role', 'menuitem');
+          btn.tabIndex = idx === 0 ? 0 : -1;
           btn.textContent = item.label;
           btn.onclick = () => {
             closeContextMenu();
             item.action();
           };
           contextMenu.appendChild(btn);
-        }
+        });
 
         contextMenu.style.left = `${Math.min(x, window.innerWidth - 210)}px`;
         contextMenu.style.top = `${Math.min(y, window.innerHeight - 160)}px`;
         contextMenu.classList.add('open');
+        focusContextMenuItem(0);
       }
+
+      contextMenu.addEventListener('keydown', (e) => {
+        if (!contextMenu.classList.contains('open')) return;
+        const menuItems = Array.from(
+          contextMenu.querySelectorAll('[role="menuitem"]'),
+        );
+        if (!menuItems.length) return;
+        const currentIndex = menuItems.indexOf(document.activeElement);
+        switch (e.key) {
+          case 'ArrowDown':
+            e.preventDefault();
+            focusContextMenuItem(currentIndex < 0 ? 0 : currentIndex + 1);
+            break;
+          case 'ArrowUp':
+            e.preventDefault();
+            focusContextMenuItem(
+              currentIndex < 0 ? menuItems.length - 1 : currentIndex - 1,
+            );
+            break;
+          case 'Home':
+            e.preventDefault();
+            focusContextMenuItem(0);
+            break;
+          case 'End':
+            e.preventDefault();
+            focusContextMenuItem(menuItems.length - 1);
+            break;
+          case 'Tab':
+            e.preventDefault();
+            closeContextMenu();
+            break;
+          case 'Escape':
+            e.preventDefault();
+            e.stopPropagation();
+            closeContextMenu();
+            break;
+        }
+      });
 
       function switchMode(mode) {
         currentMode = mode;
         hoveredTarget = null;
         pinnedTarget = null;
-        closeContextMenu();
+        closeContextMenu({restoreFocus: false});
         tabBeekem.classList.toggle('active', mode === 'beekem');
+        tabBeekem.setAttribute('aria-pressed', String(mode === 'beekem'));
         tabKeyline.classList.toggle('active', mode === 'keyline');
+        tabKeyline.setAttribute('aria-pressed', String(mode === 'keyline'));
         modeLegend.innerHTML =
           mode === 'beekem'
             ? '<span class="status-pill pill-direct">Direct Path</span><span class="status-pill pill-copath">Copath</span>'
@@ -920,7 +1017,7 @@
       });
 
       flow.addEventListener('node-click', (e) => {
-        closeContextMenu();
+        closeContextMenu({restoreFocus: false});
         pinnedTarget = {kind: 'node', id: e.detail.node.id};
         logEvent('node-click', e.detail.node.id);
         applyGraphStyles();
@@ -974,7 +1071,7 @@
       });
 
       flow.addEventListener('edge-click', (e) => {
-        closeContextMenu();
+        closeContextMenu({restoreFocus: false});
         pinnedTarget = {kind: 'edge', id: e.detail.edge.id};
         logEvent('edge-click', e.detail.edge.id);
         applyGraphStyles();
@@ -1007,7 +1104,7 @@
       });
 
       flow.addEventListener('pane-click', (e) => {
-        closeContextMenu();
+        closeContextMenu({restoreFocus: false});
         pinnedTarget = null;
         const {position} = e.detail;
         logEvent(
@@ -1070,7 +1167,7 @@
       btnClear.addEventListener('click', () => {
         hoveredTarget = null;
         pinnedTarget = null;
-        closeContextMenu();
+        closeContextMenu({restoreFocus: false});
         applyGraphStyles();
       });
 

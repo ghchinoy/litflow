@@ -1434,6 +1434,27 @@ test.describe('Deep behavioral & regression tests', () => {
     await expect(page.locator('header.toolbar')).toContainText('Ink & Switch');
     await expect(page.locator('header.toolbar')).toContainText('Keyhive');
 
+    // Complementary landmark has an accessible name and mode buttons expose aria-pressed
+    await expect(page.locator('aside.inspector')).toHaveAttribute(
+      'aria-label',
+      'Cryptographic path inspector',
+    );
+    await expect(page.locator('#tab-beekem')).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    );
+    await expect(page.locator('#tab-keyline')).toHaveAttribute(
+      'aria-pressed',
+      'false',
+    );
+
+    // Zero WCAG 2.2 A/AA axe-core violations in default state
+    const initialAxe = await new AxeBuilder({page})
+      .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'])
+      .exclude('lit-flow')
+      .analyze();
+    expect(initialAxe.violations).toEqual([]);
+
     // Hover over Leaf: Alice in BeeKEM mode -> updates hover preview without changing selection
     const aliceNode = page.locator('lit-flow .xyflow__node[data-id="alice"]');
     await aliceNode.hover();
@@ -1446,6 +1467,14 @@ test.describe('Deep behavioral & regression tests', () => {
     // Switch to Keyline mode and click Bob (Read) -> traces both LIVE and REVOKED routes
     await page.click('#tab-keyline');
     await page.waitForTimeout(200);
+    await expect(page.locator('#tab-beekem')).toHaveAttribute(
+      'aria-pressed',
+      'false',
+    );
+    await expect(page.locator('#tab-keyline')).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    );
     const bobNode = page.locator('lit-flow .xyflow__node[data-id="bob-cap"]');
     await bobNode.click();
     await page.waitForTimeout(150);
@@ -1453,11 +1482,67 @@ test.describe('Deep behavioral & regression tests', () => {
     await expect(page.locator('#trace-details')).toContainText('LIVE');
     await expect(page.locator('#trace-details')).toContainText('REVOKED');
 
-    // Right-click Bob opens the custom context menu
+    // Right-click Bob opens the custom context menu with valid ARIA roles and focus management
     await bobNode.click({button: 'right'});
     await page.waitForTimeout(100);
-    await expect(page.locator('#context-menu')).toBeVisible();
-    await expect(page.locator('#context-menu')).toContainText('Node: bob-cap');
+    const contextMenu = page.locator('#context-menu');
+    await expect(contextMenu).toBeVisible();
+    await expect(contextMenu).toContainText('Node: bob-cap');
+    await expect(contextMenu.locator('.menu-header')).toHaveAttribute(
+      'role',
+      'presentation',
+    );
+    const menuItems = contextMenu.locator('[role="menuitem"]');
+    await expect(menuItems).toHaveCount(3);
+    await expect(menuItems.nth(0)).toBeFocused();
+    await expect(menuItems.nth(0)).toHaveAttribute('tabindex', '0');
+    await expect(menuItems.nth(1)).toHaveAttribute('tabindex', '-1');
+
+    // Zero WCAG 2.2 A/AA axe-core violations while #context-menu is open
+    const menuOpenAxe = await new AxeBuilder({page})
+      .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'])
+      .exclude('lit-flow')
+      .analyze();
+    expect(menuOpenAxe.violations).toEqual([]);
+
+    // Keyboard navigation: ArrowDown, End, Home, ArrowUp wrap around with roving tabindex
+    await page.keyboard.press('ArrowDown');
+    await expect(menuItems.nth(1)).toBeFocused();
+    await expect(menuItems.nth(1)).toHaveAttribute('tabindex', '0');
+    await expect(menuItems.nth(0)).toHaveAttribute('tabindex', '-1');
+
+    await page.keyboard.press('End');
+    await expect(menuItems.nth(2)).toBeFocused();
+
+    await page.keyboard.press('Home');
+    await expect(menuItems.nth(0)).toBeFocused();
+
+    await page.keyboard.press('ArrowUp');
+    await expect(menuItems.nth(2)).toBeFocused();
+
+    // Escape closes context menu and restores focus to #flow
+    await page.keyboard.press('Escape');
+    await expect(contextMenu).toBeHidden();
+    await expect(page.locator('#flow')).toBeFocused();
+
+    // Tab also closes the context menu and restores focus
+    await bobNode.click({button: 'right'});
+    await expect(menuItems.nth(0)).toBeFocused();
+    await page.keyboard.press('Tab');
+    await expect(contextMenu).toBeHidden();
+    await expect(page.locator('#flow')).toBeFocused();
+
+    // Focus restoration returns to a previously focused control when menu closes
+    await page.locator('#tab-keyline').focus();
+    await bobNode.dispatchEvent('contextmenu', {
+      bubbles: true,
+      composed: true,
+      cancelable: true,
+    });
+    await expect(menuItems.nth(0)).toBeFocused();
+    await page.keyboard.press('Escape');
+    await expect(contextMenu).toBeHidden();
+    await expect(page.locator('#tab-keyline')).toBeFocused();
 
     assertClean();
   });
@@ -2222,9 +2307,46 @@ test.describe('Deep behavioral & regression tests', () => {
     await expect(page.locator('.attribution')).toContainText('Ink & Switch');
     await expect(page.locator('.attribution')).toContainText('Keyhive');
 
+    // Semantic ordered list structure for #step-list
+    const stepListTag = await page.evaluate(
+      () => document.getElementById('step-list')?.tagName,
+    );
+    expect(stepListTag).toBe('OL');
+    await expect(
+      page.locator('#step-list > li > button.step-item'),
+    ).toHaveCount(5);
+
+    // Inline links in .credit and .attribution are underlined by default
+    const linkUnderlines = await page.evaluate(() =>
+      Array.from(
+        document.querySelectorAll('.title-group .credit a, .attribution a'),
+      ).map((a) => getComputedStyle(a).textDecorationLine),
+    );
+    expect(linkUnderlines).toHaveLength(5);
+    for (const line of linkUnderlines) {
+      expect(line).toContain('underline');
+    }
+
+    // Zero WCAG 2.2 A/AA axe-core violations
+    const axeResults = await new AxeBuilder({page})
+      .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'])
+      .exclude('lit-flow')
+      .analyze();
+    expect(axeResults.violations).toEqual([]);
+
     const viewportBefore = await page.evaluate(() =>
       (document.querySelector('lit-flow') as any).getViewport(),
     );
+
+    // Activating a step button via keyboard retains focus on that button
+    const step2Btn = page.locator('#step-list button.step-item[data-step="2"]');
+    await step2Btn.focus();
+    await page.keyboard.press('Enter');
+    await expect(step2Btn).toBeFocused();
+    await expect(step2Btn).toHaveAttribute('aria-current', 'step');
+
+    // Reset to step 0 before stepping with #next-step
+    await page.click('#step-list button.step-item[data-step="0"]');
 
     // Step 1: Alice's Direct Path
     await page.click('#next-step');
@@ -2270,9 +2392,12 @@ test.describe('Deep behavioral & regression tests', () => {
         .sort(),
     ).toEqual(['e-n0-alice', 'e-r-n0']);
 
-    // Focus Left Subtree (Dim)
+    // Focus Left Subtree (Dim) clears aria-current without recreating step buttons
     await page.click('#focus-left');
     await page.waitForTimeout(150);
+    await expect(
+      page.locator('#step-list button.step-item[aria-current]'),
+    ).toHaveCount(0);
     const focusState = await page.evaluate(() => {
       const flow = document.querySelector('lit-flow') as any;
       return {
@@ -3357,6 +3482,91 @@ test.describe('Deep behavioral & regression tests', () => {
         document.documentElement.clientWidth,
     );
     expect(mobileOverflow).toBeLessThanOrEqual(1);
+
+    assertClean();
+  });
+
+  test('gemini-workflow has semantic h1, keyboard-scrollable snippets drawer, zero axe violations, and zero 320px overflow', async ({
+    page,
+  }) => {
+    const assertClean = attachInvariants(page);
+    await page.goto('/examples/gemini-workflow/index.html');
+    await page.waitForSelector('lit-flow');
+    await page.waitForTimeout(400);
+
+    // Semantic level-one heading
+    const h1 = page.locator('h1.title');
+    await expect(h1).toHaveCount(1);
+    await expect(h1).toHaveText('Gemini AI Workflow');
+
+    // Open snippets drawer and verify keyboard-focusable scrollable regions
+    const toggleBtn = page.locator('#toggle-snippets');
+    const drawer = page.locator('#snippets-drawer');
+    await expect(drawer).toBeHidden();
+    await toggleBtn.click();
+    await expect(drawer).toBeVisible();
+    await expect(drawer).toHaveAttribute('tabindex', '0');
+
+    const codeRegions = drawer.locator('pre');
+    await expect(codeRegions).toHaveCount(3);
+    for (let i = 0; i < 3; i++) {
+      const pre = codeRegions.nth(i);
+      await expect(pre).toHaveAttribute('tabindex', '0');
+      await expect(pre).toHaveAttribute('role', 'region');
+      await expect(pre).toHaveAttribute('aria-labelledby', /.+/);
+    }
+
+    // Verify keyboard focus and horizontal arrow scrolling on a scrollable <pre>
+    const firstPre = codeRegions.first();
+    await firstPre.focus();
+    await expect(firstPre).toBeFocused();
+    const canScrollPre = await firstPre.evaluate(
+      (el) => el.scrollWidth > el.clientWidth,
+    );
+    if (canScrollPre) {
+      await page.keyboard.press('ArrowRight');
+      await expect
+        .poll(() => firstPre.evaluate((el) => el.scrollLeft))
+        .toBeGreaterThan(0);
+    }
+
+    // Run axe-core WCAG 2.2 check with snippets drawer open
+    const axeResults = await new AxeBuilder({page}).analyze();
+    expect(axeResults.violations).toEqual([]);
+
+    // Narrow viewport (320x800) — zero horizontal overflow with drawer open
+    await page.setViewportSize({width: 320, height: 800});
+    await page.waitForTimeout(100);
+    const openMetrics = await page.evaluate(() => {
+      const flowRect = document
+        .querySelector('.flow-container')!
+        .getBoundingClientRect();
+      return {
+        docOverflow:
+          document.documentElement.scrollWidth -
+          document.documentElement.clientWidth,
+        bodyOverflow:
+          document.body.scrollWidth - document.documentElement.clientWidth,
+        flowWidth: flowRect.width,
+      };
+    });
+    expect(openMetrics.docOverflow).toBeLessThanOrEqual(0);
+    expect(openMetrics.bodyOverflow).toBeLessThanOrEqual(0);
+    expect(openMetrics.flowWidth).toBeGreaterThan(200);
+
+    // Narrow viewport (320x800) — zero horizontal overflow with drawer closed
+    await toggleBtn.click();
+    await expect(drawer).toBeHidden();
+    await page.waitForTimeout(100);
+    const closedMetrics = await page.evaluate(() => ({
+      docOverflow:
+        document.documentElement.scrollWidth -
+        document.documentElement.clientWidth,
+      bodyOverflow:
+        document.body.scrollWidth - document.documentElement.clientWidth,
+    }));
+    expect(closedMetrics.docOverflow).toBeLessThanOrEqual(0);
+    expect(closedMetrics.bodyOverflow).toBeLessThanOrEqual(0);
 
     assertClean();
   });

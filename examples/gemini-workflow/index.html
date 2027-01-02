@@ -5,7 +5,6 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>Gemini AI Workflow - LitFlow</title>
     <link rel="icon" href="../shared/favicon.svg" type="image/svg+xml" />
-    <link rel="stylesheet" href="../shared/responsive.css" />
     <style>
       html,
       body {
@@ -39,6 +38,7 @@
         align-items: center;
         gap: 12px;
         flex-wrap: wrap;
+        box-sizing: border-box;
         z-index: 20;
       }
 
@@ -116,6 +116,8 @@
       .runner-controls {
         display: flex;
         align-items: center;
+        flex-wrap: wrap;
+        max-width: 100%;
         gap: 10px;
         font-size: 12px;
       }
@@ -168,6 +170,11 @@
         line-height: 1.45;
       }
 
+      .snippets-drawer:focus-visible {
+        outline: 2px solid var(--md-sys-color-primary, #005ac1);
+        outline-offset: -2px;
+      }
+
       .snippets-drawer[hidden] {
         display: none;
       }
@@ -195,6 +202,11 @@
         line-height: 1.4;
       }
 
+      .snippets-drawer pre:focus-visible {
+        outline: 2px solid var(--md-sys-color-primary, #005ac1);
+        outline-offset: 2px;
+      }
+
       .status-pill {
         display: inline-flex;
         align-items: center;
@@ -205,7 +217,37 @@
         background: var(--md-sys-color-secondary-container, #dbe2f9);
         color: var(--md-sys-color-on-secondary-container, #141b2c);
       }
+
+      @media (max-width: 768px) {
+        #app {
+          width: 100%;
+          max-width: 100%;
+          overflow-x: visible;
+        }
+
+        .spacer {
+          display: none;
+        }
+
+        .runner-controls {
+          width: 100%;
+        }
+
+        .workspace {
+          flex-direction: column;
+          overflow: visible;
+          height: auto;
+        }
+
+        .snippets-drawer {
+          width: 100%;
+          max-width: 100%;
+          border-left: none;
+          border-top: 1px solid var(--md-sys-color-outline-variant, #c4c6d0);
+        }
+      }
     </style>
+    <link rel="stylesheet" href="../shared/responsive.css" />
   </head>
   <body>
     <div id="app">
@@ -251,6 +293,7 @@
           id="snippets-drawer"
           class="snippets-drawer"
           aria-label="Pluggable runner integration snippets"
+          tabindex="0"
           hidden
         >
           <h2>Pluggable Runner Contract</h2>
@@ -260,8 +303,12 @@
             dependencies. Wire <code>gemini-generate</code> to any backend:
           </p>
 
-          <h3>1. @google/genai (TypeScript)</h3>
-          <pre><code>import { GoogleGenAI } from '@google/genai';
+          <h3 id="snippet-genai-heading">1. @google/genai (TypeScript)</h3>
+          <pre
+            tabindex="0"
+            role="region"
+            aria-labelledby="snippet-genai-heading"
+          ><code>import { GoogleGenAI } from '@google/genai';
 const ai = new GoogleGenAI({});
 
 async function runGemini(prompt) {
@@ -272,8 +319,12 @@ async function runGemini(prompt) {
   return res.generatedImages[0].image.imageBytes;
 }</code></pre>
 
-          <h3>2. Genkit JS Flow</h3>
-          <pre><code>import { z, genkit } from 'genkit';
+          <h3 id="snippet-genkit-heading">2. Genkit JS Flow</h3>
+          <pre
+            tabindex="0"
+            role="region"
+            aria-labelledby="snippet-genkit-heading"
+          ><code>import { z, genkit } from 'genkit';
 import { googleAI } from '@genkit-ai/googleai';
 
 const ai = genkit({ plugins: [googleAI()] });
@@ -285,8 +336,12 @@ export const imageFlow = ai.defineFlow(
   },
 );</code></pre>
 
-          <h3>3. Go GenAI SDK Endpoint</h3>
-          <pre><code>flow.addEventListener('gemini-generate', async (e) =&gt; {
+          <h3 id="snippet-go-heading">3. Go GenAI SDK Endpoint</h3>
+          <pre
+            tabindex="0"
+            role="region"
+            aria-labelledby="snippet-go-heading"
+          ><code>flow.addEventListener('gemini-generate', async (e) =&gt; {
   const res = await fetch('/api/generate', {
     method: 'POST',
     headers: { 'content-type': 'application/json' },
