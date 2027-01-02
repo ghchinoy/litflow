@@ -4,7 +4,7 @@
 [![license](https://img.shields.io/npm/l/@ghchinoy/litflow.svg)](https://github.com/ghchinoy/litflow/blob/main/LICENSE)
 [![Buy Me a Coffee](https://img.shields.io/badge/Buy%20Me%20a%20Coffee-ghchinoy-FFDD00?logo=buymeacoffee&logoColor=black)](https://buymeacoffee.com/ghchinoy)
 
-LitFlow is a demonstration and starter kit for using the [xyflow](https://xyflow.com/) core system with [Lit](https://lit.dev/) WebComponents. It provides a lightweight, framework-agnostic way to build node-based UIs.
+LitFlow integrates the [`@xyflow/system`](https://xyflow.com/) graph engine with [Lit 3](https://lit.dev/) WebComponents and `@lit-labs/signals` to build lightweight, framework-agnostic, Material 3 styled node-based UIs.
 
 ## 🚀 Quick Start
 
@@ -120,15 +120,31 @@ flow.nodeTypes = {
 To run the examples and contribute to this repository locally:
 
 ### Prerequisites
-- Node.js (v22.23.4+)
-- pnpm (v12+)
+- Node.js (`>=22.23.4`)
+- pnpm (`v10+` local, `v12+` CI)
 
-### Setup & Dev Server
+### Setup, Dev Server & Verification
 ```bash
+git clone https://github.com/ghchinoy/litflow.git
+cd litflow
 pnpm install
-./start-server.sh
+./start-server.sh   # or: pnpm dev
 ```
-This installs workspace dependencies, starts the Vite development server, and opens the examples gallery. You can also run `pnpm dev` directly.
+This installs workspace dependencies, starts the Vite development server, and opens the examples gallery.
+
+Common verification commands:
+```bash
+pnpm run build      # Vite bundle, .d.ts declarations, JSON Schemas, and custom-elements.json
+pnpm test           # Typecheck, Vitest unit tests, and strict ESLint (--max-warnings=0)
+pnpm run test:e2e   # Playwright E2E suite across all examples
+pnpm run docs:build # Eleventy docs site, manifest sync, llms.txt, and API reference check
+```
+
+## 🤝 Contributing & Releases
+
+Issues and pull requests are welcome! Before opening a PR, run `pnpm run build && pnpm test && pnpm run docs:build` (Lefthook automatically runs staged ESLint and TypeScript checks on commit). See [AGENTS.md](./AGENTS.md) for maintainer conventions and architecture rules.
+
+Releases are published automatically to npm via GitHub Actions OIDC Trusted Publishing (`--provenance --access public`) when a matching annotated `vX.Y.Z` tag is pushed to `main`.
 
 ## 🏗️ Architecture
 
@@ -138,7 +154,8 @@ LitFlow leverages `@xyflow/system`, the same headless core that powers React Flo
   - `auto-layout/`: Zero-config topological layout engines (lazy-loaded `dagre` + rAF time-sliced D3-Force).
   - `designer/`: Responsive authoring tool with live Properties/JSON inspector and keyboard palette support.
   - `subgraph-isolation/`: API for focusing on specific graph sections.
-  - `schema-node/`: UI generation from JSON Schema (Breadboard compatible) with status pills.
+  - `schema-node/`: UI generation from JSON Schema with status pills.
+  - `gemini-workflow/`: Minimal zero-dep Gemini AI primitives wired to a pluggable runner callback.
   - `theming/`: Built-in `color-mode` (`light`, `dark`, `system`) & custom `--lit-flow-*` brand presets.
   - `validation/`: Live `isValidConnection` rules and configurable snap-to-grid.
   - `org-chart/`: Specialized tree layouts using D3-Hierarchy.
@@ -174,8 +191,7 @@ Explore our comprehensive documentation following the [Diataxis](https://diataxi
 - **[Examples](./docs/src/examples/index.md)**: Live interactive showcases.
 - **[Agent Skills](./skills/)**: Modular consumer `SKILL.md` modules (setup, custom Light DOM nodes, layout/theming, diagnostics) with JSON Schemas and Claude/Cursor plugin manifests.
 - **[llms.txt](https://litflow.dev/llms.txt)** & **[llms-full.txt](https://litflow.dev/llms-full.txt)**: Machine-readable Diataxis index and full markdown reference for AI coding agents.
-
-- [AGENTS.md](./AGENTS.md): 🤖 Internal maintainer conventions, Beads/Lefthook setup, CI verification, and release workflows for repository contributors.
+- **[AGENTS.md](./AGENTS.md)**: Internal maintainer conventions, Beads/Lefthook setup, CI verification, and release workflows for repository contributors.
 
 ## 🔒 Privacy & Telemetry (Docs Site)
 

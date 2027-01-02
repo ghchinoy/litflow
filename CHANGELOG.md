@@ -2,6 +2,26 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.16.0] - 2027-01-01
+
+### Breaking Changes
+- **Subpath Exports & Lazy D3 Layouts (`#53`)**: The root `@ghchinoy/litflow` entry now exports only core graph components (`<lit-flow>`, `<lit-node>`, `<lit-group-node>`, `<lit-node-resizer>`, `<lit-handle>`, `<lit-controls>`, `<lit-minimap>`, `<lit-background>`, `<lit-panel>`), pure edge helpers (`src/base-edge.ts`), layout/store/diagnostics/validation utilities, and theme tokens.
+  - **Migration:** Import optional components via subpaths (`@ghchinoy/litflow/sidebar`, `@ghchinoy/litflow/node-toolbar`, `@ghchinoy/litflow/nodes/schema`, `@ghchinoy/litflow/nodes/gemini`, `@ghchinoy/litflow/chiclet`, `@ghchinoy/litflow/edge`), **or** switch to `import '@ghchinoy/litflow/all'` for a one-line drop-in migration.
+  - Disabled `emitDecoratorMetadata` and switched `d3-force` / `d3-hierarchy` to lazy dynamic imports, reducing core bundle size by ~41 KiB raw / ~7 KiB gzip.
+
+### Added
+- **Shared Flow Contract, `validateFlow()` API, JSON Schemas & CLI (`#70`)**: Added `src/flow-contract.ts`, `validateFlow()`, generated JSON Schemas (`schemas/flow.schema.json`, `node.schema.json`, `edge.schema.json`, `viewport.schema.json`), and the `litflow-validate` CLI (`dist/cli/litflow-validate.js`).
+- **Agent Skills, Plugin Manifests & `llms.txt` (`#67`)**: Bundled 4 modular `SKILL.md` guides (`skills/`), `.claude-plugin/plugin.json`, `.cursor-plugin/plugin.json`, `scripts/validate-skills.mjs`, and Eleventy-generated `llms.txt` / `llms-full.txt`.
+- **Custom Elements Manifest (`#69`)**: Added automated `custom-elements.json` generation (`pnpm run build:cem`) and parity checking (`pnpm run check:cem`) covering all 16 components.
+- **`LitFlowCustomNodeBase` & `Position` Re-Export (`#66`)**: Exported typed `LitFlowCustomNodeBase` base class, re-exported `Position`, and handled `node-data-change` cleanly with updated guides and examples.
+- **Opt-In `FlowHistoryController` & `FlowClipboardController` (`#71`)**: Added reusable Lit reactive controllers for undo/redo history and clipboard copy/paste workflows.
+- **Generated API Reference & CI Parity (`#72`)**: Added `scripts/generate-api-reference.mjs` (checked in `docs:verify`) to keep `docs/src/reference/index.md` synced with source metadata.
+- **Shared Example Shell (`#65`)**: Added `litflow-example-shell` Web Component and `examples/shared/example-base.css` across example pages.
+- **Gemini AI Workflow Example & Shared Stylesheet (`beads_litflow-1so`)**: Deduplicated `<lit-gemini-prompt-node>` and `<lit-gemini-image-node>` styles via `src/lit-gemini-styles.ts` and added `examples/gemini-workflow/` with a zero-dep pluggable mock runner and backend snippets (`@google/genai`, Genkit JS, Go GenAI SDK).
+
+### Fixed
+- **CSS Cascades & Visual Cues (`#68`)**: Restored CSS cascades and added visual feedback cues for handles, connection previews, and edges.
+
 ## [0.15.0] - 2027-01-01
 
 ### Added
