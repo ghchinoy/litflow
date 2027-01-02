@@ -10,6 +10,13 @@ export default defineConfig({
       entry: {
         litflow: resolve(import.meta.dirname, 'src/index.ts'),
         theme: resolve(import.meta.dirname, 'src/theme.ts'),
+        all: resolve(import.meta.dirname, 'src/all.ts'),
+        sidebar: resolve(import.meta.dirname, 'src/lit-sidebar.ts'),
+        'node-toolbar': resolve(import.meta.dirname, 'src/lit-node-toolbar.ts'),
+        'nodes/schema': resolve(import.meta.dirname, 'src/lit-schema-node.ts'),
+        'nodes/gemini': resolve(import.meta.dirname, 'src/nodes/gemini.ts'),
+        chiclet: resolve(import.meta.dirname, 'src/lit-chiclet.ts'),
+        edge: resolve(import.meta.dirname, 'src/lit-edge.ts'),
       },
       formats: ['es'],
     },

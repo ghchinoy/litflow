@@ -11,7 +11,7 @@ title: Breadboard Deprecation & Migration
 
 - **Package exports removed:** `@ghchinoy/litflow/breadboard/runner` and `@ghchinoy/litflow/breadboard/lit-flow-runner`.
 - **Dependencies removed:** `@breadboard-ai/types` and `@breadboard-ai/utils`.
-- **Local `Schema` type:** `<lit-schema-node>` now uses a lightweight, framework-agnostic `Schema` interface exported directly from `@ghchinoy/litflow`.
+- **Local `Schema` type:** `<lit-schema-node>` now uses a lightweight, framework-agnostic `Schema` interface exported from `@ghchinoy/litflow/nodes/schema` (and `@ghchinoy/litflow/all`).
 - **Mock runner relocated:** The zero-dependency `MockRunner` used by the Schema Node showcase now lives in `examples/schema-node/mock-runner.ts`.
 
 ## Migration Path
@@ -25,7 +25,8 @@ LitFlow remains a **visualization and interaction layer** (`<lit-flow>`, `<lit-s
 import type {Schema} from '@breadboard-ai/types';
 
 // After
-import type {Schema} from '@ghchinoy/litflow';
+import '@ghchinoy/litflow/nodes/schema';
+import type {Schema} from '@ghchinoy/litflow/nodes/schema';
 ```
 
 ### 2. Connect your own execution runner

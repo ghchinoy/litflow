@@ -32,8 +32,32 @@
   "type": "module",
   "sideEffects": [
     "./dist/litflow.js",
+    "./dist/all.js",
+    "./dist/sidebar.js",
+    "./dist/node-toolbar.js",
+    "./dist/nodes/schema.js",
+    "./dist/nodes/gemini.js",
+    "./dist/chiclet.js",
+    "./dist/edge.js",
     "./src/index.ts",
-    "./src/lit-*.ts"
+    "./src/all.ts",
+    "./src/lit-flow.ts",
+    "./src/lit-node.ts",
+    "./src/lit-group-node.ts",
+    "./src/lit-node-resizer.ts",
+    "./src/lit-handle.ts",
+    "./src/lit-controls.ts",
+    "./src/lit-minimap.ts",
+    "./src/lit-background.ts",
+    "./src/lit-panel.ts",
+    "./src/lit-sidebar.ts",
+    "./src/lit-node-toolbar.ts",
+    "./src/lit-schema-node.ts",
+    "./src/lit-gemini-prompt-node.ts",
+    "./src/lit-gemini-image-node.ts",
+    "./src/nodes/gemini.ts",
+    "./src/lit-chiclet.ts",
+    "./src/lit-edge.ts"
   ],
   "files": [
     "dist",
@@ -55,11 +79,39 @@
       "types": "./dist/theme.d.ts",
       "import": "./dist/theme.js"
     },
+    "./all": {
+      "types": "./dist/all.d.ts",
+      "import": "./dist/all.js"
+    },
+    "./sidebar": {
+      "types": "./dist/lit-sidebar.d.ts",
+      "import": "./dist/sidebar.js"
+    },
+    "./node-toolbar": {
+      "types": "./dist/lit-node-toolbar.d.ts",
+      "import": "./dist/node-toolbar.js"
+    },
+    "./nodes/schema": {
+      "types": "./dist/lit-schema-node.d.ts",
+      "import": "./dist/nodes/schema.js"
+    },
+    "./nodes/gemini": {
+      "types": "./dist/nodes/gemini.d.ts",
+      "import": "./dist/nodes/gemini.js"
+    },
+    "./chiclet": {
+      "types": "./dist/lit-chiclet.d.ts",
+      "import": "./dist/chiclet.js"
+    },
+    "./edge": {
+      "types": "./dist/lit-edge.d.ts",
+      "import": "./dist/edge.js"
+    },
     "./package.json": "./package.json"
   },
   "scripts": {
     "dev": "vite",
-    "docs:prepare": "mkdir -p docs/src/public && cp dist/*.js docs/src/public/",
+    "docs:prepare": "rm -rf docs/src/public/*.js docs/src/public/nodes && mkdir -p docs/src/public/nodes && cp dist/*.js docs/src/public/ && cp dist/nodes/*.js docs/src/public/nodes/",
     "docs:sync": "./scripts/sync-docs-examples.sh",
     "docs:dev": "pnpm docs:prepare && (pnpm --dir docs dev & sleep 2 && pnpm docs:sync)",
     "docs:build": "pnpm docs:prepare && pnpm --dir docs build && pnpm docs:sync",

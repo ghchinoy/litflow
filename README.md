@@ -31,10 +31,25 @@ pnpm add @ghchinoy/litflow
 ```
 
 ### 2. Basic Usage
-Import the library in your main entry point to register the custom elements:
+Import the library in your main entry point to register the core custom elements (`<lit-flow>`, `<lit-node>`, `<lit-group-node>`, `<lit-node-resizer>`, `<lit-handle>`, `<lit-controls>`, `<lit-minimap>`, `<lit-background>`, `<lit-panel>`):
 
 ```javascript
 import '@ghchinoy/litflow';
+```
+
+Optional UI panels and specialized nodes are published as dedicated subpath exports so core graph consumers do not pay for unused components (and layout engines `dagre`, `d3-force`, and `d3-hierarchy` are lazy-loaded on demand):
+
+```javascript
+// Optional subpath imports (import only what you render)
+import '@ghchinoy/litflow/sidebar';       // <lit-sidebar>
+import '@ghchinoy/litflow/node-toolbar';  // <lit-node-toolbar>
+import '@ghchinoy/litflow/nodes/schema';  // <lit-schema-node> (+ <lit-handle>, <lit-chiclet>)
+import '@ghchinoy/litflow/nodes/gemini';  // <lit-gemini-prompt-node>, <lit-gemini-image-node>
+import '@ghchinoy/litflow/chiclet';       // <lit-chiclet>
+import '@ghchinoy/litflow/edge';          // <lit-edge> (deprecated; prefer renderBaseEdge)
+
+// Or use the compatibility barrel for a one-line migration:
+import '@ghchinoy/litflow/all';
 ```
 
 Then use the `<lit-flow>` component in your HTML or framework template:
