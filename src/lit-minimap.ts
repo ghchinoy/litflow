@@ -11,6 +11,7 @@ import {
   type InternalNodeBase,
   type Transform,
 } from '@xyflow/system';
+import {panelPositionStyles, type PanelPosition} from './lit-panel';
 
 type Constructor<T> = new (...args: any[]) => T;
 
@@ -18,43 +19,54 @@ type Constructor<T> = new (...args: any[]) => T;
 export class LitMinimap extends (
   SignalWatcher as <T extends Constructor<LitElement>>(base: T) => T
 )(LitElement) {
-  static styles = css`
-    :host {
-      display: block;
-      position: absolute;
-      right: 16px;
-      bottom: 16px;
-      z-index: 5;
-      background: var(--lit-flow-minimap-bg, var(--md-sys-color-surface));
-      border: 1px solid
-        var(--lit-flow-minimap-border, var(--md-sys-color-outline-variant));
-      border-radius: var(--md-sys-shape-corner-small);
-      box-shadow: var(--md-sys-elevation-1);
-      overflow: hidden;
-    }
+  static styles = [
+    css`
+      :host {
+        display: block;
+        position: absolute;
+        right: 16px;
+        bottom: 16px;
+        z-index: 5;
+        background: var(--lit-flow-minimap-bg, var(--md-sys-color-surface));
+        border: 1px solid
+          var(--lit-flow-minimap-border, var(--md-sys-color-outline-variant));
+        border-radius: var(--md-sys-shape-corner-small);
+        box-shadow: var(--md-sys-elevation-1);
+        overflow: hidden;
+      }
 
-    svg {
-      display: block;
-      cursor: pointer;
-    }
+      svg {
+        display: block;
+        cursor: pointer;
+      }
 
-    .minimap-node {
-      fill: var(
-        --lit-flow-minimap-node-fill,
-        var(--md-sys-color-surface-variant)
-      );
-      stroke: var(
-        --lit-flow-minimap-node-stroke,
-        var(--md-sys-color-outline-variant)
-      );
-      stroke-width: 0.5;
-    }
+      .minimap-node {
+        fill: var(
+          --lit-flow-minimap-node-fill,
+          var(--md-sys-color-surface-variant)
+        );
+        stroke: var(
+          --lit-flow-minimap-node-stroke,
+          var(--md-sys-color-outline-variant)
+        );
+        stroke-width: 0.5;
+      }
 
-    .minimap-mask {
-      fill: var(--lit-flow-minimap-mask);
-      fill-rule: evenodd;
-    }
-  `;
+      .minimap-mask {
+        fill: var(--lit-flow-minimap-mask);
+        fill-rule: evenodd;
+      }
+    `,
+    panelPositionStyles,
+  ];
+
+  @property({type: String, reflect: true})
+  position: PanelPosition = 'bottom-right';
+
+  connectedCallback() {
+    super.connectedCallback();
+    this.classList.add('nopan', 'nowheel');
+  }
 
   @property({type: Object})
   panZoom?: PanZoomInstance;

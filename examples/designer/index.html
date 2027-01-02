@@ -195,21 +195,24 @@
       min-height: 0;
     }
 
-    /* Canvas Actions Toolbar */
+    /* Canvas Actions Toolbar (anchored inside lit-flow via lit-panel) */
+    .designer-toolbar-panel {
+      max-width: calc(100% - 32px);
+    }
+
     .canvas-toolbar {
-      position: relative;
-      z-index: 200;
       display: flex;
       align-items: center;
       justify-content: center;
       flex-wrap: wrap;
       gap: 6px;
-      width: 100%;
       box-sizing: border-box;
-      padding: 8px 12px;
+      padding: 6px 10px;
       background: rgba(255, 255, 255, 0.96);
-      border-bottom: 1px solid #e4e4e7;
-      flex-shrink: 0;
+      border: 1px solid #e4e4e7;
+      border-radius: 8px;
+      box-shadow: 0 2px 6px rgba(0, 0, 0, 0.08);
+      backdrop-filter: blur(8px);
     }
 
     .toolbar-divider {
@@ -674,8 +677,14 @@
         min-height: 390px;
       }
 
+      .designer-toolbar-panel {
+        width: calc(100% - 16px);
+        max-width: calc(100% - 16px);
+        --lit-flow-panel-offset: 8px;
+      }
+
       .canvas-toolbar {
-        padding: 8px 10px;
+        padding: 6px 8px;
       }
 
       .toolbar-divider {
@@ -746,27 +755,6 @@
     </aside>
 
     <main class="canvas-pane" aria-label="Graph Canvas">
-      <div class="canvas-toolbar" role="toolbar" aria-label="Canvas Actions">
-        <button
-          type="button"
-          id="toggle-palette"
-          class="drawer-toggle"
-          aria-expanded="true"
-          aria-controls="palette-pane"
-        >Palette</button>
-        <button
-          type="button"
-          id="toggle-inspector"
-          class="drawer-toggle"
-          aria-expanded="true"
-          aria-controls="inspector-pane"
-        >Inspector</button>
-        <span class="toolbar-divider" aria-hidden="true"></span>
-        <button type="button" id="action-delete" class="danger" disabled>Delete Selected</button>
-        <button type="button" id="action-help" aria-label="Keyboard Shortcuts">Help / Shortcuts</button>
-        <span class="toolbar-divider" aria-hidden="true"></span>
-        <button type="button" id="action-clear" class="danger danger-clear">Clear Graph</button>
-      </div>
       <lit-flow
         id="flow"
         show-controls
@@ -775,7 +763,31 @@
         pan-on-drag
         selection-mode="select"
         layout-direction="TB"
-      ></lit-flow>
+      >
+        <lit-panel slot="panel" position="top-center" class="designer-toolbar-panel">
+          <div class="canvas-toolbar" role="toolbar" aria-label="Canvas Actions">
+            <button
+              type="button"
+              id="toggle-palette"
+              class="drawer-toggle"
+              aria-expanded="true"
+              aria-controls="palette-pane"
+            >Palette</button>
+            <button
+              type="button"
+              id="toggle-inspector"
+              class="drawer-toggle"
+              aria-expanded="true"
+              aria-controls="inspector-pane"
+            >Inspector</button>
+            <span class="toolbar-divider" aria-hidden="true"></span>
+            <button type="button" id="action-delete" class="danger" disabled>Delete Selected</button>
+            <button type="button" id="action-help" aria-label="Keyboard Shortcuts">Help / Shortcuts</button>
+            <span class="toolbar-divider" aria-hidden="true"></span>
+            <button type="button" id="action-clear" class="danger danger-clear">Clear Graph</button>
+          </div>
+        </lit-panel>
+      </lit-flow>
       <div id="toast" class="toast" role="status" aria-live="polite" aria-atomic="true">
         <span id="toast-message">Copied to clipboard!</span>
         <button type="button" id="toast-undo" class="toast-action" hidden>Undo</button>

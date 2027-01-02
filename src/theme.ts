@@ -223,6 +223,7 @@ export const m3Tokens = css`
   @media (forced-colors: active) {
     :host {
       --lit-flow-bg: Canvas;
+      --lit-flow-grid-dot-color: GrayText;
       --lit-flow-node-bg: Canvas;
       --lit-flow-node-border: CanvasText;
       --lit-flow-node-selected-border: Highlight;

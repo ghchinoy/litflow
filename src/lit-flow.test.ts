@@ -33,6 +33,9 @@ import {
 import {LitFlow} from './lit-flow';
 import {LitNode} from './lit-node';
 import {LitControls} from './lit-controls';
+import {LitMinimap} from './lit-minimap';
+import {LitBackground} from './lit-background';
+import {LitPanel} from './lit-panel';
 import {createInitialState} from './store';
 import type {EdgeBase, NodeBase} from '@xyflow/system';
 import {applyEdgeChanges, applyNodeChanges} from './index';
@@ -301,9 +304,18 @@ describe('LitFlow', () => {
     const allSlots = Array.from(
       flow.shadowRoot?.querySelectorAll('slot') || [],
     );
-    expect(allSlots).toHaveLength(1);
-    expect(allSlots[0].closest('.xyflow__node')).toBeNull();
-    expect(allSlots[0].style.display).toBe('none');
+    expect(allSlots).toHaveLength(3);
+    expect(allSlots.every((s) => s.closest('.xyflow__node') === null)).toBe(
+      true,
+    );
+    const defaultSlot = allSlots.find((s) => !s.getAttribute('name'));
+    expect(defaultSlot?.style.display).toBe('none');
+    expect(
+      allSlots
+        .map((s) => s.getAttribute('name'))
+        .filter(Boolean)
+        .sort(),
+    ).toEqual(['background', 'panel']);
   });
 
   test('validates nodeTypes tag names and sanitizes node inline styles against CSS/HTML injection', async () => {
@@ -5293,5 +5305,225 @@ describe('WCAG 2.2 target size and single-pointer controls', () => {
       '[aria-live="polite"]',
     ) as HTMLElement;
     expect(liveRegion.textContent).toContain('Added Input Node to canvas');
+  });
+
+  test('show-grid fallback renders viewport-synced lit-background and aligns gap with snapGrid when snap-to-grid is enabled', async () => {
+    const flow = await fixture<LitFlow>(html`<lit-flow show-grid></lit-flow>`);
+    await flow.updateComplete;
+
+    let defaultBg = flow.shadowRoot?.querySelector(
+      'lit-background.xyflow__default-background',
+    ) as LitBackground | null;
+    expect(defaultBg).not.toBeNull();
+    await defaultBg!.updateComplete;
+    expect(defaultBg!.gap).toBe(20);
+    expect(
+      defaultBg!.shadowRoot?.querySelector('pattern')?.getAttribute('width'),
+    ).toBe('20');
+
+    // Pan and zoom via flow.viewport
+    flow.viewport = {x: 12, y: 18, zoom: 1.5};
+    await defaultBg!.updateComplete;
+    const patternAfterPan = defaultBg!.shadowRoot?.querySelector('pattern');
+    expect(patternAfterPan?.getAttribute('width')).toBe('30');
+    expect(patternAfterPan?.getAttribute('x')).toBe('12');
+    expect(patternAfterPan?.getAttribute('y')).toBe('18');
+
+    // Enable snap-to-grid -> aligns default background gap with snapGrid ([15, 15])
+    flow.snapToGrid = true;
+    await flow.updateComplete;
+    await defaultBg!.updateComplete;
+    expect(defaultBg!.gap).toEqual([15, 15]);
+    expect(
+      defaultBg!.shadowRoot?.querySelector('pattern')?.getAttribute('width'),
+    ).toBe('22.5');
+
+    // Disable show-grid -> removes default background
+    flow.showGrid = false;
+    await flow.updateComplete;
+    defaultBg = flow.shadowRoot?.querySelector(
+      'lit-background.xyflow__default-background',
+    ) as LitBackground | null;
+    expect(defaultBg).toBeNull();
+  });
+
+  test('slotting multiple lit-background layers wires transformSignal, suppresses default grid, and avoids pattern ID collisions', async () => {
+    const flow = await fixture<LitFlow>(html`
+      <lit-flow show-grid>
+        <lit-background
+          slot="background"
+          variant="lines"
+          gap="20"
+          color="#e0e0e0"
+        ></lit-background>
+        <lit-background
+          slot="background"
+          variant="cross"
+          gap="100"
+          color="#999999"
+        ></lit-background>
+      </lit-flow>
+    `);
+    await flow.updateComplete;
+
+    // Default fallback should be suppressed when custom background is slotted
+    const defaultBg = flow.shadowRoot?.querySelector(
+      'lit-background.xyflow__default-background',
+    );
+    expect(defaultBg).toBeNull();
+
+    const [bg1, bg2] = Array.from(
+      flow.querySelectorAll('lit-background'),
+    ) as LitBackground[];
+    await Promise.all([bg1.updateComplete, bg2.updateComplete]);
+
+    expect(bg1.transformSignal).toBeDefined();
+    expect(bg2.transformSignal).toBeDefined();
+    expect(bg1.resolvedPatternId).not.toBe(bg2.resolvedPatternId);
+
+    // Viewport updates propagate to both stacked layers
+    flow.viewport = {x: 25, y: 40, zoom: 2};
+    await Promise.all([bg1.updateComplete, bg2.updateComplete]);
+
+    const p1 = bg1.shadowRoot?.querySelector('pattern');
+    const p2 = bg2.shadowRoot?.querySelector('pattern');
+    expect(p1?.getAttribute('width')).toBe('40');
+    expect(p1?.getAttribute('x')).toBe('25');
+    expect(p2?.getAttribute('width')).toBe('200');
+    expect(p2?.getAttribute('x')).toBe('25');
+    expect(p1?.getAttribute('id')).not.toBe(p2?.getAttribute('id'));
+  });
+
+  test('slotted lit-panel isolates click, pointerdown, and wheel events from canvas selection and pane events', async () => {
+    const flow = await fixture<LitFlow>(html`
+      <lit-flow selection-mode="select" show-controls show-minimap>
+        <lit-panel slot="panel" position="top-center">
+          <button type="button" id="panel-btn">Toolbar Action</button>
+        </lit-panel>
+      </lit-flow>
+    `);
+    flow.nodes = [
+      {
+        id: '1',
+        position: {x: 50, y: 50},
+        data: {label: 'Selected Node'},
+        selected: true,
+      },
+    ];
+    await flow.updateComplete;
+
+    const panel = flow.querySelector('lit-panel') as LitPanel;
+    const panelBtn = flow.querySelector('#panel-btn') as HTMLButtonElement;
+    expect(panel.position).toBe('top-center');
+    expect(panel.classList.contains('nopan')).toBe(true);
+    expect(panel.classList.contains('nowheel')).toBe(true);
+    expect(panelBtn.closest('.nopan')).toBe(panel);
+    expect(panelBtn.closest('.nowheel')).toBe(panel);
+
+    const onPaneClick = vi.fn();
+    flow.addEventListener('pane-click', onPaneClick);
+
+    // Clicking inside lit-panel must not deselect nodes or emit pane-click
+    panelBtn.dispatchEvent(
+      new MouseEvent('click', {bubbles: true, composed: true}),
+    );
+    await flow.updateComplete;
+    expect(flow.nodes[0].selected).toBe(true);
+    expect(onPaneClick).not.toHaveBeenCalled();
+
+    // Pointerdown inside lit-panel in select mode must not start marquee selection
+    panelBtn.dispatchEvent(
+      new MouseEvent('pointerdown', {
+        bubbles: true,
+        composed: true,
+        clientX: 100,
+        clientY: 20,
+      }),
+    );
+    await flow.updateComplete;
+    expect(flow.shadowRoot?.querySelector('.xyflow__selection')).toBeNull();
+
+    // Clicking controls or minimap must also not clear selection or emit pane-click
+    const controls = flow.shadowRoot?.querySelector(
+      'lit-controls',
+    ) as LitControls;
+    const minimap = flow.shadowRoot?.querySelector('lit-minimap') as LitMinimap;
+    controls.dispatchEvent(
+      new MouseEvent('click', {bubbles: true, composed: true}),
+    );
+    minimap.dispatchEvent(
+      new MouseEvent('click', {bubbles: true, composed: true}),
+    );
+    await flow.updateComplete;
+    expect(flow.nodes[0].selected).toBe(true);
+    expect(onPaneClick).not.toHaveBeenCalled();
+  });
+
+  test('controls-position and minimap-position attributes anchor built-in widgets while preserving defaults', async () => {
+    const defaultFlow = await fixture<LitFlow>(html`
+      <lit-flow show-controls show-minimap></lit-flow>
+    `);
+    await defaultFlow.updateComplete;
+
+    const defaultControls = defaultFlow.shadowRoot?.querySelector(
+      'lit-controls',
+    ) as LitControls;
+    const defaultMinimap = defaultFlow.shadowRoot?.querySelector(
+      'lit-minimap',
+    ) as LitMinimap;
+    expect(defaultControls.position).toBe('bottom-left');
+    expect(defaultMinimap.position).toBe('bottom-right');
+
+    const positionedFlow = await fixture<LitFlow>(html`
+      <lit-flow
+        show-controls
+        show-minimap
+        controls-position="top-left"
+        minimap-position="top-right"
+      ></lit-flow>
+    `);
+    await positionedFlow.updateComplete;
+
+    const controls = positionedFlow.shadowRoot?.querySelector(
+      'lit-controls',
+    ) as LitControls;
+    const minimap = positionedFlow.shadowRoot?.querySelector(
+      'lit-minimap',
+    ) as LitMinimap;
+    expect(controls.position).toBe('top-left');
+    expect(controls.getAttribute('position')).toBe('top-left');
+    expect(minimap.position).toBe('top-right');
+    expect(minimap.getAttribute('position')).toBe('top-right');
+  });
+
+  test('preserves declarative lit-node discovery alongside slotted lit-background and lit-panel', async () => {
+    const flow = await fixture<LitFlow>(html`
+      <lit-flow>
+        <lit-background slot="background" variant="lines"></lit-background>
+        <lit-panel slot="panel" position="top-right">
+          <span>Overlay</span>
+        </lit-panel>
+        <lit-node
+          id="decl-1"
+          label="Declarative One"
+          position-x="40"
+          position-y="60"
+        ></lit-node>
+        <lit-node
+          id="decl-2"
+          label="Declarative Two"
+          position-x="220"
+          position-y="60"
+        ></lit-node>
+      </lit-flow>
+    `);
+    await flow.updateComplete;
+
+    expect(flow.nodes).toHaveLength(2);
+    expect(flow.nodes[0].id).toBe('decl-1');
+    expect(flow.nodes[0].data.label).toBe('Declarative One');
+    expect(flow.nodes[0].position).toEqual({x: 40, y: 60});
+    expect(flow.nodes[1].id).toBe('decl-2');
+    expect(flow.nodes[1].data.label).toBe('Declarative Two');
   });
 });

@@ -2,6 +2,7 @@ import {LitElement, html, css} from 'lit';
 import {customElement, property} from 'lit/decorators.js';
 import {SignalWatcher, signal} from '@lit-labs/signals';
 import {type PanZoomInstance, type Transform} from '@xyflow/system';
+import {panelPositionStyles, type PanelPosition} from './lit-panel';
 
 type Constructor<T> = new (...args: any[]) => T;
 
@@ -9,134 +10,145 @@ type Constructor<T> = new (...args: any[]) => T;
 export class LitControls extends (
   SignalWatcher as <T extends Constructor<LitElement>>(base: T) => T
 )(LitElement) {
-  static styles = css`
-    :host {
-      position: absolute;
-      left: 16px;
-      bottom: 16px;
-      z-index: 5;
-      display: flex;
-      flex-direction: column;
-      align-items: center;
-      gap: 2px;
-      background: var(--lit-flow-controls-bg, var(--md-sys-color-surface));
-      padding: 4px;
-      border-radius: var(--md-sys-shape-corner-small);
-      box-shadow: var(--md-sys-elevation-1);
-      border: 1px solid
-        var(--lit-flow-controls-border, var(--md-sys-color-outline-variant));
-    }
+  static styles = [
+    css`
+      :host {
+        position: absolute;
+        left: 16px;
+        bottom: 16px;
+        z-index: 5;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        gap: 2px;
+        background: var(--lit-flow-controls-bg, var(--md-sys-color-surface));
+        padding: 4px;
+        border-radius: var(--md-sys-shape-corner-small);
+        box-shadow: var(--md-sys-elevation-1);
+        border: 1px solid
+          var(--lit-flow-controls-border, var(--md-sys-color-outline-variant));
+      }
 
-    .controls-toolbar {
-      display: flex;
-      flex-direction: column;
-      align-items: center;
-      gap: 2px;
-    }
+      .controls-toolbar {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        gap: 2px;
+      }
 
-    .pan-controls {
-      display: grid;
-      grid-template-columns: repeat(3, 32px);
-      grid-template-rows: repeat(2, 32px);
-      gap: 2px;
-      align-items: center;
-      justify-items: center;
-    }
+      .pan-controls {
+        display: grid;
+        grid-template-columns: repeat(3, 32px);
+        grid-template-rows: repeat(2, 32px);
+        gap: 2px;
+        align-items: center;
+        justify-items: center;
+      }
 
-    .pan-up {
-      grid-column: 2;
-      grid-row: 1;
-    }
+      .pan-up {
+        grid-column: 2;
+        grid-row: 1;
+      }
 
-    .pan-left {
-      grid-column: 1;
-      grid-row: 2;
-    }
+      .pan-left {
+        grid-column: 1;
+        grid-row: 2;
+      }
 
-    .pan-down {
-      grid-column: 2;
-      grid-row: 2;
-    }
+      .pan-down {
+        grid-column: 2;
+        grid-row: 2;
+      }
 
-    .pan-right {
-      grid-column: 3;
-      grid-row: 2;
-    }
+      .pan-right {
+        grid-column: 3;
+        grid-row: 2;
+      }
 
-    button {
-      width: 32px;
-      height: 32px;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      background: none;
-      border: none;
-      border-radius: var(--md-sys-shape-corner-extra-small);
-      cursor: pointer;
-      padding: 0;
-      color: var(
-        --lit-flow-controls-button-text,
-        var(--md-sys-color-on-surface-variant)
-      );
-      transition:
-        background-color 0.2s ease,
-        color 0.2s ease;
-    }
+      button {
+        width: 32px;
+        height: 32px;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        background: none;
+        border: none;
+        border-radius: var(--md-sys-shape-corner-extra-small);
+        cursor: pointer;
+        padding: 0;
+        color: var(
+          --lit-flow-controls-button-text,
+          var(--md-sys-color-on-surface-variant)
+        );
+        transition:
+          background-color 0.2s ease,
+          color 0.2s ease;
+      }
 
-    button:hover {
-      background: var(
-        --lit-flow-controls-button-hover-bg,
-        var(--md-sys-color-secondary-container)
-      );
-      color: var(
-        --lit-flow-controls-button-hover-text,
-        var(--md-sys-color-on-secondary-container)
-      );
-    }
+      button:hover {
+        background: var(
+          --lit-flow-controls-button-hover-bg,
+          var(--md-sys-color-secondary-container)
+        );
+        color: var(
+          --lit-flow-controls-button-hover-text,
+          var(--md-sys-color-on-secondary-container)
+        );
+      }
 
-    button[aria-pressed='true'] {
-      background: var(
-        --lit-flow-controls-button-active-bg,
-        var(--md-sys-color-primary-container)
-      );
-      color: var(
-        --lit-flow-controls-button-active-text,
-        var(--md-sys-color-on-primary-container)
-      );
-    }
+      button[aria-pressed='true'] {
+        background: var(
+          --lit-flow-controls-button-active-bg,
+          var(--md-sys-color-primary-container)
+        );
+        color: var(
+          --lit-flow-controls-button-active-text,
+          var(--md-sys-color-on-primary-container)
+        );
+      }
 
-    button:focus-visible {
-      outline: 2px solid var(--md-sys-color-primary, #005ac1);
-      outline-offset: 2px;
-    }
+      button:focus-visible {
+        outline: 2px solid var(--md-sys-color-primary, #005ac1);
+        outline-offset: 2px;
+      }
 
-    button svg {
-      width: 20px;
-      height: 20px;
-      fill: currentColor;
-    }
+      button svg {
+        width: 20px;
+        height: 20px;
+        fill: currentColor;
+      }
 
-    .zoom-readout {
-      width: auto;
-      min-width: 32px;
-      height: 28px;
-      padding: 0 4px;
-      font-size: 11px;
-      font-weight: 600;
-      font-variant-numeric: tabular-nums;
-      font-family: var(--md-sys-typescale-label-small-font, inherit);
-    }
+      .zoom-readout {
+        width: auto;
+        min-width: 32px;
+        height: 28px;
+        padding: 0 4px;
+        font-size: 11px;
+        font-weight: 600;
+        font-variant-numeric: tabular-nums;
+        font-family: var(--md-sys-typescale-label-small-font, inherit);
+      }
 
-    .divider {
-      width: 24px;
-      height: 1px;
-      background: var(
-        --lit-flow-controls-border,
-        var(--md-sys-color-outline-variant)
-      );
-      margin: 2px 0;
-    }
-  `;
+      .divider {
+        width: 24px;
+        height: 1px;
+        background: var(
+          --lit-flow-controls-border,
+          var(--md-sys-color-outline-variant)
+        );
+        margin: 2px 0;
+      }
+    `,
+    panelPositionStyles,
+  ];
+
+  @property({type: String, reflect: true})
+  position: PanelPosition = 'bottom-left';
+
+  connectedCallback() {
+    super.connectedCallback();
+    this.classList.add('nopan', 'nowheel');
+  }
 
   @property({type: Object})
   panZoom?: PanZoomInstance;
