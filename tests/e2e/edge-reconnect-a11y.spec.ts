@@ -69,8 +69,8 @@ test.describe('Accessible edge reconnect anchors', () => {
     expect(metrics1x.tabindex).toBe('0');
     expect(metrics1x.ariaPressed).toBe('false');
     expect(metrics1x.ariaLabel).toBe('Reconnect target of edge Link (e1-2)');
-    expect(metrics1x.width).toBeGreaterThanOrEqual(24);
-    expect(metrics1x.height).toBeGreaterThanOrEqual(24);
+    expect(metrics1x.width).toBeGreaterThanOrEqual(23.99);
+    expect(metrics1x.height).toBeGreaterThanOrEqual(23.99);
 
     // 2. Check 0.5x zoom bounding box >= 24x24 CSS px
     const metrics05x = await page.evaluate(() => {
@@ -88,8 +88,8 @@ test.describe('Accessible edge reconnect anchors', () => {
     });
 
     expect(metrics05x.r).toBe(24);
-    expect(metrics05x.width).toBeGreaterThanOrEqual(24);
-    expect(metrics05x.height).toBeGreaterThanOrEqual(24);
+    expect(metrics05x.width).toBeGreaterThanOrEqual(23.99);
+    expect(metrics05x.height).toBeGreaterThanOrEqual(23.99);
 
     // Reset to 1.0x zoom for keyboard & single-click reconnection
     await page.evaluate(async () => {

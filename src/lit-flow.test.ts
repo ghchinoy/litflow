@@ -11938,10 +11938,10 @@ describe('LitFlow layout batching and geometry caching', () => {
     expect(offsetWidthSpy).not.toHaveBeenCalled();
     expect(offsetHeightSpy).not.toHaveBeenCalled();
 
-    // Marquee selection updates cached _selectedNodeCount accurately
+    // Marquee selection updates visible selected node count accurately
     (flow as any)._selectionRect = {x: 0, y: 0, width: 900, height: 500};
     (flow as any)._performSelection(false);
-    expect((flow as any)._selectedNodeCount).toBe(2);
+    expect(flow.nodes.filter((n) => !n.hidden && n.selected).length).toBe(2);
     (flow as any)._updateNodeToolbars();
     expect(portal.style.display).toBe('none');
 
