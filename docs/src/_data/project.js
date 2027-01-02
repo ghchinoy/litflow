@@ -1,13 +1,15 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import {fileURLToPath} from 'node:url';
+import {getImportMap} from '../../../scripts/importmap.mjs';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
 export default function () {
   // Read the root package.json
-  const packageJsonPath = path.resolve(__dirname, '../../../package.json');
+  const rootDir = path.resolve(__dirname, '../../..');
+  const packageJsonPath = path.join(rootDir, 'package.json');
   const packageJson = JSON.parse(fs.readFileSync(packageJsonPath, 'utf8'));
 
   return {
@@ -17,5 +19,6 @@ export default function () {
       .replace('git+', '')
       .replace('.git', ''),
     npmUrl: `https://www.npmjs.com/package/${packageJson.name}`,
+    importMap: getImportMap(rootDir),
   };
 }

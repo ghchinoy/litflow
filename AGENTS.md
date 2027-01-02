@@ -67,7 +67,7 @@ bd close <id> --reason "..."            # Complete work
 - Documentation lives in `docs/` (Eleventy 3 + Diataxis structure) and deploys automatically via [.github/workflows/deploy-docs.yml](.github/workflows/deploy-docs.yml).
 - **Syncing Examples**: `pnpm run docs:build` runs `docs:prepare` → Eleventy → [scripts/sync-docs-examples.sh](./scripts/sync-docs-examples.sh).
   - The sync script copies example subdirectories (preserving Eleventy's themed `/examples/index.html`), transpiles example `.ts` modules to `.js` via TypeScript (`experimentalDecorators: true`, `useDefineForClassFields: false`), rewrites `src/index.ts` / `src/lit-handle` imports to `public/`, and injects version-pinned `esm.sh` importmaps.
-  - Keep the pinned versions in [docs/src/_includes/base.njk](./docs/src/_includes/base.njk) and [scripts/sync-docs-examples.sh](./scripts/sync-docs-examples.sh) aligned with `package.json` (`lit`, `@lit-labs/signals`, `@xyflow/system`, `d3-*`).
+  - Importmap `esm.sh` versions for [docs/src/_includes/base.njk](./docs/src/_includes/base.njk) (via [docs/src/_data/project.js](./docs/src/_data/project.js)) and [scripts/sync-docs-examples.sh](./scripts/sync-docs-examples.sh) derive automatically from `package.json` (and `pnpm-lock.yaml` for transitive `@xyflow/system` `d3-*` packages) through [scripts/importmap.mjs](./scripts/importmap.mjs).
 - **Browser Compatibility**: Avoid TypeScript decorators inside inline `<script type="module">` tags in `examples/**/*.html`; keep custom element classes in separate `.ts` files (transpiled for GitHub Pages by `sync-docs-examples.sh`) or standard JS.
 
 ---
