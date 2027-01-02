@@ -2,6 +2,20 @@ import {LitElement, html, css} from 'lit';
 import {customElement, property} from 'lit/decorators.js';
 import {m3Tokens} from './theme';
 
+/**
+ * Draggable and click-to-add node palette sidebar for building graphs interactively.
+ *
+ * @fires {CustomEvent<{type: string}>} palette-add-node - Dispatched when a palette item button is clicked to add a node of the selected type.
+ * @cssprop [--lit-sidebar-width=200px] - Width of the sidebar container.
+ * @cssprop [--lit-sidebar-border-right] - Right border shorthand of the sidebar container.
+ * @cssprop [--lit-flow-sidebar-bg] - Background color of the sidebar.
+ * @cssprop [--lit-flow-sidebar-border] - Border color for the sidebar and palette items.
+ * @cssprop [--lit-flow-sidebar-title-text] - Text color of the sidebar heading.
+ * @cssprop [--lit-flow-sidebar-item-bg] - Background color of palette item buttons.
+ * @cssprop [--lit-flow-sidebar-item-text] - Text color of palette item buttons.
+ * @cssprop [--lit-flow-sidebar-item-hover-bg] - Hover background color of palette item buttons.
+ * @cssprop [--lit-flow-transition-medium=0.2s] - Transition duration for palette item hover states.
+ */
 @customElement('lit-sidebar')
 export class LitSidebar extends LitElement {
   static styles = [
@@ -86,9 +100,11 @@ export class LitSidebar extends LitElement {
     `,
   ];
 
+  /** Color theme mode (`light`, `dark`, or `system`). */
   @property({type: String, attribute: 'color-mode', reflect: true})
   colorMode: 'light' | 'dark' | 'system' = 'light';
 
+  /** List of draggable node type descriptors rendered in the palette. */
   @property({type: Array})
   nodeTypes = [
     {type: 'default', label: 'Default Node'},
@@ -136,5 +152,11 @@ export class LitSidebar extends LitElement {
         </div>
       </aside>
     `;
+  }
+}
+
+declare global {
+  interface HTMLElementTagNameMap {
+    'lit-sidebar': LitSidebar;
   }
 }

@@ -96,15 +96,28 @@ const CONTROL_ARIA_LABELS: Record<ControlPosition, string> = {
   'bottom-right': 'Resize bottom-right corner',
 };
 
+/**
+ * Eight-direction pointer and keyboard resize control overlay rendered inside Light DOM nodes.
+ *
+ * @fires {CustomEvent<{nodeId: string, event: ResizeDragEvent, params: ResizeParams}>} resize-start - Dispatched when a pointer resize drag begins.
+ * @fires {CustomEvent<{nodeId: string, event: ResizeDragEvent, params: ResizeParamsWithDirection}>} resize - Dispatched continuously while dragging a resize handle or border line.
+ * @fires {CustomEvent<{nodeId: string, event: ResizeDragEvent, params: ResizeParams}>} resize-end - Dispatched when a pointer resize drag finishes.
+ * @fires {CustomEvent<{nodeId: string, dw: number, dh: number, deltaWidth: number, deltaHeight: number}>} node-resize-step - Dispatched when a focused resize handle is adjusted with arrow keys.
+ * @cssprop [--lit-flow-resizer-color] - Stroke and handle dot color for resize controls.
+ * @cssprop [--lit-flow-zoom=1] - Current canvas zoom level used to keep control hit targets constant when `autoScale` is enabled.
+ * @cssprop [--lit-flow-node-bg=#ffffff] - Border color separating resize corner dots from the node surface.
+ */
 @customElement('lit-node-resizer')
 export class LitNodeResizer extends LitElement {
   createRenderRoot() {
     return this;
   }
 
+  /** Target node ID to resize; inferred from the nearest ancestor node if omitted. */
   @property({type: String, attribute: 'node-id'})
   nodeId = '';
 
+  /** Whether the resize lines and corner handles are rendered and active. */
   @property({
     type: Boolean,
     attribute: 'is-visible',
@@ -112,18 +125,23 @@ export class LitNodeResizer extends LitElement {
   })
   isVisible = true;
 
+  /** Minimum allowed node width in pixels. */
   @property({type: Number, attribute: 'min-width'})
   minWidth = 10;
 
+  /** Minimum allowed node height in pixels. */
   @property({type: Number, attribute: 'min-height'})
   minHeight = 10;
 
+  /** Maximum allowed node width in pixels. */
   @property({type: Number, attribute: 'max-width'})
   maxWidth = Number.MAX_VALUE;
 
+  /** Maximum allowed node height in pixels. */
   @property({type: Number, attribute: 'max-height'})
   maxHeight = Number.MAX_VALUE;
 
+  /** Whether resizing preserves the node's current width-to-height aspect ratio. */
   @property({
     type: Boolean,
     attribute: 'keep-aspect-ratio',
@@ -131,6 +149,7 @@ export class LitNodeResizer extends LitElement {
   })
   keepAspectRatio = false;
 
+  /** Whether resize handles and lines counter-scale inversely with canvas zoom. */
   @property({
     type: Boolean,
     attribute: 'auto-scale',
@@ -138,18 +157,23 @@ export class LitNodeResizer extends LitElement {
   })
   autoScale = true;
 
+  /** Explicit CSS color overriding `--lit-flow-resizer-color` for resize controls. */
   @property({type: String})
   color = '';
 
+  /** Additional CSS class name(s) applied to corner handle buttons. */
   @property({type: String, attribute: 'handle-class-name'})
   handleClassName = '';
 
+  /** Additional CSS class name(s) applied to edge resize line elements. */
   @property({type: String, attribute: 'line-class-name'})
   lineClassName = '';
 
+  /** Accessible node label used in resize handle `aria-label` descriptions. */
   @property({type: String, attribute: 'node-label'})
   nodeLabel = '';
 
+  /** Optional predicate callback invoked before applying each resize step to allow or block resizing. */
   @property({attribute: false})
   shouldResize?: ShouldResize;
 

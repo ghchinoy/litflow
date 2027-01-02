@@ -363,6 +363,102 @@ export interface FocusSubgraphOptions {
   mode?: FocusMode;
   fitView?: boolean;
 }
+/**
+ * Root interactive node-graph canvas component integrating `@xyflow/system` pan/zoom, dragging, edge routing, auto-layout engines, marquee selection, undo/redo history, and accessibility.
+ *
+ * @fires {CustomEvent<{nodes: LitFlowNode[], edges: EdgeBase[]}>} change - Dispatched whenever graph nodes or edges mutate.
+ * @fires {CustomEvent<{nodes: LitFlowNode[], edges: EdgeBase[]}>} selection-change - Dispatched when the selected set of nodes or edges changes.
+ * @fires {CustomEvent<{changes: NodeChange[]}>} nodes-change - Dispatched with incremental node change records (`position`, `select`, `remove`, `dimensions`, etc.).
+ * @fires {CustomEvent<{changes: EdgeChange[]}>} edges-change - Dispatched with incremental edge change records (`add`, `select`, `remove`, etc.).
+ * @fires {CustomEvent<{nodes: LitFlowNode[]}>} nodes-delete - Dispatched after one or more nodes are deleted from the graph.
+ * @fires {CustomEvent<{edges: EdgeBase[]}>} edges-delete - Dispatched after one or more edges are deleted from the graph.
+ * @fires {CustomEvent<GroupCollapseEventDetail>} group-collapse - Cancelable event dispatched before toggling a group node's collapsed state.
+ * @fires {CustomEvent<{strategy: string, direction: 'LR' | 'TB'}>} layout-complete - Dispatched when an automatic layout pass finishes.
+ * @fires {CustomEvent<{event: MouseEvent | TouchEvent, nodeId: string | null, handleId: string | null, handleType: 'source' | 'target' | null}>} connect-start - Dispatched when starting to drag a new connection from a handle.
+ * @fires {CustomEvent<{event: MouseEvent | TouchEvent, connectionState: FinalConnectionState}>} connect-end - Dispatched when a connection drag ends.
+ * @fires {CustomEvent<{event: MouseEvent | TouchEvent, edge: EdgeBase, handleType: 'source' | 'target'}>} reconnect-start - Dispatched when starting to drag an existing edge endpoint to reconnect it.
+ * @fires {CustomEvent<{event: MouseEvent | TouchEvent, edge: EdgeBase, handleType: 'source' | 'target', connectionState: FinalConnectionState}>} reconnect-end - Dispatched when an edge reconnection drag ends.
+ * @fires {CustomEvent<Connection>} connect-invalid - Dispatched when a proposed connection is rejected by `isValidConnection`.
+ * @fires {CustomEvent<Connection>} connect - Dispatched when a valid new connection between two handles is completed.
+ * @fires {CustomEvent<{edge: EdgeBase, oldEdge: EdgeBase, connection: Connection, newEdge: EdgeBase, handleType: 'source' | 'target'}>} reconnect - Dispatched when an existing edge is reconnected to a new handle.
+ * @fires {CustomEvent<{nodeId: string, width: number, height: number}>} node-resize-end - Dispatched when pointer or keyboard resizing of a node finishes.
+ * @fires {CustomEvent<{node: NodeBase, event?: DragEvent}>} node-drop - Dispatched when a new node is dropped onto the canvas from a palette or added programmatically.
+ * @fires {CustomEvent<NodePointerEventDetail>} node-click - Dispatched when a node is clicked.
+ * @fires {CustomEvent<NodePointerEventDetail>} node-dblclick - Dispatched when a node is double-clicked.
+ * @fires {CustomEvent<NodePointerEventDetail>} node-mouseenter - Dispatched when the pointer enters a node.
+ * @fires {CustomEvent<NodePointerEventDetail>} node-mouseleave - Dispatched when the pointer leaves a node.
+ * @fires {CustomEvent<NodePointerEventDetail>} node-contextmenu - Cancelable event dispatched when a node context menu is requested.
+ * @fires {CustomEvent<EdgePointerEventDetail>} edge-click - Dispatched when an edge is clicked.
+ * @fires {CustomEvent<EdgePointerEventDetail>} edge-dblclick - Dispatched when an edge is double-clicked.
+ * @fires {CustomEvent<EdgePointerEventDetail>} edge-mouseenter - Dispatched when the pointer enters an edge.
+ * @fires {CustomEvent<EdgePointerEventDetail>} edge-mouseleave - Dispatched when the pointer leaves an edge.
+ * @fires {CustomEvent<EdgePointerEventDetail>} edge-contextmenu - Cancelable event dispatched when an edge context menu is requested.
+ * @fires {CustomEvent<PanePointerEventDetail>} pane-click - Dispatched when the empty canvas pane is clicked.
+ * @fires {CustomEvent<PanePointerEventDetail>} pane-dblclick - Dispatched when the empty canvas pane is double-clicked.
+ * @fires {CustomEvent<PanePointerEventDetail>} pane-contextmenu - Cancelable event dispatched when the canvas pane context menu is requested.
+ * @slot - Declarative `<lit-node>` children discovered automatically on mount when `nodes` is empty.
+ * @slot background - Custom `<lit-background>` element replacing the default grid background layer.
+ * @slot panel - Floating `<lit-panel>` overlay elements anchored above the canvas.
+ * @csspart edge - Rendered SVG `<path>` element for each graph edge.
+ * @csspart edge-label - Positioned HTML container element for each edge label.
+ * @cssprop [--lit-flow-bg] - Background color of the flow canvas.
+ * @cssprop [--lit-flow-grid-dot-color] - Default color of the background grid pattern.
+ * @cssprop [--lit-flow-node-bg] - Surface background color of nodes.
+ * @cssprop [--lit-flow-node-border] - Default border color of nodes.
+ * @cssprop [--lit-flow-node-selected-border] - Border color of selected nodes.
+ * @cssprop [--lit-flow-node-text] - Primary text color inside nodes.
+ * @cssprop [--lit-flow-node-input-accent] - Accent border color for `input` nodes.
+ * @cssprop [--lit-flow-node-output-accent] - Accent border color for `output` nodes.
+ * @cssprop [--lit-flow-node-padding=12px] - Inner padding of default nodes.
+ * @cssprop [--lit-flow-node-radius] - Border radius of nodes.
+ * @cssprop [--lit-flow-node-shadow] - Elevation box shadow of default nodes.
+ * @cssprop [--lit-flow-node-selected-shadow] - Elevation box shadow of selected nodes.
+ * @cssprop [--lit-flow-handle-source] - Color of source (output) connection handles.
+ * @cssprop [--lit-flow-handle-target] - Color of target (input) connection handles.
+ * @cssprop [--lit-flow-handle-outline] - Outline ring color around connection handles.
+ * @cssprop [--lit-flow-edge-stroke] - Default stroke color of graph edges.
+ * @cssprop [--lit-flow-edge-selected-stroke] - Stroke color of selected graph edges.
+ * @cssprop [--lit-flow-edge-label-bg] - Background color of edge label pills.
+ * @cssprop [--lit-flow-edge-label-text] - Text color of edge label pills.
+ * @cssprop [--lit-flow-edge-label-border] - Border color of edge label pills.
+ * @cssprop [--lit-flow-connection-valid] - Accent color for valid connection feedback.
+ * @cssprop [--lit-flow-status-success-text] - Text color for success status indicators.
+ * @cssprop [--lit-flow-dim-opacity=0.25] - Opacity applied to dimmed nodes and edges during focus/highlighting.
+ * @cssprop [--lit-flow-highlight-border] - Border color for highlighted nodes.
+ * @cssprop [--lit-flow-highlight-edge-stroke] - Stroke color for highlighted edges.
+ * @cssprop [--lit-flow-highlight-edge-width=3] - Stroke width for highlighted edges.
+ * @cssprop [--lit-flow-controls-bg] - Background color of `<lit-controls>`.
+ * @cssprop [--lit-flow-controls-border] - Border color of `<lit-controls>`.
+ * @cssprop [--lit-flow-controls-button-text] - Icon/text color of `<lit-controls>` buttons.
+ * @cssprop [--lit-flow-controls-button-hover-bg] - Hover background color of `<lit-controls>` buttons.
+ * @cssprop [--lit-flow-controls-button-hover-text] - Hover icon/text color of `<lit-controls>` buttons.
+ * @cssprop [--lit-flow-minimap-bg] - Background color of `<lit-minimap>`.
+ * @cssprop [--lit-flow-minimap-border] - Border color of `<lit-minimap>`.
+ * @cssprop [--lit-flow-minimap-node-fill] - Fill color of node rectangles in `<lit-minimap>`.
+ * @cssprop [--lit-flow-minimap-node-stroke] - Stroke color of node rectangles in `<lit-minimap>`.
+ * @cssprop [--lit-flow-minimap-mask] - Mask fill color outside the viewport in `<lit-minimap>`.
+ * @cssprop [--lit-flow-minimap-viewport-stroke] - Viewport outline stroke color in `<lit-minimap>`.
+ * @cssprop [--lit-flow-toolbar-bg] - Background color of `<lit-node-toolbar>`.
+ * @cssprop [--lit-flow-toolbar-border] - Border color of `<lit-node-toolbar>`.
+ * @cssprop [--lit-flow-toolbar-text] - Text color of `<lit-node-toolbar>` buttons.
+ * @cssprop [--lit-flow-toolbar-button-hover-bg] - Hover background color of `<lit-node-toolbar>` buttons.
+ * @cssprop [--lit-flow-toolbar-shadow] - Box shadow of `<lit-node-toolbar>`.
+ * @cssprop [--lit-flow-sidebar-bg] - Background color of `<lit-sidebar>`.
+ * @cssprop [--lit-flow-sidebar-border] - Border color of `<lit-sidebar>`.
+ * @cssprop [--lit-flow-sidebar-title-text] - Heading text color of `<lit-sidebar>`.
+ * @cssprop [--lit-flow-sidebar-item-bg] - Background color of `<lit-sidebar>` palette items.
+ * @cssprop [--lit-flow-sidebar-item-text] - Text color of `<lit-sidebar>` palette items.
+ * @cssprop [--lit-flow-sidebar-item-hover-bg] - Hover background color of `<lit-sidebar>` palette items.
+ * @cssprop [--lit-flow-chiclet-border] - Border color of default `<lit-chiclet>` badges.
+ * @cssprop [--lit-flow-chiclet-input-border] - Border color of input `<lit-chiclet>` badges.
+ * @cssprop [--lit-flow-chiclet-generative-bg] - Background color of generative `<lit-chiclet>` badges.
+ * @cssprop [--lit-flow-chiclet-generative-text] - Text color of generative `<lit-chiclet>` badges.
+ * @cssprop [--lit-flow-chiclet-generative-border] - Border color of generative `<lit-chiclet>` badges.
+ * @cssprop [--lit-flow-transition-fast=0.1s] - Fast motion transition duration token.
+ * @cssprop [--lit-flow-transition-medium=0.2s] - Medium motion transition duration token.
+ * @cssprop [--lit-flow-transition-slow=0.4s] - Slow motion transition duration token.
+ * @cssprop [--lit-flow-edge-animation-play-state=running] - CSS `animation-play-state` controlling animated edge dashes.
+ */
 @customElement('lit-flow')
 export class LitFlow extends SignalLitElement {
   static styles = [
@@ -1147,6 +1243,7 @@ export class LitFlow extends SignalLitElement {
   @state()
   private _state: FlowState = createInitialState();
 
+  /** Registry mapping `node.type` keys to custom element tag names. */
   @property({type: Object})
   nodeTypes: Record<string, string> = {
     default: 'lit-node',
@@ -1155,9 +1252,11 @@ export class LitFlow extends SignalLitElement {
     group: 'lit-group-node',
   };
 
+  /** Registry mapping `edge.type` keys to custom SVG edge renderer functions. */
   @property({type: Object})
   edgeTypes: EdgeTypes = {};
 
+  /** Whether to render the built-in `<lit-controls>` overlay bar. */
   @property({
     type: Boolean,
     attribute: 'show-controls',
@@ -1166,6 +1265,7 @@ export class LitFlow extends SignalLitElement {
   })
   showControls = false;
 
+  /** Whether to render the built-in `<lit-minimap>` overview overlay. */
   @property({
     type: Boolean,
     attribute: 'show-minimap',
@@ -1174,6 +1274,7 @@ export class LitFlow extends SignalLitElement {
   })
   showMinimap = false;
 
+  /** Whether to render the default dot-grid `<lit-background>` when no custom background is slotted. */
   @property({
     type: Boolean,
     attribute: 'show-grid',
@@ -1182,12 +1283,15 @@ export class LitFlow extends SignalLitElement {
   })
   showGrid = true;
 
+  /** Anchor position for the built-in `<lit-controls>` overlay. */
   @property({type: String, attribute: 'controls-position'})
   controlsPosition: PanelPosition = 'bottom-left';
 
+  /** Anchor position for the built-in `<lit-minimap>` overlay. */
   @property({type: String, attribute: 'minimap-position'})
   minimapPosition: PanelPosition = 'bottom-right';
 
+  /** Whether nodes can be dragged on the canvas. */
   @property({
     type: Boolean,
     attribute: 'nodes-draggable',
@@ -1196,6 +1300,7 @@ export class LitFlow extends SignalLitElement {
   })
   nodesDraggable = true;
 
+  /** Whether new edges can be created by dragging or clicking between node handles. */
   @property({
     type: Boolean,
     attribute: 'nodes-connectable',
@@ -1204,6 +1309,7 @@ export class LitFlow extends SignalLitElement {
   })
   nodesConnectable = true;
 
+  /** Whether existing edge endpoints can be dragged to reconnect to another handle. */
   @property({
     type: Boolean,
     attribute: 'edges-reconnectable',
@@ -1212,9 +1318,11 @@ export class LitFlow extends SignalLitElement {
   })
   edgesReconnectable = true;
 
+  /** Hit-target radius in pixels around edge endpoints for initiating edge reconnection. */
   @property({type: Number, attribute: 'reconnect-radius'})
   reconnectRadius = 10;
 
+  /** Whether dragging on the empty canvas pane pans the viewport. */
   @property({
     type: Boolean,
     attribute: 'pan-on-drag',
@@ -1223,6 +1331,7 @@ export class LitFlow extends SignalLitElement {
   })
   panOnDrag = true;
 
+  /** Whether mouse-wheel / trackpad scroll gestures pan the viewport instead of zooming. */
   @property({
     type: Boolean,
     attribute: 'pan-on-scroll',
@@ -1231,12 +1340,15 @@ export class LitFlow extends SignalLitElement {
   })
   panOnScroll = false;
 
+  /** Axis constraint applied when `panOnScroll` is enabled (`free`, `vertical`, or `horizontal`). */
   @property({type: String, attribute: 'pan-on-scroll-mode', reflect: true})
   panOnScrollMode: PanOnScrollMode = PanOnScrollMode.Free;
 
+  /** Multiplier controlling pan velocity during scroll gestures. */
   @property({type: Number, attribute: 'pan-on-scroll-speed'})
   panOnScrollSpeed = 0.5;
 
+  /** Whether wheel events inside the canvas prevent page scrolling. */
   @property({
     type: Boolean,
     attribute: 'prevent-scrolling',
@@ -1247,6 +1359,7 @@ export class LitFlow extends SignalLitElement {
 
   private _translateExtent: CoordinateExtent = infiniteExtent;
 
+  /** Coordinate bounds `[[minX, minY], [maxX, maxY]]` constraining viewport panning. */
   @property({attribute: false})
   set translateExtent(val: CoordinateExtent) {
     const prev = this._translateExtent;
@@ -1264,6 +1377,7 @@ export class LitFlow extends SignalLitElement {
 
   private _nodeExtent: CoordinateExtent = infiniteExtent;
 
+  /** Coordinate bounds `[[minX, minY], [maxX, maxY]]` constraining node positions. */
   @property({attribute: false})
   set nodeExtent(val: CoordinateExtent) {
     const prev = this._nodeExtent;
@@ -1294,6 +1408,7 @@ export class LitFlow extends SignalLitElement {
     this._graphVersion++;
   }
 
+  /** Whether mouse-wheel / trackpad scroll gestures zoom the viewport. */
   @property({
     type: Boolean,
     attribute: 'zoom-on-scroll',
@@ -1302,6 +1417,7 @@ export class LitFlow extends SignalLitElement {
   })
   zoomOnScroll = true;
 
+  /** Whether pinch gestures zoom the viewport on touchscreens and trackpads. */
   @property({
     type: Boolean,
     attribute: 'zoom-on-pinch',
@@ -1310,6 +1426,7 @@ export class LitFlow extends SignalLitElement {
   })
   zoomOnPinch = true;
 
+  /** Whether double-clicking the canvas pane zooms in. */
   @property({
     type: Boolean,
     attribute: 'zoom-on-double-click',
@@ -1318,6 +1435,7 @@ export class LitFlow extends SignalLitElement {
   })
   zoomOnDoubleClick = true;
 
+  /** Whether dropping a node from a palette immediately enters inline label editing. */
   @property({
     type: Boolean,
     attribute: 'prompt-on-drop',
@@ -1326,6 +1444,7 @@ export class LitFlow extends SignalLitElement {
   })
   promptOnDrop = false;
 
+  /** Whether dragged nodes snap to the grid defined by `snapGrid`. */
   @property({
     type: Boolean,
     attribute: 'snap-to-grid',
@@ -1334,15 +1453,19 @@ export class LitFlow extends SignalLitElement {
   })
   snapToGrid = false;
 
+  /** Grid cell spacing `[x, y]` in pixels used when `snapToGrid` is enabled. */
   @property({type: Array})
   snapGrid: [number, number] = [15, 15];
 
+  /** Optional predicate callback invoked to validate candidate connections before completion. */
   @property({attribute: false})
   isValidConnection?: IsValidConnection;
 
+  /** Primary canvas pointer drag behavior (`pan` or `select` for marquee box selection). */
   @property({type: String, attribute: 'selection-mode'})
   selectionMode: 'pan' | 'select' = 'pan';
 
+  /** Whether clicking nodes toggles membership in the current multi-selection without holding Shift. */
   @property({
     type: Boolean,
     attribute: 'multi-select-mode',
@@ -1354,12 +1477,15 @@ export class LitFlow extends SignalLitElement {
   @state()
   private _pendingMoveNodeId: string | null = null;
 
+  /** Whether marquee box selection matches nodes that only intersect (`partial`) or are fully enclosed (`full`). */
   @property({type: String, attribute: 'marquee-mode'})
   marqueeMode: 'partial' | 'full' = 'partial';
 
+  /** Maximum number of undo/redo history snapshots retained in memory. */
   @property({type: Number, attribute: 'history-limit'})
   historyLimit = 50;
 
+  /** Disables built-in undo/redo history snapshot recording when `true`. */
   @property({
     type: Boolean,
     attribute: 'disable-history',
@@ -1368,9 +1494,11 @@ export class LitFlow extends SignalLitElement {
   })
   disableHistory = false;
 
+  /** Color theme mode (`light`, `dark`, or `system`). */
   @property({type: String, attribute: 'color-mode', reflect: true})
   colorMode: 'light' | 'dark' | 'system' = 'light';
 
+  /** Pauses CSS dash animations on all animated edges when `true`. */
   @property({
     type: Boolean,
     attribute: 'animations-paused',
@@ -1379,6 +1507,7 @@ export class LitFlow extends SignalLitElement {
   })
   animationsPaused = false;
 
+  /** Enables automatic layout calculation after node measurement when `true`. */
   @property({
     type: Boolean,
     attribute: 'layout-enabled',
@@ -1387,18 +1516,23 @@ export class LitFlow extends SignalLitElement {
   })
   layoutEnabled = false;
 
+  /** Spacing in pixels between laid-out nodes during automatic layout. */
   @property({type: Number, attribute: 'layout-padding'})
   layoutPadding = 40;
 
+  /** Active layout algorithm name (`hierarchical`, `organic`, `tree`, or a custom key in `layoutAdapters`). */
   @property({type: String, attribute: 'layout-strategy'})
   layoutStrategy = 'hierarchical';
 
+  /** Custom layout adapter functions keyed by strategy name. */
   @property({attribute: false})
   layoutAdapters: LayoutAdapterMap = {};
 
+  /** Flow direction used by hierarchical and tree layouts (`LR` or `TB`). */
   @property({type: String, attribute: 'layout-direction'})
   layoutDirection: 'LR' | 'TB' = 'LR';
 
+  /** Automatically calls `fitView()` after initial layout and resize when `true`. */
   @property({
     type: Boolean,
     attribute: 'auto-fit',
@@ -1407,45 +1541,58 @@ export class LitFlow extends SignalLitElement {
   })
   autoFit = false;
 
+  /** Minimum allowed viewport zoom scale. */
   @property({type: Number, attribute: 'min-zoom'})
   minZoom = 0.2;
 
+  /** Maximum allowed viewport zoom scale. */
   @property({type: Number, attribute: 'max-zoom'})
   maxZoom = 2;
 
+  /** Padding in pixels around graph bounds when calling `fitView()`. */
   @property({type: Number, attribute: 'fit-view-padding'})
   fitViewPadding = 50;
 
+  /** Animation duration in milliseconds for `fitView()` transitions. */
   @property({type: Number, attribute: 'fit-view-duration'})
   fitViewDuration = 400;
 
+  /** Optional lower zoom clamp used exclusively by `fitView()`. */
   @property({type: Number, attribute: 'fit-view-min-zoom'})
   fitViewMinZoom?: number;
 
+  /** Upper zoom clamp used exclusively by `fitView()`. */
   @property({type: Number, attribute: 'fit-view-max-zoom'})
   fitViewMaxZoom = 1;
 
+  /** Node ID whose connected subgraph is isolated or highlighted. */
   @property({type: String, attribute: 'focus-node'})
   focusNode: string | null = null;
 
+  /** Traversal direction for `focusNode` subgraph isolation (`downstream`, `upstream`, or `both`). */
   @property({type: String, attribute: 'focus-direction'})
   focusDirection: 'downstream' | 'upstream' | 'both' = 'downstream';
 
+  /** Optional pixel insets (`top`, `right`, `bottom`, `left`) reserved for floating overlays during `fitView()`. */
   @property({type: Object})
   viewportInsets?: ViewportInsets;
 
+  /** Visual treatment for nodes outside the focused subgraph (`hide` or `dim`). */
   @property({type: String, attribute: 'focus-mode'})
   focusMode: FocusMode = 'hide';
 
+  /** Collection of node IDs to emphasize with highlighted styling while dimming non-highlighted elements. */
   @property({attribute: false})
   highlightedNodeIds: readonly string[] | ReadonlySet<string> = [];
 
+  /** Collection of edge IDs to emphasize with highlighted styling while dimming non-highlighted elements. */
   @property({attribute: false})
   highlightedEdgeIds: readonly string[] | ReadonlySet<string> = [];
 
   private _isolationHiddenNodeIds = new Set<string>();
   private _isolationHiddenEdgeIds = new Set<string>();
 
+  /** Edge attachment strategy (`handles` for fixed handle ports or `floating` for dynamic perimeter anchors). */
   @property({type: String, attribute: 'edge-routing', reflect: true})
   edgeRouting: EdgeRoutingMode = 'handles';
 
@@ -1538,6 +1685,7 @@ export class LitFlow extends SignalLitElement {
   @state()
   private _height = 0;
 
+  /** Array of node objects rendered in the flow graph. */
   @property({type: Array})
   set nodes(nodes: LitFlowNode[]) {
     if (!Array.isArray(nodes)) return;
@@ -2141,6 +2289,7 @@ export class LitFlow extends SignalLitElement {
     });
   }
 
+  /** Array of edge objects connecting nodes in the flow graph. */
   @property({type: Array})
   set edges(edges: any[]) {
     const validEdges = Array.isArray(edges)

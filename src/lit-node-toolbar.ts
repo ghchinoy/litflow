@@ -57,6 +57,17 @@ function findAncestorNodeId(startEl: Element): string {
   return '';
 }
 
+/**
+ * Contextual floating action toolbar anchored to one or more selected nodes and portaled above the canvas.
+ *
+ * @slot - Action buttons or controls rendered inside the floating toolbar.
+ * @cssprop [--lit-flow-toolbar-bg] - Background color of the toolbar container.
+ * @cssprop [--lit-flow-toolbar-border] - Border color of the toolbar container.
+ * @cssprop [--lit-flow-toolbar-shadow] - Box shadow elevation of the toolbar container.
+ * @cssprop [--lit-flow-toolbar-text] - Text and icon color of slotted toolbar buttons.
+ * @cssprop [--lit-flow-toolbar-button-hover-bg] - Hover background color of slotted toolbar buttons.
+ * @cssprop [--lit-flow-transition-medium=0.2s] - Transition duration for slotted button hover states.
+ */
 @customElement('lit-node-toolbar')
 export class LitNodeToolbar extends LitElement {
   static styles = css`
@@ -130,24 +141,31 @@ export class LitNodeToolbar extends LitElement {
     }
   `;
 
+  /** Accessible label applied to the `role="toolbar"` container. */
   @property({type: String})
   label = 'Node actions';
 
+  /** Target node ID (or array of IDs); defaults to the nearest ancestor node when omitted. */
   @property({attribute: 'node-id'})
   nodeId?: string | string[];
 
+  /** Side of the target node bounds where the toolbar is anchored (`top`, `right`, `bottom`, or `left`). */
   @property({type: String})
   position: Position = Position.Top;
 
+  /** Alignment of the toolbar along the chosen side (`start`, `center`, or `end`). */
   @property({type: String})
   align: Align = 'center';
 
+  /** Distance in pixels between the target node bounds and the toolbar. */
   @property({type: Number})
   offset = 10;
 
+  /** Explicit visibility override; when omitted, visibility follows target node selection. */
   @property({attribute: 'is-visible', converter: triStateBoolConverter})
   isVisible?: boolean;
 
+  /** Internal marker indicating this element instance is the portaled overlay clone. */
   @property({type: Boolean, attribute: 'data-portal', reflect: true})
   private _isPortal = false;
 

@@ -1,6 +1,7 @@
 allowBuilds:
   esbuild: true
   lefthook: true
+  rs-module-lexer: false
 
 overrides:
   tmp: ^0.2.7
