@@ -8,24 +8,7 @@ LitFlow is a demonstration and starter kit for using the [xyflow](https://xyflow
 
 ## 🚀 Quick Start
 
-### Prerequisites
-- Node.js (v22.23.4+)
-- pnpm (v12+)
-
-### Installation
-```bash
-pnpm install
-```
-
-### Development
-```bash
-./start-server.sh
-```
-This will start the Vite development server and open the examples runner.
-
-## 📖 Usage Guide
-
-### 1. Installation
+### 1. Install
 ```bash
 pnpm add @ghchinoy/litflow
 ```
@@ -37,19 +20,21 @@ Import the library in your main entry point to register the custom elements:
 import '@ghchinoy/litflow';
 ```
 
-Then use the `<lit-flow>` component in your HTML or framework template:
+Then render `<lit-flow>` inside a container with an explicit height (or style `<lit-flow>` directly, since `:host` defaults to `height: 100%`):
 
 ```html
-<lit-flow id="my-flow" show-controls show-minimap layout-direction="LR"></lit-flow>
+<div style="width: 100%; height: 500px;">
+  <lit-flow id="my-flow" show-controls show-minimap layout-direction="LR"></lit-flow>
+</div>
 
-<script>
+<script type="module">
   const flow = document.getElementById('my-flow');
-  
+
   flow.nodes = [
     { id: '1', type: 'input', position: { x: 100, y: 100 }, data: { label: 'Hello' } },
     { id: '2', position: { x: 300, y: 100 }, data: { label: 'World' } }
   ];
-  
+
   flow.edges = [
     { id: 'e1-2', source: '1', target: '2', markerEnd: 'arrow' }
   ];
@@ -61,6 +46,7 @@ You can control the flow's behavior using attributes or properties:
 
 | Attribute | Property | Default | Description |
 |-----------|----------|---------|-------------|
+| `color-mode` | `colorMode` | `'light'` | Built-in Material 3 theme (`'light'`, `'dark'`, `'system'`) |
 | `show-controls` | `showControls` | `false` | Show zoom/fit controls |
 | `show-minimap` | `showMinimap` | `false` | Show the minimap |
 | `show-grid` | `showGrid` | `true` | Show the background grid |
@@ -72,23 +58,33 @@ You can control the flow's behavior using attributes or properties:
 | `history-limit` | `historyLimit` | `50` | Maximum snapshots kept in built-in undo/redo history |
 | `disable-history` | `disableHistory` | `false` | Opt out of built-in undo/redo for controlled hosts |
 | `nodes-draggable` | `nodesDraggable` | `true` | Allow dragging nodes |
+| `nodes-connectable` | `nodesConnectable` | `true` | Allow connecting node handles |
 | `pan-on-drag` | `panOnDrag` | `true` | Allow panning the canvas |
+| `zoom-on-scroll` | `zoomOnScroll` | `true` | Allow zooming the viewport with the mouse wheel |
+| `snap-to-grid` | `snapToGrid` | `false` | Snap dragged nodes to `snapGrid` (default `[15, 15]`) |
+| `prompt-on-drop` | `promptOnDrop` | `false` | Prompt for a label when dropping a node onto the canvas |
 | `auto-fit` | `autoFit` | `false` | Automatically fit view on graph changes |
+| `focus-node` | `focusNode` | `null` | Node ID to isolate/focus via subgraph isolation |
+| `focus-direction` | `focusDirection` | `'downstream'` | Subgraph traversal direction (`'downstream'`, `'upstream'`, `'both'`) |
 
 ### 4. Custom Nodes
-To create a custom node, define a Lit component using **Light DOM** and register it with the flow:
+To create a custom node, define a Lit component using **Light DOM**, declare the `data` and `nodeId` properties, and register it with the flow:
 
-```javascript
+```typescript
 import { LitElement, html } from 'lit';
-import { customElement } from 'lit/decorators.js';
+import { customElement, property } from 'lit/decorators.js';
 
 @customElement('my-custom-node')
 class MyNode extends LitElement {
+  @property({ type: Object }) data: { label?: string } = {};
+  @property({ type: String, attribute: 'data-id', reflect: true }) nodeId = '';
+
   createRenderRoot() { return this; } // Required for xyflow compatibility
+
   render() {
     return html`
       <div class="my-node-content">
-        ${this.data.label}
+        ${this.data?.label}
         <lit-handle type="target" data-handlepos="left" data-nodeid="${this.nodeId}"></lit-handle>
         <lit-handle type="source" data-handlepos="right" data-nodeid="${this.nodeId}"></lit-handle>
       </div>
@@ -103,6 +99,21 @@ flow.nodeTypes = {
   'special': 'my-custom-node'
 };
 ```
+
+## 💻 Local Development
+
+To run the examples and contribute to this repository locally:
+
+### Prerequisites
+- Node.js (v22.23.4+)
+- pnpm (v12+)
+
+### Setup & Dev Server
+```bash
+pnpm install
+./start-server.sh
+```
+This installs workspace dependencies, starts the Vite development server, and opens the examples gallery. You can also run `pnpm dev` directly.
 
 ## 🏗️ Architecture
 

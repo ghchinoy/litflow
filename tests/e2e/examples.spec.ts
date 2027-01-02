@@ -2539,4 +2539,93 @@ test.describe('Deep behavioral & regression tests', () => {
 
     assertClean();
   });
+
+  test('examples/index.html renders categorized gallery with search, filter chips, and accessible empty state', async ({
+    page,
+  }) => {
+    const assertClean = attachInvariants(page);
+    await page.goto('/examples/index.html');
+
+    // All 5 category sections from docs/src/examples/index.md are present
+    const categoryHeadings = await page
+      .locator('.category-section h2')
+      .allTextContents();
+    expect(categoryHeadings).toEqual([
+      'Basic Features',
+      'Automatic Layout & Focus',
+      'Customization',
+      'Advanced Patterns',
+      'Tools & Editors',
+    ]);
+
+    // All 26 demo cards are visible initially
+    await expect(page.locator('.demo-card:visible')).toHaveCount(26);
+    await expect(page.locator('#results-status')).toContainText(
+      'Showing 26 of 26 examples',
+    );
+
+    // Flagship demos are linked with preserved relative hrefs
+    await expect(
+      page.locator('a.demo-card-link[href="designer/index.html"]'),
+    ).toBeVisible();
+    await expect(
+      page.locator('a.demo-card-link[href="auto-layout/index.html"]'),
+    ).toBeVisible();
+    await expect(
+      page.locator('a.demo-card-link[href="theming/index.html"]'),
+    ).toBeVisible();
+
+    // Category filter chip toggles aria-pressed and filters cards
+    const toolsChip = page.locator(
+      '.filter-chip[data-category="tools-editors"]',
+    );
+    const allChip = page.locator('.filter-chip[data-category="all"]');
+    await expect(allChip).toHaveAttribute('aria-pressed', 'true');
+    await expect(toolsChip).toHaveAttribute('aria-pressed', 'false');
+
+    await toolsChip.focus();
+    await page.keyboard.press('Enter');
+    await expect(toolsChip).toHaveAttribute('aria-pressed', 'true');
+    await expect(allChip).toHaveAttribute('aria-pressed', 'false');
+    await expect(page.locator('.demo-card:visible')).toHaveCount(3);
+    await expect(
+      page.locator('a.demo-card-link[href="designer/index.html"]'),
+    ).toBeVisible();
+
+    // Reset back to All
+    await allChip.click();
+    await expect(page.locator('.demo-card:visible')).toHaveCount(26);
+
+    // Live search locates flagship demos
+    const searchInput = page.getByLabel('Search examples');
+    await searchInput.fill('Theming');
+    await expect(page.locator('.demo-card:visible')).toHaveCount(1);
+    await expect(
+      page.locator('a.demo-card-link[href="theming/index.html"]'),
+    ).toBeVisible();
+
+    await searchInput.fill('Auto-Layout');
+    await expect(page.locator('.demo-card:visible')).toHaveCount(2);
+    await expect(
+      page.locator('a.demo-card-link[href="auto-layout/index.html"]'),
+    ).toBeVisible();
+
+    // Non-matching search shows accessible empty state and reset button restores all cards
+    await searchInput.fill('nonexistent-demo-xyz');
+    await expect(page.locator('.demo-card:visible')).toHaveCount(0);
+    await expect(page.locator('#empty-state')).toBeVisible();
+    await expect(page.locator('#empty-state')).toContainText(
+      'nonexistent-demo-xyz',
+    );
+
+    await page.locator('#reset-filters').click();
+    await expect(page.locator('#empty-state')).toBeHidden();
+    await expect(page.locator('.demo-card:visible')).toHaveCount(26);
+
+    // Run axe-core WCAG 2.2 AA check on gallery page
+    const axeResults = await new AxeBuilder({page}).analyze();
+    expect(axeResults.violations).toEqual([]);
+
+    assertClean();
+  });
 });
