@@ -3105,9 +3105,9 @@ test.describe('Deep behavioral & regression tests', () => {
     await page.goto('/examples/index.html');
 
     const cards = page.locator('#examples-grid .example-card');
-    await expect(cards).toHaveCount(26);
+    await expect(cards).toHaveCount(27);
     await expect(page.locator('#examples-status')).toContainText(
-      'Showing 26 of 26 examples',
+      'Showing 27 of 27 examples',
     );
     await expect(
       page.locator('a.example-card-link[href="designer/index.html"]'),
@@ -3144,25 +3144,28 @@ test.describe('Deep behavioral & regression tests', () => {
     await expect(allChip).toHaveAttribute('aria-pressed', 'false');
     await expect(
       page.locator('#examples-grid .example-card:not([hidden])'),
-    ).toHaveCount(3);
+    ).toHaveCount(4);
     await expect(page.locator('#examples-status')).toContainText(
-      'Showing 3 of 26 examples',
+      'Showing 4 of 27 examples',
     );
 
     // Combine with difficulty filter
     await page.locator('button[data-difficulty="intermediate"]').click();
     await expect(
       page.locator('#examples-grid .example-card:not([hidden])'),
-    ).toHaveCount(1);
+    ).toHaveCount(2);
     await expect(
       page.locator('a.example-card-link[href="designer/resizer.html"]'),
+    ).toBeVisible();
+    await expect(
+      page.locator('a.example-card-link[href="gemini-workflow/index.html"]'),
     ).toBeVisible();
 
     // Reset filters
     await page.locator('#examples-reset-inline').click();
     await expect(
       page.locator('#examples-grid .example-card:not([hidden])'),
-    ).toHaveCount(26);
+    ).toHaveCount(27);
 
     // Search filter
     await page.locator('#examples-search').fill('hover inspector');
@@ -3179,7 +3182,7 @@ test.describe('Deep behavioral & regression tests', () => {
     await page.locator('#examples-reset-empty').click();
     await expect(
       page.locator('#examples-grid .example-card:not([hidden])'),
-    ).toHaveCount(26);
+    ).toHaveCount(27);
 
     // Run axe-core WCAG 2.2 AA check on gallery page
     const axeResults = await new AxeBuilder({page}).analyze();

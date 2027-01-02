@@ -1,0 +1,21 @@
+{
+  "name": "litflow",
+  "version": "0.15.0",
+  "description": "Modular agent skills for building framework-agnostic node-based UIs with @ghchinoy/litflow subpath exports, Light DOM custom nodes, lazy-loaded auto-layouts, Material 3 theming, and FlowDiagnostics.",
+  "author": {
+    "name": "G. Hussain Chinoy",
+    "url": "https://github.com/ghchinoy"
+  },
+  "homepage": "https://litflow.dev",
+  "repository": "https://github.com/ghchinoy/litflow",
+  "license": "MIT",
+  "keywords": [
+    "litflow",
+    "xyflow",
+    "lit",
+    "web-components",
+    "node-graph",
+    "agent-skills"
+  ],
+  "skills": "./skills/"
+}

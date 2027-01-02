@@ -114,7 +114,7 @@ import {
   type EdgeRenderResult,
   type EdgeTypeEntry,
   type EdgeTypes,
-} from './lit-edge';
+} from './base-edge';
 import {getFloatingEdgeParams, type EdgeRoutingMode} from './floating-edges';
 import type {LitControls} from './lit-controls';
 import type {
@@ -124,8 +124,8 @@ import type {
   LayoutResult,
 } from './layout';
 import type dagreType from 'dagre';
-import * as d3 from 'd3-force';
-import * as d3h from 'd3-hierarchy';
+import type * as d3ForceType from 'd3-force';
+import type * as d3HierarchyType from 'd3-hierarchy';
 
 export {PanOnScrollMode, type CoordinateExtent} from '@xyflow/system';
 
@@ -143,6 +143,44 @@ async function loadDagre(): Promise<typeof dagreType> {
     });
   }
   return dagreLoadPromise;
+}
+
+let cachedD3Force: typeof d3ForceType | null = null;
+let d3ForceLoadPromise: Promise<typeof d3ForceType> | null = null;
+
+async function loadD3Force(): Promise<typeof d3ForceType> {
+  if (cachedD3Force) return cachedD3Force;
+  if (!d3ForceLoadPromise) {
+    d3ForceLoadPromise = import('d3-force')
+      .then((mod) => {
+        cachedD3Force = mod;
+        return cachedD3Force;
+      })
+      .catch((err) => {
+        d3ForceLoadPromise = null;
+        throw err;
+      });
+  }
+  return d3ForceLoadPromise;
+}
+
+let cachedD3Hierarchy: typeof d3HierarchyType | null = null;
+let d3HierarchyLoadPromise: Promise<typeof d3HierarchyType> | null = null;
+
+async function loadD3Hierarchy(): Promise<typeof d3HierarchyType> {
+  if (cachedD3Hierarchy) return cachedD3Hierarchy;
+  if (!d3HierarchyLoadPromise) {
+    d3HierarchyLoadPromise = import('d3-hierarchy')
+      .then((mod) => {
+        cachedD3Hierarchy = mod;
+        return cachedD3Hierarchy;
+      })
+      .catch((err) => {
+        d3HierarchyLoadPromise = null;
+        throw err;
+      });
+  }
+  return d3HierarchyLoadPromise;
 }
 
 function isTemplateResult(value: unknown): value is TemplateResult {
@@ -1590,6 +1628,11 @@ export class LitFlow extends SignalLitElement {
 
     if (this.layoutStrategy === 'tree') {
       try {
+        const d3h = await loadD3Hierarchy();
+        if (activeSignal.aborted) {
+          return nodesToLayout as LayoutNode[];
+        }
+
         const parentByTarget = new Map<string, string | undefined>();
         for (const edge of edgesToLayout) {
           if (!parentByTarget.has(edge.target)) {
@@ -1643,6 +1686,10 @@ export class LitFlow extends SignalLitElement {
 
     if (this.layoutStrategy === 'organic') {
       // Organic Layout (D3-Force)
+      const d3 = await loadD3Force();
+      if (activeSignal.aborted) {
+        return nodesToLayout as LayoutNode[];
+      }
       const simulationNodes = nodesToLayout.map((n) => ({
         id: n.id,
         type: n.type,

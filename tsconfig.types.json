@@ -14,7 +14,14 @@
   "files": [
     "src/index.ts",
     "src/theme.ts",
-    "src/validate.ts"
+    "src/validate.ts",
+    "src/all.ts",
+    "src/lit-sidebar.ts",
+    "src/lit-node-toolbar.ts",
+    "src/lit-schema-node.ts",
+    "src/nodes/gemini.ts",
+    "src/lit-chiclet.ts",
+    "src/lit-edge.ts"
   ],
   "include": []
 }
