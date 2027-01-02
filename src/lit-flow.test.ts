@@ -25,6 +25,10 @@ import {
   type NodePointerEventDetail,
   type EdgePointerEventDetail,
   type PanePointerEventDetail,
+  type LayoutAdapter,
+  type LayoutContext,
+  type LayoutOptions,
+  type LayoutResult,
 } from './index';
 import {LitFlow} from './lit-flow';
 import {LitNode} from './lit-node';
@@ -4611,5 +4615,438 @@ describe('Multigraph routing, self-loops, sanitized edge styling, and unique con
     const ids = flow.edges.map((e) => e.id);
     expect(ids).toEqual(['e-1-2', 'e-1-2-2', 'e-1-2-3', 'e-1-1', 'e-1-1-2']);
     expect(new Set(ids).size).toBe(5);
+  });
+});
+
+describe('LayoutAdapter registry and compound Dagre', () => {
+  afterEach(() => {
+    document.body.innerHTML = '';
+    vi.restoreAllMocks();
+  });
+
+  test('runs custom async LayoutAdapter, updates positions & container bounds, triggers autoFit, and emits layout-complete', async () => {
+    const flow = await fixture<LitFlow>(
+      html`<lit-flow layout-direction="TB" layout-padding="32"></lit-flow>`,
+    );
+    const fitViewSpy = vi.spyOn(flow, 'fitView').mockResolvedValue(undefined);
+
+    let capturedOptions: LayoutOptions | undefined;
+    const customAdapter: LayoutAdapter = async (nodes, edges, options) => {
+      capturedOptions = options;
+      const ctx: LayoutContext = {nodes, edges, options};
+      expect(ctx.edges).toHaveLength(1);
+      await new Promise((resolve) => setTimeout(resolve, 10));
+      const result: LayoutResult = {
+        nodes: nodes.map((node, index) => ({
+          id: node.id,
+          position: {x: index * 120, y: index * 80},
+          ...(node.id === 'group' ? {width: 420, height: 260} : {}),
+        })),
+      };
+      return result;
+    };
+
+    const completeEvents: CustomEvent[] = [];
+    flow.addEventListener('layout-complete', (e) => {
+      completeEvents.push(e as CustomEvent);
+    });
+
+    flow.layoutAdapters = {'custom-grid': customAdapter};
+    flow.layoutStrategy = 'custom-grid';
+    flow.autoFit = true;
+    flow.nodes = [
+      {
+        id: 'group',
+        position: {x: 0, y: 0},
+        measured: {width: 200, height: 100},
+        data: {label: 'Group'},
+      },
+      {
+        id: 'leaf',
+        position: {x: 0, y: 0},
+        measured: {width: 120, height: 48},
+        data: {label: 'Leaf'},
+      },
+    ];
+    flow.edges = [{id: 'e1', source: 'group', target: 'leaf'}];
+    flow.layoutEnabled = true;
+    await flow.updateComplete;
+
+    await vi.waitFor(() => {
+      expect(completeEvents).toHaveLength(1);
+    });
+
+    expect(capturedOptions).toBeDefined();
+    expect(capturedOptions?.direction).toBe('TB');
+    expect(capturedOptions?.padding).toBe(32);
+    expect(capturedOptions?.signal).toBeInstanceOf(AbortSignal);
+    expect(capturedOptions?.signal.aborted).toBe(false);
+
+    expect(completeEvents[0].detail).toEqual({
+      strategy: 'custom-grid',
+      direction: 'TB',
+    });
+
+    const groupNode = flow.nodes.find((n) => n.id === 'group')!;
+    const leafNode = flow.nodes.find((n) => n.id === 'leaf')!;
+    expect(groupNode.position).toEqual({x: 0, y: 0});
+    expect(groupNode.width).toBe(420);
+    expect(groupNode.height).toBe(260);
+    expect(leafNode.position).toEqual({x: 120, y: 80});
+
+    await vi.waitFor(() => {
+      expect(fitViewSpy).toHaveBeenCalled();
+    });
+  });
+
+  test('re-runs layout when layoutAdapters changes while layoutEnabled is true', async () => {
+    const flow = await fixture<LitFlow>(html`<lit-flow></lit-flow>`);
+    flow.nodes = [
+      {
+        id: 'a',
+        position: {x: 0, y: 0},
+        measured: {width: 100, height: 40},
+        data: {label: 'A'},
+      },
+    ];
+    flow.layoutStrategy = 'custom-pos';
+    flow.layoutAdapters = {
+      'custom-pos': (nodes) =>
+        nodes.map((n) => ({...n, position: {x: 50, y: 60}})),
+    };
+    flow.layoutEnabled = true;
+    await flow.updateComplete;
+
+    await vi.waitFor(() => {
+      expect(flow.nodes[0].position).toEqual({x: 50, y: 60});
+    });
+
+    const completeEvents: CustomEvent[] = [];
+    flow.addEventListener('layout-complete', (e) => {
+      completeEvents.push(e as CustomEvent);
+    });
+
+    flow.layoutAdapters = {
+      'custom-pos': (nodes) =>
+        nodes.map((n) => ({...n, position: {x: 250, y: 310}})),
+    };
+    await flow.updateComplete;
+
+    await vi.waitFor(() => {
+      expect(completeEvents).toHaveLength(1);
+    });
+    expect(flow.nodes[0].position).toEqual({x: 250, y: 310});
+    expect(completeEvents[0].detail.strategy).toBe('custom-pos');
+  });
+
+  test('aborts in-flight async adapter and ignores stale results when nodes change', async () => {
+    const flow = await fixture<LitFlow>(html`<lit-flow></lit-flow>`);
+
+    let firstSignal: AbortSignal | undefined;
+    let resolveFirst!: (res: LayoutResult) => void;
+    const firstPromise = new Promise<LayoutResult>((resolve) => {
+      resolveFirst = resolve;
+    });
+
+    const slowAdapter: LayoutAdapter = (_nodes, _edges, options) => {
+      firstSignal = options.signal;
+      return firstPromise;
+    };
+
+    const completeEvents: CustomEvent[] = [];
+    flow.addEventListener('layout-complete', (e) => {
+      completeEvents.push(e as CustomEvent);
+    });
+
+    flow.layoutAdapters = {slow: slowAdapter};
+    flow.layoutStrategy = 'slow';
+    flow.nodes = [
+      {
+        id: 'n1',
+        position: {x: 10, y: 10},
+        measured: {width: 100, height: 40},
+        data: {label: 'N1'},
+      },
+    ];
+    flow.layoutEnabled = true;
+    await flow.updateComplete;
+
+    await vi.waitFor(() => {
+      expect(firstSignal).toBeDefined();
+    });
+    expect(firstSignal!.aborted).toBe(false);
+
+    // Supersede in-flight layout by assigning new nodes
+    flow.nodes = [
+      {
+        id: 'n2',
+        position: {x: 77, y: 88},
+        measured: {width: 100, height: 40},
+        data: {label: 'N2'},
+      },
+    ];
+    expect(firstSignal!.aborted).toBe(true);
+
+    // Resolve stale promise after cancellation
+    resolveFirst([{id: 'n1', position: {x: 999, y: 999}}]);
+    await new Promise((resolve) => setTimeout(resolve, 20));
+
+    // Stale result must be ignored and no layout-complete emitted for aborted run
+    expect(flow.nodes).toHaveLength(1);
+    expect(flow.nodes[0].id).toBe('n2');
+    expect(flow.nodes[0].position).toEqual({x: 77, y: 88});
+    expect(completeEvents).toHaveLength(0);
+  });
+
+  test('aborts in-flight async adapter when layoutDirection changes', async () => {
+    const flow = await fixture<LitFlow>(
+      html`<lit-flow layout-direction="LR"></lit-flow>`,
+    );
+
+    const signals: AbortSignal[] = [];
+    const resolvers: Array<(res: LayoutResult) => void> = [];
+
+    const adapter: LayoutAdapter = (_nodes, _edges, options) => {
+      signals.push(options.signal);
+      return new Promise<LayoutResult>((resolve) => {
+        resolvers.push(resolve);
+      });
+    };
+
+    flow.layoutAdapters = {asyncEngine: adapter};
+    flow.layoutStrategy = 'asyncEngine';
+    flow.nodes = [
+      {
+        id: 'n1',
+        position: {x: 0, y: 0},
+        measured: {width: 100, height: 40},
+        data: {label: 'N1'},
+      },
+    ];
+    flow.layoutEnabled = true;
+    await flow.updateComplete;
+
+    await vi.waitFor(() => {
+      expect(signals).toHaveLength(1);
+    });
+    expect(signals[0].aborted).toBe(false);
+
+    flow.layoutDirection = 'TB';
+    await flow.updateComplete;
+
+    await vi.waitFor(() => {
+      expect(signals).toHaveLength(2);
+    });
+    expect(signals[0].aborted).toBe(true);
+    expect(signals[1].aborted).toBe(false);
+
+    // Resolve stale first run, then active second run
+    resolvers[0]([{id: 'n1', position: {x: 999, y: 999}}]);
+    resolvers[1]([{id: 'n1', position: {x: 42, y: 84}}]);
+
+    await vi.waitFor(() => {
+      expect(flow.nodes[0].position).toEqual({x: 42, y: 84});
+    });
+  });
+
+  test('falls back to hierarchical Dagre layout when strategy is not registered', async () => {
+    const flow = await fixture<LitFlow>(html`<lit-flow></lit-flow>`);
+    flow.layoutStrategy = 'unregistered-strategy';
+    const baseNodes: NodeBase[] = [
+      {
+        id: 'a',
+        position: {x: 0, y: 0},
+        measured: {width: 140, height: 50},
+        data: {label: 'A'},
+      },
+      {
+        id: 'b',
+        position: {x: 0, y: 0},
+        measured: {width: 140, height: 50},
+        data: {label: 'B'},
+      },
+    ];
+    const baseEdges: EdgeBase[] = [{id: 'e1', source: 'a', target: 'b'}];
+
+    const laidOut = await (flow as any)._performLayout(baseNodes, baseEdges);
+    expect(laidOut).toHaveLength(2);
+    const nodeA = laidOut.find((n: NodeBase) => n.id === 'a');
+    const nodeB = laidOut.find((n: NodeBase) => n.id === 'b');
+    expect(nodeB.position.x).toBeGreaterThan(nodeA.position.x);
+  });
+
+  test('compound Dagre lays out multi-level nested parentId subflows with resized parents and relative child coordinates', async () => {
+    const flow = await fixture<LitFlow>(
+      html`<lit-flow layout-direction="TB" layout-padding="30"></lit-flow>`,
+    );
+    flow.layoutStrategy = 'hierarchical';
+
+    const nodes: NodeBase[] = [
+      {
+        id: 'block-b',
+        type: 'group',
+        position: {x: 0, y: 0},
+        data: {label: 'Block B'},
+      },
+      {
+        id: 'ancestors',
+        type: 'group',
+        parentId: 'block-b',
+        position: {x: 0, y: 0},
+        data: {label: 'Ancestors'},
+      },
+      {
+        id: 'ptr-1',
+        parentId: 'ancestors',
+        position: {x: 0, y: 0},
+        measured: {width: 120, height: 44},
+        data: {label: 'Pointer 1'},
+      },
+      {
+        id: 'key-1',
+        parentId: 'ancestors',
+        position: {x: 0, y: 0},
+        measured: {width: 120, height: 44},
+        data: {label: 'Key 1'},
+      },
+      {
+        id: 'payload-b',
+        parentId: 'block-b',
+        position: {x: 0, y: 0},
+        measured: {width: 140, height: 44},
+        data: {label: 'Payload B'},
+      },
+      {
+        id: 'block-a',
+        type: 'group',
+        position: {x: 0, y: 0},
+        data: {label: 'Block A'},
+      },
+      {
+        id: 'payload-a',
+        parentId: 'block-a',
+        position: {x: 0, y: 0},
+        measured: {width: 140, height: 44},
+        data: {label: 'Payload A'},
+      },
+    ];
+    const edges: EdgeBase[] = [
+      {id: 'e1', source: 'ptr-1', target: 'key-1'},
+      {id: 'e2', source: 'key-1', target: 'payload-b'},
+      {id: 'e3', source: 'ptr-1', target: 'payload-a'},
+    ];
+
+    const laidOut: NodeBase[] = await (flow as any)._performLayout(
+      nodes,
+      edges,
+    );
+    flow.nodes = laidOut;
+    await flow.updateComplete;
+
+    const byId = new Map(laidOut.map((n) => [n.id, n]));
+    const blockB = byId.get('block-b')!;
+    const ancestors = byId.get('ancestors')!;
+    const ptr1 = byId.get('ptr-1')!;
+    const key1 = byId.get('key-1')!;
+    const payloadB = byId.get('payload-b')!;
+    const blockA = byId.get('block-a')!;
+    const payloadA = byId.get('payload-a')!;
+
+    // Compound parents must be resized to wrap their children
+    expect(blockB.width).toBeGreaterThan(ancestors.width!);
+    expect(blockB.height).toBeGreaterThan(ancestors.height!);
+    expect(ancestors.width).toBeGreaterThan(120);
+    expect(ancestors.height).toBeGreaterThan(44);
+    expect(blockA.width).toBeGreaterThan(140);
+    expect(blockA.height).toBeGreaterThan(44);
+
+    // Direct children must have non-negative parent-relative positions within parent bounds
+    expect(ancestors.position.x).toBeGreaterThanOrEqual(0);
+    expect(ancestors.position.y).toBeGreaterThanOrEqual(0);
+    expect(ancestors.position.x + ancestors.width!).toBeLessThanOrEqual(
+      blockB.width! + 1,
+    );
+    expect(ancestors.position.y + ancestors.height!).toBeLessThanOrEqual(
+      blockB.height! + 1,
+    );
+
+    expect(ptr1.position.x).toBeGreaterThanOrEqual(0);
+    expect(ptr1.position.y).toBeGreaterThanOrEqual(0);
+    expect(ptr1.position.x + 120).toBeLessThanOrEqual(ancestors.width! + 1);
+    expect(key1.position.y + 44).toBeLessThanOrEqual(ancestors.height! + 1);
+    expect(payloadB.position.y + 44).toBeLessThanOrEqual(blockB.height! + 1);
+    expect(payloadA.position.x + 140).toBeLessThanOrEqual(blockA.width! + 1);
+
+    // Verify adoptUserNodes + updateAbsolutePositions computes consistent absolute bounds
+    const nodeLookup = (flow as any)._state.nodeLookup;
+    const absBlockB = nodeLookup.get('block-b').internals.positionAbsolute;
+    const absAncestors = nodeLookup.get('ancestors').internals.positionAbsolute;
+    const absPtr1 = nodeLookup.get('ptr-1').internals.positionAbsolute;
+    expect(absAncestors.x).toBeCloseTo(absBlockB.x + ancestors.position.x, 3);
+    expect(absAncestors.y).toBeCloseTo(absBlockB.y + ancestors.position.y, 3);
+    expect(absPtr1.x).toBeCloseTo(absAncestors.x + ptr1.position.x, 3);
+    expect(absPtr1.y).toBeCloseTo(absAncestors.y + ptr1.position.y, 3);
+  });
+
+  test('compound Dagre safely handles missing parentId targets, parent cycles, and edges to parent nodes', async () => {
+    const flow = await fixture<LitFlow>(html`<lit-flow></lit-flow>`);
+    flow.layoutStrategy = 'hierarchical';
+
+    const nodes: NodeBase[] = [
+      {
+        id: 'orphan',
+        parentId: 'does-not-exist',
+        position: {x: 0, y: 0},
+        measured: {width: 120, height: 40},
+        data: {label: 'Orphan'},
+      },
+      {
+        id: 'cyc-a',
+        parentId: 'cyc-b',
+        position: {x: 0, y: 0},
+        measured: {width: 120, height: 40},
+        data: {label: 'Cycle A'},
+      },
+      {
+        id: 'cyc-b',
+        parentId: 'cyc-a',
+        position: {x: 0, y: 0},
+        measured: {width: 120, height: 40},
+        data: {label: 'Cycle B'},
+      },
+      {
+        id: 'valid-parent',
+        type: 'group',
+        position: {x: 0, y: 0},
+        data: {label: 'Valid Parent'},
+      },
+      {
+        id: 'valid-child',
+        parentId: 'valid-parent',
+        position: {x: 0, y: 0},
+        measured: {width: 120, height: 40},
+        data: {label: 'Valid Child'},
+      },
+    ];
+    const edges: EdgeBase[] = [
+      // Edge directly attached to compound parent node must not crash Dagre
+      {id: 'e-parent', source: 'valid-parent', target: 'orphan'},
+      {id: 'e-normal', source: 'valid-child', target: 'cyc-a'},
+    ];
+
+    const laidOut: NodeBase[] = await (flow as any)._performLayout(
+      nodes,
+      edges,
+    );
+    expect(laidOut).toHaveLength(5);
+    for (const node of laidOut) {
+      expect(Number.isFinite(node.position.x)).toBe(true);
+      expect(Number.isFinite(node.position.y)).toBe(true);
+    }
+    const validParent = laidOut.find((n) => n.id === 'valid-parent')!;
+    const validChild = laidOut.find((n) => n.id === 'valid-child')!;
+    expect(validParent.width).toBeGreaterThan(120);
+    expect(validChild.position.x).toBeGreaterThanOrEqual(0);
+    expect(validChild.position.y).toBeGreaterThanOrEqual(0);
   });
 });

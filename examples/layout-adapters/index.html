@@ -1,0 +1,391 @@
+<!DOCTYPE html>
+<html lang="en">
+  <!--
+    LitFlow Reference Example: Pluggable Layout Adapters & Compound Dagre
+
+    Attribution:
+    Both reference graphs in this example are inspired by Ink & Switch's
+    Keyhive project (https://www.inkandswitch.com/ | https://github.com/inkandswitch/keyhive):
+      1. Nested Compound DAG — inspired by Keyhive Causal Encryption
+         (https://github.com/inkandswitch/keyhive/blob/main/design/causal_encryption.md)
+      2. Deterministic Binary Tree — inspired by Keyhive BeeKEM
+         (https://github.com/inkandswitch/keyhive/blob/main/beekem/README.md)
+  -->
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Layout Adapters &amp; Compound Dagre - LitFlow</title>
+    <style>
+      body, html {
+        margin: 0;
+        padding: 0;
+        width: 100%;
+        height: 100%;
+        overflow: hidden;
+        font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+      }
+      #app {
+        width: 100vw;
+        height: 100vh;
+        display: flex;
+        flex-direction: column;
+      }
+      .toolbar {
+        padding: 10px 14px;
+        background: #ffffff;
+        border-bottom: 1px solid #d8d4e0;
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 12px;
+        z-index: 20;
+      }
+      .back-link {
+        display: inline-flex;
+        align-items: center;
+        text-decoration: none;
+        color: #1d1b20;
+        font-size: 13px;
+        font-weight: 700;
+        padding: 4px 8px;
+        border-radius: 6px;
+      }
+      .back-link:hover {
+        background: #f3eff7;
+      }
+      .segmented {
+        display: inline-flex;
+        border: 1px solid #c4bfd0;
+        border-radius: 8px;
+        overflow: hidden;
+        background: #f7f5fa;
+      }
+      .segmented button {
+        border: none;
+        background: transparent;
+        padding: 6px 12px;
+        font-size: 13px;
+        font-weight: 600;
+        color: #49454f;
+        cursor: pointer;
+      }
+      .segmented button[aria-pressed="true"] {
+        background: #6750a4;
+        color: #ffffff;
+      }
+      .control-group {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        font-size: 13px;
+        color: #49454f;
+      }
+      .control-group select {
+        padding: 5px 8px;
+        border-radius: 6px;
+        border: 1px solid #c4bfd0;
+        background: #ffffff;
+        font-size: 13px;
+      }
+      .status-pill {
+        font-size: 12px;
+        color: #49454f;
+        background: #f3eff7;
+        padding: 4px 10px;
+        border-radius: 999px;
+      }
+      .flow-container {
+        flex-grow: 1;
+        position: relative;
+      }
+      .attribution-bar {
+        padding: 7px 14px;
+        background: #f7f5fa;
+        border-top: 1px solid #e2dde9;
+        font-size: 12px;
+        color: #49454f;
+        display: flex;
+        flex-wrap: wrap;
+        justify-content: space-between;
+        align-items: center;
+        gap: 8px;
+        z-index: 20;
+      }
+      .attribution-bar a {
+        color: #6750a4;
+        font-weight: 600;
+        text-decoration: none;
+      }
+      .attribution-bar a:hover {
+        text-decoration: underline;
+      }
+    </style>
+  </head>
+  <body>
+    <div id="app">
+      <div class="toolbar">
+        <a href="../index.html" class="back-link">← Back to Examples</a>
+        <div class="segmented" role="group" aria-label="Layout demo mode">
+          <button type="button" id="mode-compound" aria-pressed="true">
+            Compound DAG (Dagre)
+          </button>
+          <button type="button" id="mode-binary" aria-pressed="false">
+            Binary Tree (Custom Adapter)
+          </button>
+        </div>
+        <label class="control-group">
+          Direction:
+          <select id="direction-select">
+            <option value="TB" selected>Top → Bottom (TB)</option>
+            <option value="LR">Left → Right (LR)</option>
+          </select>
+        </label>
+        <span class="status-pill" id="layout-status">Strategy: hierarchical</span>
+      </div>
+
+      <div class="flow-container">
+        <lit-flow
+          id="adapter-flow"
+          layout-enabled
+          layout-strategy="hierarchical"
+          layout-direction="TB"
+          layout-padding="36"
+          auto-fit
+          show-controls
+          show-minimap
+        ></lit-flow>
+      </div>
+
+      <footer class="attribution-bar">
+        <span id="mode-summary">
+          Nested compound subgraphs auto-sized with Dagre compound mode (inspired by Keyhive Causal Encryption).
+        </span>
+        <span>
+          Diagrams inspired by
+          <a href="https://www.inkandswitch.com/" target="_blank" rel="noreferrer">Ink &amp; Switch</a>'s
+          <a href="https://github.com/inkandswitch/keyhive" target="_blank" rel="noreferrer">Keyhive</a>
+          project (Causal Encryption &amp; BeeKEM).
+        </span>
+      </footer>
+    </div>
+
+    <script type="module">
+      import '../../src/index.ts';
+      import './container-node.ts';
+      import { binaryTreeAdapter } from './binary-tree-adapter.ts';
+
+      const flow = document.getElementById('adapter-flow');
+      const btnCompound = document.getElementById('mode-compound');
+      const btnBinary = document.getElementById('mode-binary');
+      const dirSelect = document.getElementById('direction-select');
+      const statusEl = document.getElementById('layout-status');
+      const summaryEl = document.getElementById('mode-summary');
+
+      flow.nodeTypes = {
+        ...flow.nodeTypes,
+        group: 'compound-group-node',
+      };
+
+      // Register custom deterministic binary-tree adapter on LitFlow
+      flow.layoutAdapters = {
+        'binary-tree': binaryTreeAdapter,
+      };
+
+      // 1. Nested compound DAG inspired by Keyhive Causal Encryption
+      //    (Block -> Ancestors -> Ancestor -> Pointer / Key + cross-container edges)
+      const compoundGraph = {
+        nodes: [
+          {
+            id: 'block-b',
+            type: 'group',
+            zIndex: 0,
+            data: {
+              label: 'Block B',
+              badge: 'Epoch 2',
+              tint: 'rgba(103, 80, 164, 0.05)',
+              border: 'rgba(103, 80, 164, 0.45)',
+            },
+          },
+          {
+            id: 'ancestors',
+            type: 'group',
+            parentId: 'block-b',
+            zIndex: 1,
+            data: {
+              label: 'Ancestors',
+              badge: 'Causal Set',
+              tint: 'rgba(0, 106, 106, 0.06)',
+              border: 'rgba(0, 106, 106, 0.45)',
+            },
+          },
+          {
+            id: 'anc-1',
+            type: 'group',
+            parentId: 'ancestors',
+            zIndex: 2,
+            data: {
+              label: 'Ancestor #1',
+              tint: 'rgba(255, 255, 255, 0.65)',
+              border: 'rgba(103, 80, 164, 0.35)',
+            },
+          },
+          {
+            id: 'ptr-1',
+            parentId: 'anc-1',
+            zIndex: 3,
+            data: { label: 'Pointer → Block A' },
+          },
+          {
+            id: 'key-1',
+            parentId: 'anc-1',
+            zIndex: 3,
+            data: { label: 'Wrapped Key K1' },
+          },
+          {
+            id: 'anc-2',
+            type: 'group',
+            parentId: 'ancestors',
+            zIndex: 2,
+            data: {
+              label: 'Ancestor #2',
+              tint: 'rgba(255, 255, 255, 0.65)',
+              border: 'rgba(103, 80, 164, 0.35)',
+            },
+          },
+          {
+            id: 'ptr-2',
+            parentId: 'anc-2',
+            zIndex: 3,
+            data: { label: 'Pointer → Root' },
+          },
+          {
+            id: 'key-2',
+            parentId: 'anc-2',
+            zIndex: 3,
+            data: { label: 'Wrapped Key K2' },
+          },
+          {
+            id: 'payload-b',
+            parentId: 'block-b',
+            zIndex: 3,
+            data: { label: 'Encrypted Payload B' },
+          },
+          {
+            id: 'block-a',
+            type: 'group',
+            zIndex: 0,
+            data: {
+              label: 'Block A',
+              badge: 'Epoch 1',
+              tint: 'rgba(125, 82, 96, 0.06)',
+              border: 'rgba(125, 82, 96, 0.45)',
+            },
+          },
+          {
+            id: 'payload-a',
+            parentId: 'block-a',
+            zIndex: 3,
+            data: { label: 'Encrypted Payload A' },
+          },
+        ],
+        edges: [
+          { id: 'e-p1-k1', source: 'ptr-1', target: 'key-1', markerEnd: 'arrowclosed' },
+          { id: 'e-p2-k2', source: 'ptr-2', target: 'key-2', markerEnd: 'arrowclosed' },
+          { id: 'e-k1-pb', source: 'key-1', target: 'payload-b', markerEnd: 'arrowclosed' },
+          { id: 'e-k2-pb', source: 'key-2', target: 'payload-b', markerEnd: 'arrowclosed' },
+          {
+            id: 'e-cross-block',
+            source: 'ptr-1',
+            target: 'payload-a',
+            label: 'cross-block',
+            animated: true,
+            markerEnd: 'arrowclosed',
+          },
+        ],
+      };
+
+      // 2. Implicit complete binary tree (2i leaves, 2j+1 inner nodes)
+      //    inspired by Keyhive BeeKEM, including blank & conflict slots
+      const binaryTreeGraph = {
+        nodes: [
+          {
+            id: 'n3',
+            type: 'input',
+            data: { label: 'Root [3]\nInner (2j+1)', treeIndex: 3, slotState: 'inner' },
+          },
+          {
+            id: 'n1',
+            data: { label: 'Conflict [1]\nDual Key', treeIndex: 1, slotState: 'conflict' },
+            style: { borderColor: '#b3261e', backgroundColor: '#fce8e6' },
+          },
+          {
+            id: 'n5',
+            data: { label: 'Inner [5]\nMerged', treeIndex: 5, slotState: 'inner' },
+          },
+          {
+            id: 'n0',
+            type: 'output',
+            data: { label: 'Leaf [0]\nAlice (2i)', treeIndex: 0, slotState: 'leaf' },
+          },
+          {
+            id: 'n2',
+            type: 'output',
+            data: { label: 'Leaf [2]\nBob (2i)', treeIndex: 2, slotState: 'leaf' },
+          },
+          {
+            id: 'n4',
+            type: 'output',
+            data: { label: 'Blank [4]\n(Removed)', treeIndex: 4, slotState: 'blank' },
+            style: { borderStyle: 'dashed', opacity: '0.72', backgroundColor: '#f4f2f8' },
+          },
+          {
+            id: 'n6',
+            type: 'output',
+            data: { label: 'Leaf [6]\nCarol (2i)', treeIndex: 6, slotState: 'leaf' },
+          },
+        ],
+        edges: [
+          { id: 't3-1', source: 'n3', target: 'n1', markerEnd: 'arrowclosed' },
+          { id: 't3-5', source: 'n3', target: 'n5', markerEnd: 'arrowclosed' },
+          { id: 't1-0', source: 'n1', target: 'n0', markerEnd: 'arrowclosed' },
+          { id: 't1-2', source: 'n1', target: 'n2', markerEnd: 'arrowclosed' },
+          { id: 't5-4', source: 'n5', target: 'n4', markerEnd: 'arrowclosed' },
+          { id: 't5-6', source: 'n5', target: 'n6', markerEnd: 'arrowclosed' },
+        ],
+      };
+
+      function loadMode(mode) {
+        const isCompound = mode === 'compound';
+        btnCompound.setAttribute('aria-pressed', String(isCompound));
+        btnBinary.setAttribute('aria-pressed', String(!isCompound));
+
+        if (isCompound) {
+          flow.layoutStrategy = 'hierarchical';
+          flow.nodes = compoundGraph.nodes.map((n) => ({ ...n }));
+          flow.edges = compoundGraph.edges.map((e) => ({ ...e }));
+          summaryEl.textContent =
+            'Nested compound subgraphs auto-sized with Dagre compound mode (inspired by Keyhive Causal Encryption).';
+        } else {
+          flow.layoutStrategy = 'binary-tree';
+          flow.nodes = binaryTreeGraph.nodes.map((n) => ({ ...n }));
+          flow.edges = binaryTreeGraph.edges.map((e) => ({ ...e }));
+          summaryEl.textContent =
+            'Deterministic implicit complete binary tree via custom LayoutAdapter: 2i leaves, 2j+1 inner nodes, blank & conflict slots (inspired by Keyhive BeeKEM).';
+        }
+      }
+
+      flow.addEventListener('layout-complete', (e) => {
+        const { strategy, direction } = e.detail;
+        statusEl.textContent = `Strategy: ${strategy} (${direction})`;
+      });
+
+      btnCompound.addEventListener('click', () => loadMode('compound'));
+      btnBinary.addEventListener('click', () => loadMode('binary'));
+      dirSelect.addEventListener('change', (e) => {
+        flow.layoutDirection = e.target.value;
+      });
+
+      loadMode('compound');
+    </script>
+  </body>
+</html>

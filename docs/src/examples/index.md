@@ -16,6 +16,7 @@ Explore the capabilities of LitFlow through these live interactive examples.
 ## Automatic Layout & Focus
 
 - **[Zero-Config Automatic Layout](auto-layout/)**: Automatically arrange nodes using Hierarchical (Dagre), Organic (D3-Force), or Tree (D3-Hierarchy) strategies.
+- **[Pluggable Layout Adapters & Compound Dagre](layout-adapters/)**: Register custom `LayoutAdapter` engines (deterministic binary tree) and auto-layout nested `parentId` compound subflows (inspired by Ink & Switch's Keyhive).
 - **[Dynamic Orientation (LR/TB)](dynamic-layout/)**: Toggle between horizontal and vertical layouts with automatic handle adaptation.
 - **[Organizational Chart](org-chart/)**: Specialized tree layout using D3-Hierarchy.
 - **[Subgraph Isolation API](subgraph-isolation/)**: Focus and isolate upstream, downstream, or bidirectional connected subgraphs.

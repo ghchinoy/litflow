@@ -74,6 +74,12 @@ import {
   type EdgeTypes,
 } from './lit-edge';
 import type {LitControls} from './lit-controls';
+import type {
+  LayoutAdapterMap,
+  LayoutNodeUpdate,
+  LayoutOptions,
+  LayoutResult,
+} from './layout';
 import type dagreType from 'dagre';
 import * as d3 from 'd3-force';
 import * as d3h from 'd3-hierarchy';
@@ -792,7 +798,10 @@ export class LitFlow extends (
   layoutPadding = 40;
 
   @property({type: String, attribute: 'layout-strategy'})
-  layoutStrategy: 'hierarchical' | 'organic' | 'tree' = 'hierarchical';
+  layoutStrategy = 'hierarchical';
+
+  @property({attribute: false})
+  layoutAdapters: LayoutAdapterMap = {};
 
   @property({type: String, attribute: 'layout-direction'})
   layoutDirection: 'LR' | 'TB' = 'LR';
@@ -892,6 +901,10 @@ export class LitFlow extends (
   @property({type: Array})
   set nodes(nodes: NodeBase[]) {
     if (!Array.isArray(nodes)) return;
+
+    if (!this._isApplyingLayoutResult) {
+      this._cancelPendingLayout();
+    }
 
     // Filter out any null/undefined/non-object entries and normalize position and data
     const validNodes = nodes.filter(
@@ -1008,12 +1021,102 @@ export class LitFlow extends (
   }
 
   private _layoutGeneration = 0;
+  private _layoutAbortController: AbortController | null = null;
+  private _isApplyingLayoutResult = false;
+
+  private _cancelPendingLayout() {
+    this._layoutGeneration++;
+    if (this._layoutAbortController) {
+      this._layoutAbortController.abort();
+      this._layoutAbortController = null;
+    }
+  }
+
+  private _startLayoutRun(): {generation: number; signal: AbortSignal} {
+    this._cancelPendingLayout();
+    const controller = new AbortController();
+    this._layoutAbortController = controller;
+    return {
+      generation: this._layoutGeneration,
+      signal: controller.signal,
+    };
+  }
+
+  private _normalizeLayoutResult(
+    nodesToLayout: NodeBase[],
+    result: LayoutResult,
+  ): LayoutNode[] {
+    const entries = Array.isArray(result) ? result : result?.nodes;
+    if (!Array.isArray(entries)) {
+      return nodesToLayout.map(
+        (node) =>
+          ({...node, position: node.position || {x: 0, y: 0}}) as LayoutNode,
+      );
+    }
+
+    const updateById = new Map<string, NodeBase | LayoutNodeUpdate>();
+    for (const entry of entries) {
+      if (entry && typeof entry.id === 'string') {
+        updateById.set(entry.id, entry);
+      }
+    }
+
+    return nodesToLayout.map((node) => {
+      const updated = updateById.get(node.id);
+      if (!updated) {
+        return {
+          ...node,
+          position: node.position || {x: 0, y: 0},
+        } as LayoutNode;
+      }
+
+      const merged: LayoutNode = {
+        ...node,
+        ...updated,
+        position: updated.position ?? node.position ?? {x: 0, y: 0},
+      };
+
+      if (typeof updated.width === 'number' && Number.isFinite(updated.width)) {
+        merged.width = updated.width;
+      }
+      if (
+        typeof updated.height === 'number' &&
+        Number.isFinite(updated.height)
+      ) {
+        merged.height = updated.height;
+      }
+      return merged;
+    });
+  }
 
   private async _performLayout(
     nodesToLayout: NodeBase[],
     edgesToLayout: any[],
+    signal?: AbortSignal,
   ): Promise<LayoutNode[]> {
     if (nodesToLayout.length === 0) return [];
+
+    const activeSignal = signal ?? new AbortController().signal;
+    const options: LayoutOptions = {
+      direction: this.layoutDirection,
+      padding: this.layoutPadding,
+      signal: activeSignal,
+    };
+
+    // 1. Check custom layoutAdapters registry first
+    if (
+      this.layoutAdapters &&
+      Object.hasOwn(this.layoutAdapters, this.layoutStrategy)
+    ) {
+      const adapter = this.layoutAdapters[this.layoutStrategy];
+      if (typeof adapter === 'function') {
+        const result = await adapter(nodesToLayout, edgesToLayout, options);
+        if (activeSignal.aborted) {
+          return nodesToLayout as LayoutNode[];
+        }
+        return this._normalizeLayoutResult(nodesToLayout, result);
+      }
+    }
 
     if (this.layoutStrategy === 'tree') {
       try {
@@ -1124,7 +1227,7 @@ export class LitFlow extends (
       const maxTicks = 300;
       const minAlpha = simulation.alphaMin();
       while (tick < maxTicks && simulation.alpha() > minAlpha) {
-        if (gen !== this._layoutGeneration) {
+        if (activeSignal.aborted || gen !== this._layoutGeneration) {
           return nodesToLayout as LayoutNode[];
         }
         const sliceStart = performance.now();
@@ -1157,8 +1260,49 @@ export class LitFlow extends (
 
     // Hierarchical Layout (Dagre) - Default
     const dagre = await loadDagre();
-    const g = new dagre.graphlib.Graph({multigraph: true});
+    if (activeSignal.aborted) {
+      return nodesToLayout as LayoutNode[];
+    }
+
+    // Resolve valid, cycle-free parentId links so compound mode is only enabled
+    // when parent-child hierarchy exists (keeping flat graphs fast).
+    const nodeIdSet = new Set(nodesToLayout.map((n) => String(n.id)));
+    const rawParentMap = new Map<string, string>();
+    for (const node of nodesToLayout) {
+      const id = String(node.id);
+      const pid = node.parentId !== undefined ? String(node.parentId) : '';
+      if (pid && pid !== id && nodeIdSet.has(pid)) {
+        rawParentMap.set(id, pid);
+      }
+    }
+
+    const validParentLinks = new Map<string, string>();
+    for (const [childId, parentId] of rawParentMap.entries()) {
+      // Guard against parent cycles (e.g. A -> B -> A)
+      const visited = new Set<string>([childId]);
+      let curr: string | undefined = parentId;
+      let hasCycle = false;
+      while (curr !== undefined) {
+        if (visited.has(curr)) {
+          hasCycle = true;
+          break;
+        }
+        visited.add(curr);
+        curr = rawParentMap.get(curr);
+      }
+      if (!hasCycle) {
+        validParentLinks.set(childId, parentId);
+      }
+    }
+
+    const isCompound = validParentLinks.size > 0;
+    const compoundParentIds = new Set<string>(validParentLinks.values());
+
+    const g = new dagre.graphlib.Graph(
+      isCompound ? {multigraph: true, compound: true} : {multigraph: true},
+    );
     g.setGraph({});
+    g.setDefaultEdgeLabel(() => ({}));
 
     g.graph().rankdir = this.layoutDirection;
     g.graph().nodesep = this.layoutPadding;
@@ -1166,22 +1310,49 @@ export class LitFlow extends (
     g.graph().ranksep = this.layoutPadding * 2;
 
     nodesToLayout.forEach((node) => {
-      const width = node.measured?.width || 150;
-      const height = node.measured?.height || 50;
-      g.setNode(String(node.id), {label: node.id, width, height});
+      const id = String(node.id);
+      if (compoundParentIds.has(id)) {
+        g.setNode(id, {label: node.id});
+      } else {
+        const width =
+          node.measured?.width ||
+          (typeof node.width === 'number' ? node.width : 150);
+        const height =
+          node.measured?.height ||
+          (typeof node.height === 'number' ? node.height : 50);
+        g.setNode(id, {label: node.id, width, height});
+      }
     });
 
+    if (isCompound) {
+      for (const [childId, parentId] of validParentLinks.entries()) {
+        g.setParent(childId, parentId);
+      }
+    }
+
     // CRITICAL STABILITY CHECK:
-    // Only add edges if all nodes have been added to the graph.
-    const allNodesHaveDimensions = nodesToLayout.every(
-      (n) => n.measured?.width && n.measured.width > 0,
-    );
+    // Only add edges if all non-compound nodes have dimensions.
+    const allNodesHaveDimensions = nodesToLayout.every((n) => {
+      const id = String(n.id);
+      if (compoundParentIds.has(id)) return true;
+      return Boolean(
+        (n.measured?.width && n.measured.width > 0) ||
+        (typeof n.width === 'number' && n.width > 0),
+      );
+    });
 
     if (allNodesHaveDimensions && edgesToLayout.length > 0) {
       edgesToLayout.forEach((edge) => {
         const v = String(edge.source);
         const w = String(edge.target);
         const name = String(edge.id);
+        // Dagre throws if an edge connects directly to/from a compound parent node.
+        if (
+          isCompound &&
+          (compoundParentIds.has(v) || compoundParentIds.has(w))
+        ) {
+          return;
+        }
         // Ensure BOTH nodes exist in Dagre graph before adding edge
         if (g.hasNode(v) && g.hasNode(w)) {
           // Providing {} as the value is required for some dagre versions to avoid 'points' error
@@ -1198,19 +1369,53 @@ export class LitFlow extends (
     }
 
     return nodesToLayout.map((node) => {
-      const graphNode = g.node(String(node.id));
+      const id = String(node.id);
+      const graphNode = g.node(id);
       // Fallback if dagre didn't position the node
-      if (!graphNode || graphNode.x === undefined) {
+      if (
+        !graphNode ||
+        graphNode.x === undefined ||
+        graphNode.y === undefined ||
+        graphNode.width === undefined ||
+        graphNode.height === undefined
+      ) {
         return {...node, position: node.position || {x: 0, y: 0}} as LayoutNode;
       }
 
-      return {
+      const absX = graphNode.x - graphNode.width / 2;
+      const absY = graphNode.y - graphNode.height / 2;
+
+      let x = absX;
+      let y = absY;
+
+      const parentId = validParentLinks.get(id);
+      if (parentId !== undefined) {
+        const parentGraphNode = g.node(parentId);
+        if (
+          parentGraphNode &&
+          parentGraphNode.x !== undefined &&
+          parentGraphNode.y !== undefined &&
+          parentGraphNode.width !== undefined &&
+          parentGraphNode.height !== undefined
+        ) {
+          const parentAbsX = parentGraphNode.x - parentGraphNode.width / 2;
+          const parentAbsY = parentGraphNode.y - parentGraphNode.height / 2;
+          x = absX - parentAbsX;
+          y = absY - parentAbsY;
+        }
+      }
+
+      const nextNode: LayoutNode = {
         ...node,
-        position: {
-          x: graphNode.x - graphNode.width / 2,
-          y: graphNode.y - graphNode.height / 2,
-        },
-      } as LayoutNode;
+        position: {x, y},
+      };
+
+      if (compoundParentIds.has(id)) {
+        nextNode.width = graphNode.width;
+        nextNode.height = graphNode.height;
+      }
+
+      return nextNode;
     });
   }
 
@@ -1305,6 +1510,7 @@ export class LitFlow extends (
 
   disconnectedCallback() {
     super.disconnectedCallback();
+    this._cancelPendingLayout();
     this._resizeObserver?.disconnect();
     this._renderer?.removeEventListener(
       'pointerdown',
@@ -2480,16 +2686,26 @@ export class LitFlow extends (
       // Use double rAF to ensure browser has painted and ResizeObserver has updated
       requestAnimationFrame(() => {
         requestAnimationFrame(() => {
+          if (!this._isMeasuring) return;
           const allMeasured = this.nodes.every(
             (n) => n.measured?.width && n.measured.width > 0,
           );
           if (allMeasured) {
-            const generation = ++this._layoutGeneration;
-            void this._performLayout(this.nodes, this.edges).then(
+            const {generation, signal} = this._startLayoutRun();
+            const strategy = this.layoutStrategy;
+            const direction = this.layoutDirection;
+            void this._performLayout(this.nodes, this.edges, signal).then(
               (newNodes) => {
-                if (generation !== this._layoutGeneration) return;
+                if (generation !== this._layoutGeneration || signal.aborted) {
+                  return;
+                }
                 this._isMeasuring = false;
-                this.nodes = newNodes;
+                this._isApplyingLayoutResult = true;
+                try {
+                  this.nodes = newNodes;
+                } finally {
+                  this._isApplyingLayoutResult = false;
+                }
 
                 if (this.autoFit) {
                   setTimeout(() => this.fitView(), 50);
@@ -2497,9 +2713,18 @@ export class LitFlow extends (
 
                 this.dispatchEvent(
                   new CustomEvent('layout-complete', {
-                    detail: {strategy: this.layoutStrategy},
+                    detail: {strategy, direction},
+                    bubbles: true,
+                    composed: true,
                   }),
                 );
+              },
+              (err) => {
+                if (generation !== this._layoutGeneration || signal.aborted) {
+                  return;
+                }
+                this._isMeasuring = false;
+                console.error('LitFlow: Layout adapter failed', err);
               },
             );
           }
@@ -2515,28 +2740,46 @@ export class LitFlow extends (
       (changedProperties.has('layoutEnabled') ||
         changedProperties.has('layoutPadding') ||
         changedProperties.has('layoutStrategy') ||
-        changedProperties.has('layoutDirection'))
+        changedProperties.has('layoutDirection') ||
+        changedProperties.has('layoutAdapters'))
     ) {
-      const generation = ++this._layoutGeneration;
+      const {generation, signal} = this._startLayoutRun();
       const strategy = this.layoutStrategy;
       const direction = this.layoutDirection;
-      void this._performLayout(this.nodes, this.edges).then((newNodes) => {
-        if (generation !== this._layoutGeneration) return;
-        this.nodes = newNodes;
+      void this._performLayout(this.nodes, this.edges, signal).then(
+        (newNodes) => {
+          if (generation !== this._layoutGeneration || signal.aborted) {
+            return;
+          }
+          this._isApplyingLayoutResult = true;
+          try {
+            this.nodes = newNodes;
+          } finally {
+            this._isApplyingLayoutResult = false;
+          }
 
-        if (this.autoFit) {
-          setTimeout(() => this.fitView(), 50);
-        }
+          if (this.autoFit) {
+            setTimeout(() => this.fitView(), 50);
+          }
 
-        this.dispatchEvent(
-          new CustomEvent('layout-complete', {
-            detail: {
-              strategy,
-              direction,
-            },
-          }),
-        );
-      });
+          this.dispatchEvent(
+            new CustomEvent('layout-complete', {
+              detail: {
+                strategy,
+                direction,
+              },
+              bubbles: true,
+              composed: true,
+            }),
+          );
+        },
+        (err) => {
+          if (generation !== this._layoutGeneration || signal.aborted) {
+            return;
+          }
+          console.error('LitFlow: Layout adapter failed', err);
+        },
+      );
     }
 
     // Re-measure handles whenever layoutStrategy or layoutDirection changes,

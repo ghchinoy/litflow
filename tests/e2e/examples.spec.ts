@@ -236,9 +236,16 @@ const ALL_EXAMPLES: Array<{
     expectedNodes: 5,
     expectedEdges: 8,
   },
+  {
+    name: 'layout-adapters',
+    path: '/examples/layout-adapters/index.html',
+    expectedNodes: 11,
+    expectedEdges: 5,
+    waitMs: 700,
+  },
 ];
 
-test.describe('All 22 LitFlow examples smoke & geometry invariants', () => {
+test.describe('All 23 LitFlow examples smoke & geometry invariants', () => {
   for (const example of ALL_EXAMPLES) {
     test(`${example.name} renders without errors or overlapping nodes`, async ({
       page,
@@ -1383,6 +1390,64 @@ test.describe('Deep behavioral & regression tests', () => {
     await expect(page.locator('#json-error')).toContainText(
       'Failed to copy to clipboard',
     );
+
+    assertClean();
+  });
+
+  test('layout-adapters renders compound Dagre and switches to custom binary-tree adapter with attribution', async ({
+    page,
+  }) => {
+    const assertClean = attachInvariants(page);
+    await page.setViewportSize({width: 1280, height: 800});
+    await page.goto('/examples/layout-adapters/index.html');
+    await page.waitForTimeout(700);
+
+    // Attribution must be visible in UI
+    await expect(page.locator('.attribution-bar')).toContainText(
+      'Ink & Switch',
+    );
+    await expect(page.locator('.attribution-bar')).toContainText('Keyhive');
+
+    // Compound DAG mode: nested containers wrap their children
+    const compoundBoxes = await getNodeBoxes(page);
+    expect(compoundBoxes).toHaveLength(11);
+    expectNoSiblingOverlap(compoundBoxes);
+    const byId = new Map(compoundBoxes.map((b) => [b.id, b]));
+    const blockB = byId.get('block-b')!;
+    const ancestors = byId.get('ancestors')!;
+    const ptr1 = byId.get('ptr-1')!;
+    expect(ancestors.x).toBeGreaterThanOrEqual(blockB.x - 2);
+    expect(ancestors.y).toBeGreaterThanOrEqual(blockB.y - 2);
+    expect(ancestors.x + ancestors.width).toBeLessThanOrEqual(
+      blockB.x + blockB.width + 2,
+    );
+    expect(ptr1.x).toBeGreaterThanOrEqual(ancestors.x - 2);
+    expect(ptr1.y).toBeGreaterThanOrEqual(ancestors.y - 2);
+
+    // Switch to custom binary-tree adapter mode
+    await page.click('#mode-binary');
+    await page.waitForTimeout(700);
+
+    await expect(page.locator('#layout-status')).toContainText('binary-tree');
+    const treeBoxes = await getNodeBoxes(page);
+    expect(treeBoxes).toHaveLength(7);
+    expectNoSiblingOverlap(treeBoxes);
+    expect(await getRenderedEdgeCount(page)).toBe(6);
+
+    // Deterministic in-order x ordering in TB mode: 0 < 1 < 2 < 3 < 4 < 5 < 6
+    const treeById = new Map(treeBoxes.map((b) => [b.id, b]));
+    const orderedIds = ['n0', 'n1', 'n2', 'n3', 'n4', 'n5', 'n6'];
+    for (let i = 0; i < orderedIds.length - 1; i++) {
+      expect(treeById.get(orderedIds[i])!.x).toBeLessThan(
+        treeById.get(orderedIds[i + 1])!.x,
+      );
+    }
+
+    // Switch direction to LR and verify status updates cleanly
+    await page.selectOption('#direction-select', 'LR');
+    await page.waitForTimeout(500);
+    await expect(page.locator('#layout-status')).toContainText('LR');
+    expectNoSiblingOverlap(await getNodeBoxes(page));
 
     assertClean();
   });
