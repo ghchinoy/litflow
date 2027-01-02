@@ -1,0 +1,236 @@
+[
+  {
+    "slug": "basic",
+    "title": "Basic Flow",
+    "category": "Basic Features",
+    "difficulty": "beginner",
+    "tags": ["nodes", "edges", "getting-started", "material-3"],
+    "description": "A simple graph with standard nodes, edges, and Material 3 slots.",
+    "entry": "basic/index.html"
+  },
+  {
+    "slug": "overview",
+    "title": "Overview",
+    "category": "Basic Features",
+    "difficulty": "beginner",
+    "tags": ["nodes", "edges", "minimap", "controls", "subflows"],
+    "description": "A comprehensive demo showing core features, custom nodes, subflows, and Gemini nodes.",
+    "entry": "overview/index.html"
+  },
+  {
+    "slug": "static-display",
+    "title": "Static Display (Read-only)",
+    "category": "Basic Features",
+    "difficulty": "beginner",
+    "tags": ["read-only", "documentation", "static"],
+    "description": "Read-only graph for documentation with pan, drag, and selection interactions disabled.",
+    "entry": "static-display/index.html"
+  },
+  {
+    "slug": "auto-layout",
+    "title": "Zero-Config Automatic Layout",
+    "category": "Automatic Layout & Focus",
+    "difficulty": "beginner",
+    "tags": ["layout", "dagre", "d3-force", "d3-hierarchy"],
+    "description": "Automatically arrange nodes from topological data using Hierarchical (Dagre), Organic (D3-Force), or Tree (D3-Hierarchy) strategies.",
+    "entry": "auto-layout/index.html"
+  },
+  {
+    "slug": "layout-adapters",
+    "title": "Pluggable Layout Adapters & Compound Dagre",
+    "category": "Automatic Layout & Focus",
+    "difficulty": "advanced",
+    "tags": ["layout", "custom-layout", "adapter", "dagre", "compound-graph"],
+    "description": "Register custom sync/async LayoutAdapter engines (deterministic binary tree) and auto-layout nested parentId compound DAGs.",
+    "entry": "layout-adapters/index.html"
+  },
+  {
+    "slug": "dynamic-layout",
+    "title": "Dynamic Orientation (LR/TB)",
+    "category": "Automatic Layout & Focus",
+    "difficulty": "intermediate",
+    "tags": ["layout", "orientation", "handles", "responsive"],
+    "description": "Toggle between horizontal (LR) and vertical (TB) layouts while handles and edges adapt automatically.",
+    "entry": "dynamic-layout/index.html"
+  },
+  {
+    "slug": "org-chart",
+    "title": "Organizational Chart (Tree Layout)",
+    "category": "Automatic Layout & Focus",
+    "difficulty": "intermediate",
+    "tags": ["layout", "tree", "d3-hierarchy", "hierarchy"],
+    "description": "A specialized tree layout for strict parent-child relationships using D3-Hierarchy.",
+    "entry": "org-chart/index.html"
+  },
+  {
+    "slug": "subgraph-isolation",
+    "title": "Subgraph Isolation API",
+    "category": "Automatic Layout & Focus",
+    "difficulty": "intermediate",
+    "tags": ["focus", "subgraph", "isolation", "filtering"],
+    "description": "Focus on specific parts of a graph by isolating upstream, downstream, or bidirectional connected nodes and edges.",
+    "entry": "subgraph-isolation/index.html"
+  },
+  {
+    "slug": "keyhive-beekem-paths",
+    "title": "BeeKEM Direct Path & Copath Emphasis (Keyhive)",
+    "category": "Automatic Layout & Focus",
+    "difficulty": "advanced",
+    "tags": ["focus", "highlighting", "subgraph", "keyhive"],
+    "description": "Declarative highlightedNodeIds/highlightedEdgeIds and non-destructive focusSubgraph dim mode stepping through BeeKEM tree encryption paths (credited to Ink & Switch Keyhive).",
+    "entry": "keyhive-beekem-paths/index.html"
+  },
+  {
+    "slug": "custom-nodes",
+    "title": "Custom Nodes",
+    "category": "Customization",
+    "difficulty": "intermediate",
+    "tags": ["custom-nodes", "lit", "light-dom", "state"],
+    "description": "Build rich, interactive nodes with internal state and custom Lit templates.",
+    "entry": "custom-nodes/index.html"
+  },
+  {
+    "slug": "custom-edges",
+    "title": "Custom Edges",
+    "category": "Customization",
+    "difficulty": "intermediate",
+    "tags": ["edges", "bezier", "smoothstep", "styling"],
+    "description": "Demonstrate different edge types and bespoke styles: Bezier, SmoothStep, Step, and Straight.",
+    "entry": "custom-edges/index.html"
+  },
+  {
+    "slug": "edge-markers",
+    "title": "Edge Markers (Arrowheads)",
+    "category": "Customization",
+    "difficulty": "beginner",
+    "tags": ["edges", "markers", "arrows", "labels"],
+    "description": "Showcasing arrowheads, bidirectional edges, and edge labels.",
+    "entry": "edge-markers/index.html"
+  },
+  {
+    "slug": "marquee-selection",
+    "title": "Marquee Selection (Bulk Select)",
+    "category": "Customization",
+    "difficulty": "beginner",
+    "tags": ["selection", "marquee", "viewport", "bulk-select"],
+    "description": "Select multiple nodes and edges by dragging a selection box across the canvas.",
+    "entry": "marquee-selection/index.html"
+  },
+  {
+    "slug": "multiple-handles",
+    "title": "Multiple Handles",
+    "category": "Customization",
+    "difficulty": "intermediate",
+    "tags": ["handles", "ports", "connections"],
+    "description": "Manage complex connectivity with multiple target and source ports on a single node.",
+    "entry": "multiple-handles/index.html"
+  },
+  {
+    "slug": "theming",
+    "title": "Theming & Dark Mode",
+    "category": "Customization",
+    "difficulty": "beginner",
+    "tags": ["theming", "dark-mode", "css-tokens", "accessibility"],
+    "description": "Switch between built-in color-mode (light, dark, system) and custom --lit-flow-* CSS token brand themes.",
+    "entry": "theming/index.html"
+  },
+  {
+    "slug": "subflows",
+    "title": "Subflows & Groups (Parent/Child)",
+    "category": "Advanced Patterns",
+    "difficulty": "intermediate",
+    "tags": ["subflows", "groups", "nested-nodes", "collapse"],
+    "description": "Nested nodes and parent-child relationships with group collapse and expand support.",
+    "entry": "subflows/index.html"
+  },
+  {
+    "slug": "drag-and-drop",
+    "title": "Drag & Drop (Palette to Canvas)",
+    "category": "Advanced Patterns",
+    "difficulty": "intermediate",
+    "tags": ["drag-and-drop", "palette", "sidebar", "keyboard"],
+    "description": "Interactive palette for dragging or keyboard-inserting new nodes onto the canvas.",
+    "entry": "drag-and-drop/index.html"
+  },
+  {
+    "slug": "dynamic-interactivity",
+    "title": "Dynamic Interactivity",
+    "category": "Advanced Patterns",
+    "difficulty": "beginner",
+    "tags": ["interactivity", "mutations", "events", "undo-redo"],
+    "description": "Add and remove nodes and edges dynamically at runtime.",
+    "entry": "dynamic-interactivity/index.html"
+  },
+  {
+    "slug": "validation",
+    "title": "Connection Validation & Snap-to-Grid",
+    "category": "Advanced Patterns",
+    "difficulty": "intermediate",
+    "tags": ["validation", "connections", "snap-to-grid"],
+    "description": "Enforce custom isValidConnection rules with live visual feedback and configurable snap-to-grid dragging.",
+    "entry": "validation/index.html"
+  },
+  {
+    "slug": "keyhive-inspector",
+    "title": "Pointer & Hover Inspector (Keyhive BeeKEM / Keyline)",
+    "category": "Advanced Patterns",
+    "difficulty": "advanced",
+    "tags": ["hover", "inspector", "pointer-events", "contextmenu", "keyhive"],
+    "description": "Composed node, edge, and pane pointer, hover, and contextmenu events with hover-to-inspect BeeKEM paths and click-to-trace Keyline certificate routes (inspired by Ink & Switch Keyhive).",
+    "entry": "keyhive-inspector/index.html"
+  },
+  {
+    "slug": "authority-multigraph",
+    "title": "Authority Multigraph (Keyhive Keyline)",
+    "category": "Advanced Patterns",
+    "difficulty": "advanced",
+    "tags": ["multigraph", "parallel-edges", "self-loops", "keyhive"],
+    "description": "Parallel bidirectional edges, self-loops, and sanitized live vs. revoked edge styling credited to Ink & Switch Keyhive Keyline.",
+    "entry": "authority-multigraph/index.html"
+  },
+  {
+    "slug": "causal-encryption",
+    "title": "Causal Encryption DAG (Keyhive Nested Groups)",
+    "category": "Advanced Patterns",
+    "difficulty": "advanced",
+    "tags": ["groups", "nested-nodes", "dag", "keyhive"],
+    "description": "3-level nested lit-group-node containers (Block → Ancestors → Ancestor → Pointer/Key) with progressive reveal, non-mutating edge proxying, and recursive expandParent (inspired by Ink & Switch Keyhive).",
+    "entry": "causal-encryption/index.html"
+  },
+  {
+    "slug": "floating-edges",
+    "title": "Floating Edges (Radial & Organic Authority Graph)",
+    "category": "Advanced Patterns",
+    "difficulty": "advanced",
+    "tags": ["edges", "floating-edges", "organic-layout", "keyhive"],
+    "description": "Dynamic perimeter attachment along circular and rectangular node borders with edge-routing=\"floating\" (credited to React Flow and Ink & Switch Keyhive).",
+    "entry": "floating-edges/index.html"
+  },
+  {
+    "slug": "designer",
+    "title": "Inspector Designer",
+    "category": "Tools & Editors",
+    "difficulty": "advanced",
+    "tags": ["editor", "inspector", "json", "palette", "responsive"],
+    "description": "A full-featured dual-pane authoring tool with a drag-and-drop palette, property inspector, and live two-way JSON sync.",
+    "entry": "designer/index.html"
+  },
+  {
+    "slug": "designer-resizer",
+    "title": "Node Resizer & Toolbar",
+    "category": "Tools & Editors",
+    "difficulty": "intermediate",
+    "tags": ["resizer", "toolbar", "selection", "editor"],
+    "description": "Interactive node manipulation with drag-to-resize handles and contextual action toolbars on selection.",
+    "entry": "designer/resizer.html"
+  },
+  {
+    "slug": "schema-node",
+    "title": "Schema-Driven Node",
+    "category": "Tools & Editors",
+    "difficulty": "advanced",
+    "tags": ["json-schema", "custom-nodes", "breadboard", "simulation"],
+    "description": "A Breadboard-compatible node that auto-generates its UI from JSON Schema and runs a live simulated flow.",
+    "entry": "schema-node/index.html"
+  }
+]

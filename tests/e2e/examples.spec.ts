@@ -2804,4 +2804,86 @@ test.describe('Deep behavioral & regression tests', () => {
 
     assertClean();
   });
+
+  test('examples gallery renders all manifest cards with working filters, search, and responsive layout', async ({
+    page,
+  }) => {
+    const assertClean = attachInvariants(page);
+
+    // Desktop viewport (1280px)
+    await page.setViewportSize({width: 1280, height: 800});
+    await page.goto('/examples/index.html');
+
+    const cards = page.locator('#examples-grid .example-card');
+    await expect(cards).toHaveCount(26);
+    await expect(page.locator('#examples-status')).toContainText(
+      'Showing 26 of 26 examples',
+    );
+    await expect(
+      page.locator('a.example-card-link[href="keyhive-inspector/index.html"]'),
+    ).toBeVisible();
+    await expect(
+      page.locator('a.example-card-link[href="designer/resizer.html"]'),
+    ).toBeVisible();
+
+    // No horizontal overflow at 1280px
+    const desktopOverflow = await page.evaluate(
+      () =>
+        document.documentElement.scrollWidth -
+        document.documentElement.clientWidth,
+    );
+    expect(desktopOverflow).toBeLessThanOrEqual(1);
+
+    // Category filter
+    await page.locator('button[data-category="Tools & Editors"]').click();
+    await expect(
+      page.locator('#examples-grid .example-card:not([hidden])'),
+    ).toHaveCount(3);
+    await expect(page.locator('#examples-status')).toContainText(
+      'Showing 3 of 26 examples',
+    );
+
+    // Combine with difficulty filter
+    await page.locator('button[data-difficulty="intermediate"]').click();
+    await expect(
+      page.locator('#examples-grid .example-card:not([hidden])'),
+    ).toHaveCount(1);
+    await expect(
+      page.locator('a.example-card-link[href="designer/resizer.html"]'),
+    ).toBeVisible();
+
+    // Reset filters
+    await page.locator('#examples-reset-inline').click();
+    await expect(
+      page.locator('#examples-grid .example-card:not([hidden])'),
+    ).toHaveCount(26);
+
+    // Search filter
+    await page.locator('#examples-search').fill('hover inspector');
+    await expect(
+      page.locator('#examples-grid .example-card:not([hidden])'),
+    ).toHaveCount(1);
+    await expect(
+      page.locator('a.example-card-link[href="keyhive-inspector/index.html"]'),
+    ).toBeVisible();
+
+    // Empty state
+    await page.locator('#examples-search').fill('nonexistent-xyz-term');
+    await expect(page.locator('#examples-empty')).toBeVisible();
+    await page.locator('#examples-reset-empty').click();
+    await expect(
+      page.locator('#examples-grid .example-card:not([hidden])'),
+    ).toHaveCount(26);
+
+    // Mobile viewport (390px) — zero horizontal overflow
+    await page.setViewportSize({width: 390, height: 844});
+    const mobileOverflow = await page.evaluate(
+      () =>
+        document.documentElement.scrollWidth -
+        document.documentElement.clientWidth,
+    );
+    expect(mobileOverflow).toBeLessThanOrEqual(1);
+
+    assertClean();
+  });
 });
