@@ -1,0 +1,76 @@
+/* Shared base layout, typography, border, and surface tokens for LitFlow examples.
+ * Aligned with docs/src/public/style.css and WCAG 2.2 AA contrast targets.
+ */
+:root {
+  --example-primary: #6750a4;
+  --example-primary-hover: #4f378b;
+  --example-surface: #fefefe;
+  --example-surface-header: #f3edf7;
+  --example-surface-control: #ffffff;
+  --example-surface-control-hover: #eae2f2;
+  --example-border: #e0e0e0;
+  --example-border-strong: #c4bdd0;
+  --example-text: #212121;
+  --example-text-muted: #52525b;
+  --example-font-family: system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI',
+    Roboto, sans-serif;
+  --example-focus-ring: #6750a4;
+  --example-shell-height: 46px;
+}
+
+html,
+body {
+  margin: 0;
+  padding: 0;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  font-family: var(--example-font-family);
+  color: var(--example-text);
+  background-color: var(--example-surface);
+}
+
+#app {
+  width: 100vw;
+  height: 100vh;
+  display: flex;
+  flex-direction: column;
+}
+
+.flow-container {
+  flex: 1;
+  min-height: 0;
+  position: relative;
+}
+
+litflow-example-shell {
+  display: block;
+  flex-shrink: 0;
+  z-index: 30;
+}
+
+body.embedded litflow-example-shell {
+  display: none;
+}
+
+/* Consistent baseline for secondary example-specific control bars */
+.toolbar {
+  padding: 8px 14px;
+  background: var(--example-surface);
+  border-bottom: 1px solid var(--example-border);
+  font-family: var(--example-font-family);
+  color: var(--example-text);
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  z-index: 20;
+  box-sizing: border-box;
+}
+
+@media (max-width: 768px) {
+  .toolbar {
+    padding: 8px 12px;
+    gap: 8px;
+  }
+}

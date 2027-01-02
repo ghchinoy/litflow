@@ -4,55 +4,23 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>Subgraph Isolation API - LitFlow</title>
+    <link rel="icon" href="../shared/favicon.svg" type="image/svg+xml" />
+    <link rel="stylesheet" href="../shared/example-base.css" />
     <link rel="stylesheet" href="../shared-ui.css" />
     <style>
-      body, html {
-        margin: 0;
-        padding: 0;
-        width: 100%;
-        height: 100%;
-        overflow: hidden;
-        font-family: sans-serif;
-      }
-      #app {
-        width: 100vw;
-        height: 100vh;
-        display: flex;
-        flex-direction: column;
-      }
-      .toolbar {
-        padding: 10px;
-        background: #fff;
-        border-bottom: 1px solid #ccc;
-        display: flex;
-        gap: 10px;
-        z-index: 20;
-        align-items: center;
-        flex-wrap: wrap;
-      }
-      .flow-container {
-        flex-grow: 1;
-        position: relative;
-      }
-      .back-link {
-        display: flex;
-        align-items: center;
-        text-decoration: none;
-        color: #333;
-        font-size: 14px;
-        font-weight: bold;
-        padding: 0 10px;
-      }
       button {
-        padding: 6px 12px;
+        padding: 4px 10px;
         cursor: pointer;
-        background: #eee;
-        border: 1px solid #ccc;
-        border-radius: 4px;
-        font-size: 13px;
+        background: var(--example-surface-control);
+        color: var(--example-text);
+        border: 1px solid var(--example-border-strong);
+        border-radius: 6px;
+        font-family: inherit;
+        font-size: 12px;
+        font-weight: 500;
       }
       button:hover {
-        background: #e0e0e0;
+        background: var(--example-surface-control-hover);
       }
       button.primary {
         background: var(--example-btn-primary-bg);
@@ -63,16 +31,16 @@
         background: var(--example-btn-primary-hover-bg);
       }
     </style>
+    <script type="module" src="../shared/example-shell.js"></script>
   </head>
   <body>
     <div id="app">
-      <div class="toolbar">
-        <a href="../index.html" class="back-link">← Back to Examples</a>
-        <button id="isolate-start">Isolate from Start</button>
-        <button id="isolate-process">Isolate from Process B</button>
-        <button id="isolate-end">Isolate Upstream from End</button>
-        <button id="clear" class="primary">Clear Isolation</button>
-      </div>
+      <litflow-example-shell>
+        <button slot="controls" id="isolate-start">Isolate from Start</button>
+        <button slot="controls" id="isolate-process">Isolate from Process B</button>
+        <button slot="controls" id="isolate-end">Isolate Upstream from End</button>
+        <button slot="controls" id="clear" class="primary">Clear Isolation</button>
+      </litflow-example-shell>
       <div class="flow-container">
         <lit-flow id="my-flow" layout-enabled auto-fit show-controls></lit-flow>
       </div>
