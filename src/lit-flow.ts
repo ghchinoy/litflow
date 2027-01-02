@@ -11,7 +11,7 @@ import {styleMap, type StyleInfo} from 'lit/directives/style-map.js';
 import {repeat} from 'lit/directives/repeat.js';
 import {ref} from 'lit/directives/ref.js';
 import {customElement, property, query, state} from 'lit/decorators.js';
-import {SignalWatcher} from '@lit-labs/signals';
+import {Signal, SignalWatcher} from '@lit-labs/signals';
 import {
   XYPanZoom,
   XYDrag,
@@ -22,6 +22,8 @@ import {
   type PanZoomInstance,
   type XYDragInstance,
   type Viewport,
+  type Transform,
+  type ConnectionInProgress,
   type NodeBase,
   type InternalNodeBase,
   type EdgeBase,
@@ -951,6 +953,24 @@ export class LitFlow extends (
   @query('.xyflow__node-toolbars')
   private _nodeToolbarsContainer?: HTMLElement;
 
+  @query('.xyflow__connection-layer')
+  private _connectionLayerEl?: SVGGElement;
+
+  @query('.xyflow__selection-layer')
+  private _selectionEl?: HTMLElement;
+
+  private _connectionPathEl: SVGPathElement | null = null;
+  private _connectionBadgeEl: SVGGElement | null = null;
+  private _connectionBadgeCircleEl: SVGCircleElement | null = null;
+  private _connectionBadgeTextEl: SVGTextElement | null = null;
+  private _connectionOverlayVisible = false;
+  private _connectionWatcher?: Signal.subtle.Watcher;
+  private _connectionSyncPending = false;
+  private _lastSyncedConnection: ConnectionInProgress | null = null;
+  private _lastSyncedTransform: Transform | null = null;
+  private _selectionOverlayVisible = false;
+  private _selectionPointerId: number | null = null;
+
   private _nodeToolbars = new Set<LitNodeToolbar>();
   private _resizerSnapshot: {nodes: NodeBase[]; edges: EdgeBase[]} | null =
     null;
@@ -1268,7 +1288,6 @@ export class LitFlow extends (
   @state()
   private _isMeasuring = false;
 
-  @state()
   private _selectionRect: {
     x: number;
     y: number;
@@ -1988,6 +2007,7 @@ export class LitFlow extends (
         String(val.zoom || 1),
       );
     }
+    this._syncConnectionOverlay();
     this._updateNodeToolbars();
   }
 
@@ -2012,6 +2032,7 @@ export class LitFlow extends (
 
   connectedCallback() {
     super.connectedCallback();
+    this._setupConnectionWatcher();
     this.addEventListener('palette-add-node', this._boundOnPaletteAddNode);
     window.addEventListener('keydown', this._boundOnWindowKeyDown);
     window.addEventListener('keyup', this._boundOnWindowKeyUp);
@@ -2049,7 +2070,21 @@ export class LitFlow extends (
 
   disconnectedCallback() {
     super.disconnectedCallback();
+    this._teardownConnectionWatcher();
     this._cancelPendingLayout();
+    if (this._selectionStart || this._selectionRect) {
+      if (this._selectionPointerId !== null && this._renderer) {
+        try {
+          this._renderer.releasePointerCapture(this._selectionPointerId);
+        } catch {
+          // Ignore if pointer capture is not active (e.g. synthetic events or jsdom)
+        }
+      }
+      this._selectionPointerId = null;
+      this._selectionStart = null;
+      this._selectionRect = null;
+      this._syncSelectionOverlay();
+    }
     this.removeEventListener('palette-add-node', this._boundOnPaletteAddNode);
     window.removeEventListener('keydown', this._boundOnWindowKeyDown);
     window.removeEventListener('keyup', this._boundOnWindowKeyUp);
@@ -2191,6 +2226,7 @@ export class LitFlow extends (
   private _updateConnectionInProgress(conn: any) {
     if (conn?.inProgress) {
       this._state.connectionInProgress.set(conn);
+      this._syncConnectionOverlay();
       const validity =
         conn.isValid === true ? true : conn.isValid === false ? false : null;
       if (validity !== this._lastAnnouncedConnectionValidity) {
@@ -2208,6 +2244,7 @@ export class LitFlow extends (
 
   private _clearConnectionInProgress() {
     this._state.connectionInProgress.set(null);
+    this._syncConnectionOverlay();
     this._lastAnnouncedConnectionValidity = null;
   }
 
@@ -3883,6 +3920,20 @@ export class LitFlow extends (
 
       this._syncSlottedBackgrounds();
     }
+
+    if (this._connectionLayerEl) {
+      this._connectionPathEl =
+        this._connectionLayerEl.querySelector<SVGPathElement>('path');
+      this._connectionBadgeEl =
+        this._connectionLayerEl.querySelector<SVGGElement>('g');
+      this._connectionBadgeCircleEl =
+        this._connectionBadgeEl?.querySelector<SVGCircleElement>('circle') ??
+        null;
+      this._connectionBadgeTextEl =
+        this._connectionBadgeEl?.querySelector<SVGTextElement>('text') ?? null;
+    }
+    this._syncConnectionOverlay();
+    this._syncSelectionOverlay();
   }
 
   private _syncSlottedBackgrounds() {
@@ -5434,21 +5485,28 @@ export class LitFlow extends (
       !this._panActivationKeyPressed
     ) {
       const rect = this._renderer!.getBoundingClientRect();
-      this._selectionStart = {
-        x: e.clientX - rect.left,
-        y: e.clientY - rect.top,
-      };
+      const startX = e.clientX - rect.left;
+      const startY = e.clientY - rect.top;
+      this._selectionStart = {x: startX, y: startY};
       this._selectionRect = {
-        x: this._selectionStart.x,
-        y: this._selectionStart.y,
+        x: startX,
+        y: startY,
         width: 0,
         height: 0,
       };
+      this._selectionPointerId = e.pointerId;
+      this._syncSelectionOverlay();
 
       // Disable panning while selecting
       this._updatePanZoom(true);
 
-      this._renderer!.setPointerCapture(e.pointerId);
+      if (typeof this._renderer!.setPointerCapture === 'function') {
+        try {
+          this._renderer!.setPointerCapture(e.pointerId);
+        } catch {
+          // Ignore if pointer capture cannot be acquired (e.g. synthetic events)
+        }
+      }
 
       // Prevent D3 from starting a pan
       e.stopImmediatePropagation();
@@ -5466,7 +5524,15 @@ export class LitFlow extends (
       const width = Math.abs(this._selectionStart.x - currentX);
       const height = Math.abs(this._selectionStart.y - currentY);
 
-      this._selectionRect = {x, y, width, height};
+      if (this._selectionRect) {
+        this._selectionRect.x = x;
+        this._selectionRect.y = y;
+        this._selectionRect.width = width;
+        this._selectionRect.height = height;
+      } else {
+        this._selectionRect = {x, y, width, height};
+      }
+      this._syncSelectionOverlay();
 
       // Live selection
       this._performSelection(e.shiftKey || e.metaKey || e.ctrlKey);
@@ -5492,99 +5558,118 @@ export class LitFlow extends (
 
       this._selectionStart = null;
       this._selectionRect = null;
+      this._selectionPointerId = null;
+      this._syncSelectionOverlay();
 
       // Re-enable panning
       this._updatePanZoom(false);
 
-      if (this._renderer) {
-        this._renderer.releasePointerCapture(e.pointerId);
+      if (
+        this._renderer &&
+        typeof this._renderer.releasePointerCapture === 'function'
+      ) {
+        try {
+          this._renderer.releasePointerCapture(e.pointerId);
+        } catch {
+          // Ignore if pointer capture is not active
+        }
       }
     }
   }
 
+  private _commitMarqueeSelection(
+    nextNodes: NodeBase[] | null,
+    nextEdges: EdgeBase[] | null,
+  ) {
+    if (nextNodes) {
+      this._state.nodes.set(nextNodes);
+    }
+    if (nextEdges) {
+      this._state.edges.set(nextEdges);
+    }
+    this._notifyChange();
+    this.dispatchEvent(
+      new CustomEvent('selection-change', {
+        detail: {
+          nodes: this.nodes.filter((n) => n.selected),
+          edges: this.edges.filter((e) => e.selected),
+        },
+        bubbles: true,
+        composed: true,
+      }),
+    );
+  }
+
   private _performSelection(multi: boolean) {
-    if (!this._selectionRect) return;
+    const rect = this._selectionRect;
+    if (!rect) return;
 
-    const start = this.project({
-      x: this._selectionRect.x,
-      y: this._selectionRect.y,
-    });
-    const end = this.project({
-      x: this._selectionRect.x + this._selectionRect.width,
-      y: this._selectionRect.y + this._selectionRect.height,
-    });
+    const [tx, ty, zoom] = this._state.transform.get();
+    const startX = (rect.x - tx) / zoom;
+    const startY = (rect.y - ty) / zoom;
+    const endX = (rect.x + rect.width - tx) / zoom;
+    const endY = (rect.y + rect.height - ty) / zoom;
 
-    const selectionBox = {
-      x: Math.min(start.x, end.x),
-      y: Math.min(start.y, end.y),
-      width: Math.abs(start.x - end.x),
-      height: Math.abs(start.y - end.y),
-    };
+    const boxMinX = startX < endX ? startX : endX;
+    const boxMinY = startY < endY ? startY : endY;
+    const boxMaxX = startX > endX ? startX : endX;
+    const boxMaxY = startY > endY ? startY : endY;
+    const isFull = this.marqueeMode === 'full';
 
-    let nodesChanged = false;
-    const newNodes = this.nodes.map((node) => {
+    const nodes = this._state.nodes.get();
+    let nextNodes: NodeBase[] | null = null;
+    for (let i = 0; i < nodes.length; i++) {
+      const node = nodes[i];
       const internalNode = this._state.nodeLookup.get(node.id);
-      if (!internalNode) return node;
+      if (!internalNode) continue;
 
       const pos = internalNode.internals.positionAbsolute;
       const width = internalNode.measured.width || 0;
       const height = internalNode.measured.height || 0;
 
-      const isInside =
-        this.marqueeMode === 'full'
-          ? pos.x >= selectionBox.x &&
-            pos.y >= selectionBox.y &&
-            pos.x + width <= selectionBox.x + selectionBox.width &&
-            pos.y + height <= selectionBox.y + selectionBox.height
-          : pos.x <= selectionBox.x + selectionBox.width &&
-            pos.x + width >= selectionBox.x &&
-            pos.y <= selectionBox.y + selectionBox.height &&
-            pos.y + height >= selectionBox.y;
+      const isInside = isFull
+        ? pos.x >= boxMinX &&
+          pos.y >= boxMinY &&
+          pos.x + width <= boxMaxX &&
+          pos.y + height <= boxMaxY
+        : pos.x <= boxMaxX &&
+          pos.x + width >= boxMinX &&
+          pos.y <= boxMaxY &&
+          pos.y + height >= boxMinY;
 
-      const nextSelected = isInside || (multi && node.selected);
+      const nextSelected = isInside || (multi && !!node.selected);
 
       if (nextSelected !== !!node.selected) {
-        nodesChanged = true;
-        return {...node, selected: nextSelected};
+        if (!nextNodes) {
+          nextNodes = nodes.slice();
+        }
+        const updatedNode = {...node, selected: nextSelected};
+        nextNodes[i] = updatedNode;
+        this._userNodeMap.set(node.id, updatedNode);
+        internalNode.selected = nextSelected;
       }
-      return node;
-    });
-
-    if (nodesChanged) {
-      this.nodes = newNodes;
     }
 
-    // Select edges
-    let edgesChanged = false;
-    const nodeSelectionMap = new Map(newNodes.map((n) => [n.id, !!n.selected]));
-
-    const newEdges = this.edges.map((edge) => {
-      const sourceSelected = nodeSelectionMap.get(edge.source);
-      const targetSelected = nodeSelectionMap.get(edge.target);
+    const edges = this._state.edges.get();
+    let nextEdges: EdgeBase[] | null = null;
+    for (let i = 0; i < edges.length; i++) {
+      const edge = edges[i];
+      const sourceSelected = !!this._userNodeMap.get(edge.source)?.selected;
+      const targetSelected = !!this._userNodeMap.get(edge.target)?.selected;
 
       const isInside = sourceSelected && targetSelected;
-      const nextSelected = isInside || (multi && edge.selected);
+      const nextSelected = isInside || (multi && !!edge.selected);
 
       if (nextSelected !== !!edge.selected) {
-        edgesChanged = true;
-        return {...edge, selected: nextSelected};
+        if (!nextEdges) {
+          nextEdges = edges.slice();
+        }
+        nextEdges[i] = {...edge, selected: nextSelected};
       }
-      return edge;
-    });
-
-    if (edgesChanged) {
-      this.edges = newEdges;
     }
 
-    if (nodesChanged || edgesChanged) {
-      this.dispatchEvent(
-        new CustomEvent('selection-change', {
-          detail: {
-            nodes: this.nodes.filter((n) => n.selected),
-            edges: this.edges.filter((e) => e.selected),
-          },
-        }),
-      );
+    if (nextNodes || nextEdges) {
+      this._commitMarqueeSelection(nextNodes, nextEdges);
     }
   }
 
@@ -6732,12 +6817,76 @@ export class LitFlow extends (
     }
   }
 
-  private _renderConnectionLine(conn: any) {
-    if (!conn) return null;
+  private _setupConnectionWatcher() {
+    if (this._connectionWatcher) return;
+    const watcher = new Signal.subtle.Watcher(() => {
+      if (this._connectionSyncPending) return;
+      this._connectionSyncPending = true;
+      queueMicrotask(() => {
+        this._connectionSyncPending = false;
+        if (this._connectionWatcher !== watcher) return;
+        this._syncConnectionOverlay();
+        watcher.watch();
+      });
+    });
+    watcher.watch(this._state.connectionInProgress, this._state.transform);
+    this._connectionWatcher = watcher;
+  }
+
+  private _teardownConnectionWatcher() {
+    if (this._connectionWatcher) {
+      this._connectionWatcher.unwatch(
+        this._state.connectionInProgress,
+        this._state.transform,
+      );
+      this._connectionWatcher = undefined;
+    }
+    this._connectionSyncPending = false;
+    this._lastSyncedConnection = null;
+    this._lastSyncedTransform = null;
+  }
+
+  private _syncConnectionOverlay() {
+    const layer = this._connectionLayerEl;
+    const pathEl = this._connectionPathEl;
+    if (!layer || !pathEl) return;
+
+    const [conn, transform] = Signal.subtle.untrack(() => [
+      this._state.connectionInProgress.get() as any,
+      this._state.transform.get(),
+    ]);
+
+    if (!conn) {
+      this._lastSyncedConnection = null;
+      this._lastSyncedTransform = transform;
+      if (this._connectionOverlayVisible) {
+        layer.classList.remove('xyflow__connection');
+        layer.removeAttribute('data-connection-state');
+        layer.style.display = 'none';
+        pathEl.classList.remove('xyflow__connection-path');
+        pathEl.removeAttribute('d');
+        if (this._connectionBadgeEl) {
+          this._connectionBadgeEl.classList.remove('xyflow__connection-badge');
+          this._connectionBadgeEl.style.display = 'none';
+        }
+        this._connectionOverlayVisible = false;
+      }
+      return;
+    }
+
+    if (
+      this._connectionOverlayVisible &&
+      conn === this._lastSyncedConnection &&
+      transform === this._lastSyncedTransform
+    ) {
+      return;
+    }
+    this._lastSyncedConnection = conn;
+    this._lastSyncedTransform = transform;
 
     // XYHandle reports `conn.from` in flow coordinates and `conn.to` in container
     // pixel coordinates; convert `conn.to` into flow space to match `.xyflow__viewport`.
-    const to = pointToRendererPoint(conn.to, this._state.transform.get());
+    const to = pointToRendererPoint(conn.to, transform);
 
     const [path] = getBezierPath({
       sourceX: conn.from.x,
@@ -6780,44 +6929,57 @@ export class LitFlow extends (
           ? to.y + badgeOffset
           : to.y;
 
-    return svg`
-      <g class="xyflow__connection" data-connection-state="${connectionState}">
-        <path
-          class="xyflow__connection-path"
-          d="${path}"
-          fill="none"
-          stroke="${strokeColor}"
-          stroke-width="${strokeWidth}"
-          stroke-dasharray="${strokeDasharray}"
-        />
-        ${
-          badgeGlyph
-            ? svg`
-              <g
-                class="xyflow__connection-badge"
-                aria-hidden="true"
-                pointer-events="none"
-                transform="translate(${badgeX}, ${badgeY})"
-              >
-                <circle
-                  r="9"
-                  fill="${strokeColor}"
-                  stroke="var(--md-sys-color-surface, #fefbff)"
-                  stroke-width="1.5"
-                />
-                <text
-                  text-anchor="middle"
-                  dominant-baseline="central"
-                  font-size="11"
-                  font-weight="700"
-                  fill="${badgeTextFill}"
-                >${badgeGlyph}</text>
-              </g>
-            `
-            : ''
+    if (!this._connectionOverlayVisible) {
+      layer.classList.add('xyflow__connection');
+      layer.style.display = '';
+      pathEl.classList.add('xyflow__connection-path');
+      this._connectionOverlayVisible = true;
+    }
+
+    layer.setAttribute('data-connection-state', connectionState);
+    pathEl.setAttribute('d', path);
+    pathEl.setAttribute('stroke', strokeColor);
+    pathEl.setAttribute('stroke-width', strokeWidth);
+    pathEl.setAttribute('stroke-dasharray', strokeDasharray);
+
+    const badgeEl = this._connectionBadgeEl;
+    if (badgeEl) {
+      if (badgeGlyph) {
+        badgeEl.classList.add('xyflow__connection-badge');
+        badgeEl.style.display = '';
+        badgeEl.setAttribute('transform', `translate(${badgeX}, ${badgeY})`);
+        this._connectionBadgeCircleEl?.setAttribute('fill', strokeColor);
+        if (this._connectionBadgeTextEl) {
+          this._connectionBadgeTextEl.setAttribute('fill', badgeTextFill);
+          this._connectionBadgeTextEl.textContent = badgeGlyph;
         }
-      </g>
-    `;
+      } else {
+        badgeEl.classList.remove('xyflow__connection-badge');
+        badgeEl.style.display = 'none';
+      }
+    }
+  }
+
+  private _syncSelectionOverlay() {
+    const el = this._selectionEl;
+    if (!el) return;
+    const rect = this._selectionRect;
+    if (!rect) {
+      if (this._selectionOverlayVisible) {
+        el.classList.remove('xyflow__selection');
+        el.style.display = 'none';
+        this._selectionOverlayVisible = false;
+      }
+      return;
+    }
+    if (!this._selectionOverlayVisible) {
+      el.classList.add('xyflow__selection');
+      el.style.display = '';
+      this._selectionOverlayVisible = true;
+    }
+    el.style.transform = `translate(${rect.x}px, ${rect.y}px)`;
+    el.style.width = `${rect.width}px`;
+    el.style.height = `${rect.height}px`;
   }
 
   private _parseCssInset(value: string): number {
@@ -7425,7 +7587,6 @@ export class LitFlow extends (
   }
 
   render() {
-    const connectionInProgress = this._state.connectionInProgress.get();
     const visibleNodes = this.nodes.filter(
       (n) => !this._hiddenNodeIds.has(n.id),
     );
@@ -7762,7 +7923,26 @@ export class LitFlow extends (
                 (item) => item.edge.id,
                 (item) => item.svgGroup,
               )}
-              ${this._renderConnectionLine(connectionInProgress)}
+              <g class="xyflow__connection-layer" style="display: none;">
+                <path fill="none" />
+                <g
+                  aria-hidden="true"
+                  pointer-events="none"
+                  style="display: none;"
+                >
+                  <circle
+                    r="9"
+                    stroke="var(--md-sys-color-surface, #fefbff)"
+                    stroke-width="1.5"
+                  />
+                  <text
+                    text-anchor="middle"
+                    dominant-baseline="central"
+                    font-size="11"
+                    font-weight="700"
+                  ></text>
+                </g>
+              </g>
             </svg>
             <div class="xyflow__edgelabel-renderer">
               ${repeat(
@@ -7792,20 +7972,10 @@ export class LitFlow extends (
             </div>
           </div>
           <div class="xyflow__node-toolbars"></div>
-          ${
-            this._selectionRect
-              ? html`
-                  <div
-                    class="xyflow__selection"
-                    style="transform: translate(${this._selectionRect.x}px, ${
-                      this._selectionRect.y
-                    }px); width: ${
-                      this._selectionRect.width
-                    }px; height: ${this._selectionRect.height}px;"
-                  ></div>
-                `
-              : ''
-          }
+          <div
+            class="xyflow__selection-layer"
+            style="display: none; pointer-events: none;"
+          ></div>
         </div>
         ${
           showSelectionToolbar

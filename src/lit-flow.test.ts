@@ -8585,3 +8585,336 @@ describe('Declarative Emphasis Sets and Non-Destructive Focus Modes', () => {
     expect(flow.nodes[1].data.label).toBe('Declarative Two');
   });
 });
+
+describe('Imperative overlay updates and zero-allocation marquee selection', () => {
+  afterEach(() => {
+    document.body.innerHTML = '';
+  });
+
+  test('connection drag moves and viewport auto-pan trigger 0 LitFlow.render() calls while updating .xyflow__connection-path', async () => {
+    const flow = await fixture<LitFlow>(html`<lit-flow></lit-flow>`);
+    flow.nodes = [
+      {
+        id: '1',
+        type: 'input',
+        position: {x: 40, y: 40},
+        measured: {width: 120, height: 40},
+        data: {label: 'Source'},
+      },
+      {
+        id: '2',
+        type: 'output',
+        position: {x: 320, y: 160},
+        measured: {width: 120, height: 40},
+        data: {label: 'Target'},
+      },
+    ];
+    await flow.updateComplete;
+
+    const renderSpy = vi.spyOn(flow, 'render');
+
+    // Simulate 10 pointer moves during an active connection preview
+    for (let i = 1; i <= 10; i++) {
+      (flow as any)._updateConnectionInProgress({
+        inProgress: true,
+        isValid: null,
+        from: {x: 100, y: 80},
+        fromPosition: Position.Bottom,
+        to: {x: 100 + i * 20, y: 80 + i * 12},
+        toPosition: Position.Top,
+      });
+      await flow.updateComplete;
+    }
+
+    const path = flow.shadowRoot?.querySelector(
+      '.xyflow__connection-path',
+    ) as SVGPathElement | null;
+    expect(path).not.toBeNull();
+    expect(path?.getAttribute('d')).toMatch(/300[,\s]+200$/);
+    expect(path?.getAttribute('stroke')).toContain('--md-sys-color-outline');
+    expect(renderSpy).toHaveBeenCalledTimes(0);
+
+    // Viewport pan/zoom during active connection drag updates flow-space endpoint with 0 renders
+    flow.viewport = {x: 100, y: 40, zoom: 2};
+    await flow.updateComplete;
+    // (300 - 100) / 2 = 100, (200 - 40) / 2 = 80
+    expect(path?.getAttribute('d')).toMatch(/100[,\s]+80$/);
+    expect(renderSpy).toHaveBeenCalledTimes(0);
+
+    // Cancelling connection hides the overlay with 0 renders
+    (flow as any)._clearConnectionInProgress();
+    await flow.updateComplete;
+    expect(
+      flow.shadowRoot?.querySelector('.xyflow__connection-path'),
+    ).toBeNull();
+    expect(renderSpy).toHaveBeenCalledTimes(0);
+
+    // Direct signal writes update the overlay via the signal watcher with 0 renders
+    (flow as any)._state.transform.set([0, 0, 1]);
+    (flow as any)._state.connectionInProgress.set({
+      inProgress: true,
+      isValid: true,
+      from: {x: 10, y: 20},
+      fromPosition: Position.Right,
+      to: {x: 210, y: 120},
+      toPosition: Position.Left,
+    });
+    await flow.updateComplete;
+    const watchedPath = flow.shadowRoot?.querySelector(
+      '.xyflow__connection-path',
+    );
+    expect(watchedPath).not.toBeNull();
+    expect(watchedPath?.getAttribute('d')).toMatch(/210[,\s]+120$/);
+    expect(watchedPath?.getAttribute('stroke')).toContain(
+      '--lit-flow-connection-valid',
+    );
+    expect(renderSpy).toHaveBeenCalledTimes(0);
+
+    // Disconnecting cleans up the watcher
+    flow.remove();
+    expect((flow as any)._connectionWatcher).toBeUndefined();
+  });
+
+  test('empty-space marquee drag triggers 0 LitFlow.render() calls while updating .xyflow__selection and cleans up on pointer up and disconnect', async () => {
+    const flow = await fixture<LitFlow>(
+      html`<lit-flow selection-mode="select"></lit-flow>`,
+    );
+    flow.nodes = [
+      {
+        id: '1',
+        position: {x: 400, y: 400},
+        measured: {width: 120, height: 50},
+        data: {label: 'Far Node'},
+      },
+    ];
+    await flow.updateComplete;
+
+    const renderer = flow.shadowRoot?.querySelector(
+      '.xyflow__renderer',
+    ) as HTMLElement;
+    vi.spyOn(renderer, 'getBoundingClientRect').mockReturnValue({
+      left: 0,
+      top: 0,
+      right: 800,
+      bottom: 600,
+      width: 800,
+      height: 600,
+      x: 0,
+      y: 0,
+      toJSON: () => ({}),
+    });
+    const setCaptureSpy = vi.fn();
+    const releaseCaptureSpy = vi.fn();
+    renderer.setPointerCapture = setCaptureSpy;
+    renderer.releasePointerCapture = releaseCaptureSpy;
+
+    const renderSpy = vi.spyOn(flow, 'render');
+    const onSelectionChange = vi.fn();
+    const onChange = vi.fn();
+    flow.addEventListener('selection-change', onSelectionChange);
+    flow.addEventListener('change', onChange);
+
+    renderer.dispatchEvent(
+      new MouseEvent('pointerdown', {
+        bubbles: true,
+        composed: true,
+        button: 0,
+        clientX: 20,
+        clientY: 20,
+      }),
+    );
+    for (let i = 1; i <= 10; i++) {
+      renderer.dispatchEvent(
+        new MouseEvent('pointermove', {
+          bubbles: true,
+          composed: true,
+          button: 0,
+          clientX: 20 + i * 10,
+          clientY: 20 + i * 8,
+        }),
+      );
+      await flow.updateComplete;
+    }
+
+    const selBox = flow.shadowRoot?.querySelector(
+      '.xyflow__selection',
+    ) as HTMLElement | null;
+    expect(selBox).not.toBeNull();
+    expect(selBox?.style.transform).toBe('translate(20px, 20px)');
+    expect(selBox?.style.width).toBe('100px');
+    expect(selBox?.style.height).toBe('80px');
+    expect(renderSpy).toHaveBeenCalledTimes(0);
+    expect(onSelectionChange).not.toHaveBeenCalled();
+    expect(onChange).not.toHaveBeenCalled();
+    expect(setCaptureSpy).toHaveBeenCalledTimes(1);
+
+    renderer.dispatchEvent(
+      new MouseEvent('pointerup', {
+        bubbles: true,
+        composed: true,
+        button: 0,
+        clientX: 120,
+        clientY: 100,
+      }),
+    );
+    await flow.updateComplete;
+
+    expect(flow.shadowRoot?.querySelector('.xyflow__selection')).toBeNull();
+    expect(releaseCaptureSpy).toHaveBeenCalledTimes(1);
+    expect(renderSpy).toHaveBeenCalledTimes(0);
+
+    // Start another drag and disconnect mid-drag: pointer capture and overlay must clean up
+    renderer.dispatchEvent(
+      new MouseEvent('pointerdown', {
+        bubbles: true,
+        composed: true,
+        button: 0,
+        clientX: 10,
+        clientY: 10,
+      }),
+    );
+    expect(flow.shadowRoot?.querySelector('.xyflow__selection')).not.toBeNull();
+    flow.remove();
+    expect(releaseCaptureSpy).toHaveBeenCalledTimes(2);
+    expect(flow.shadowRoot?.querySelector('.xyflow__selection')).toBeNull();
+  });
+
+  test('marquee sweep emits selection-change only when selected set changes and never calls _setupDrags()', async () => {
+    const flow = await fixture<LitFlow>(
+      html`<lit-flow selection-mode="select"></lit-flow>`,
+    );
+    flow.nodes = [
+      {
+        id: '1',
+        position: {x: 50, y: 50},
+        measured: {width: 100, height: 40},
+        data: {label: 'One'},
+      },
+      {
+        id: '2',
+        position: {x: 200, y: 50},
+        measured: {width: 100, height: 40},
+        data: {label: 'Two'},
+      },
+      {
+        id: '3',
+        position: {x: 500, y: 400},
+        measured: {width: 100, height: 40},
+        data: {label: 'Three'},
+      },
+    ];
+    flow.edges = [{id: 'e1-2', source: '1', target: '2'}];
+    await flow.updateComplete;
+
+    const renderer = flow.shadowRoot?.querySelector(
+      '.xyflow__renderer',
+    ) as HTMLElement;
+    vi.spyOn(renderer, 'getBoundingClientRect').mockReturnValue({
+      left: 0,
+      top: 0,
+      right: 800,
+      bottom: 600,
+      width: 800,
+      height: 600,
+      x: 0,
+      y: 0,
+      toJSON: () => ({}),
+    });
+    renderer.setPointerCapture = vi.fn();
+    renderer.releasePointerCapture = vi.fn();
+
+    const setupDragsSpy = vi.spyOn(flow as any, '_setupDrags');
+    const selectionEvents: CustomEvent[] = [];
+    const changeEvents: CustomEvent[] = [];
+    flow.addEventListener('selection-change', (e) =>
+      selectionEvents.push(e as CustomEvent),
+    );
+    flow.addEventListener('change', (e) => changeEvents.push(e as CustomEvent));
+
+    // Start marquee at (40, 40)
+    renderer.dispatchEvent(
+      new MouseEvent('pointerdown', {
+        bubbles: true,
+        composed: true,
+        button: 0,
+        clientX: 40,
+        clientY: 40,
+      }),
+    );
+
+    // Move inside node 1 -> selects node 1 (1st selection-change)
+    renderer.dispatchEvent(
+      new MouseEvent('pointermove', {
+        bubbles: true,
+        composed: true,
+        button: 0,
+        clientX: 80,
+        clientY: 70,
+      }),
+    );
+    await flow.updateComplete;
+    expect(selectionEvents).toHaveLength(1);
+    expect(changeEvents).toHaveLength(1);
+    expect(selectionEvents[0].detail.nodes.map((n: any) => n.id)).toEqual([
+      '1',
+    ]);
+    expect(selectionEvents[0].detail.edges).toEqual([]);
+
+    // Move slightly further while still only intersecting node 1 -> no new events
+    renderer.dispatchEvent(
+      new MouseEvent('pointermove', {
+        bubbles: true,
+        composed: true,
+        button: 0,
+        clientX: 120,
+        clientY: 85,
+      }),
+    );
+    await flow.updateComplete;
+    expect(selectionEvents).toHaveLength(1);
+    expect(changeEvents).toHaveLength(1);
+
+    // Expand over node 2 as well -> selects node 1, node 2, and edge e1-2 (2nd selection-change)
+    renderer.dispatchEvent(
+      new MouseEvent('pointermove', {
+        bubbles: true,
+        composed: true,
+        button: 0,
+        clientX: 260,
+        clientY: 110,
+      }),
+    );
+    await flow.updateComplete;
+    expect(selectionEvents).toHaveLength(2);
+    expect(changeEvents).toHaveLength(2);
+    expect(selectionEvents[1].detail.nodes.map((n: any) => n.id)).toEqual([
+      '1',
+      '2',
+    ]);
+    expect(selectionEvents[1].detail.edges.map((e: any) => e.id)).toEqual([
+      'e1-2',
+    ]);
+
+    // Internal nodeLookup must reflect updated selection for subsequent multi-node drag
+    expect((flow as any)._state.nodeLookup.get('1')?.selected).toBe(true);
+    expect((flow as any)._state.nodeLookup.get('2')?.selected).toBe(true);
+    expect((flow as any)._state.nodeLookup.get('3')?.selected).toBeFalsy();
+
+    // Pointer up at same location -> no duplicate selection-change
+    renderer.dispatchEvent(
+      new MouseEvent('pointerup', {
+        bubbles: true,
+        composed: true,
+        button: 0,
+        clientX: 260,
+        clientY: 110,
+      }),
+    );
+    await flow.updateComplete;
+    expect(selectionEvents).toHaveLength(2);
+    expect(changeEvents).toHaveLength(2);
+
+    // _setupDrags() must NEVER have been invoked during marquee selection
+    expect(setupDragsSpy).not.toHaveBeenCalled();
+  });
+});
