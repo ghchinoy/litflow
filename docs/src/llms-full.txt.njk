@@ -1,0 +1,27 @@
+---
+permalink: /llms-full.txt
+eleventyExcludeFromCollections: true
+---
+# LitFlow Complete Documentation ({{ llms.name }} v{{ llms.version }})
+
+> {{ llms.description }}.
+> Index: {{ llms.siteUrl }}/llms.txt
+
+## Agent Skills
+
+{% for skill in llms.skills -%}
+- **{{ skill.name | safe }}** (`{{ skill.subpath | safe }}`): {{ skill.description | safe }}
+{% endfor %}
+{% for section in llms.sections %}
+---
+
+# Section: {{ section.label | safe }}
+{% for page in section.pages %}
+---
+
+## {{ page.title | safe }}
+Source: {{ page.url | safe }}
+
+{{ page.content | safe }}
+{% endfor %}
+{% endfor %}

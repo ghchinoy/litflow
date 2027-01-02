@@ -113,6 +113,58 @@ assert.ok(
   'examples/designer/index.html must retain its standalone importmap',
 );
 
+// 6. Verify llms.txt and llms-full.txt agent discovery outputs
+const llmsTxtPath = path.join(siteDir, 'llms.txt');
+const llmsFullPath = path.join(siteDir, 'llms-full.txt');
+assert.ok(fs.existsSync(llmsTxtPath), 'Expected docs/_site/llms.txt to exist');
+assert.ok(
+  fs.existsSync(llmsFullPath),
+  'Expected docs/_site/llms-full.txt to exist',
+);
+
+const llmsTxt = fs.readFileSync(llmsTxtPath, 'utf8');
+const llmsFull = fs.readFileSync(llmsFullPath, 'utf8');
+
+assert.ok(llmsTxt.trim().length > 200, 'llms.txt must be non-empty');
+assert.ok(
+  llmsFull.trim().length > llmsTxt.trim().length,
+  'llms-full.txt must contain fuller content than llms.txt',
+);
+assert.ok(
+  !llmsTxt.includes('{{') && !llmsTxt.includes('{%'),
+  'llms.txt must not contain unrendered template tags',
+);
+assert.ok(
+  !llmsFull.includes('{{') && !llmsFull.includes('{%'),
+  'llms-full.txt must not contain unrendered template tags',
+);
+
+for (const heading of [
+  '## Agent Skills',
+  '## Tutorials',
+  '## Guides',
+  '## Explanation',
+  '## Reference',
+  '## Examples',
+]) {
+  assert.ok(
+    llmsTxt.includes(heading),
+    `llms.txt must include section "${heading}"`,
+  );
+}
+assert.ok(
+  llmsTxt.includes('https://litflow.dev/llms-full.txt'),
+  'llms.txt must link to https://litflow.dev/llms-full.txt',
+);
+assert.ok(
+  llmsFull.includes('<lit-flow>'),
+  'llms-full.txt must contain unescaped <lit-flow> reference content',
+);
+assert.ok(
+  !llmsFull.includes('&lt;lit-flow&gt;'),
+  'llms-full.txt must not HTML-escape custom element tags',
+);
+
 console.log(
-  `✅ Verified ${allDocsHtml.length} docs pages (${OPTED_IN_PAGES.size} opted-in with LitFlow, ${allDocsHtml.length - OPTED_IN_PAGES.size} gated) and lazy Designer iframe.`,
+  `✅ Verified ${allDocsHtml.length} docs pages (${OPTED_IN_PAGES.size} opted-in with LitFlow, ${allDocsHtml.length - OPTED_IN_PAGES.size} gated), lazy Designer iframe, and llms.txt / llms-full.txt.`,
 );

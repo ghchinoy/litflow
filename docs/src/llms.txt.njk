@@ -1,0 +1,24 @@
+---
+permalink: /llms.txt
+eleventyExcludeFromCollections: true
+---
+# LitFlow ({{ llms.name }} v{{ llms.version }})
+
+> {{ llms.description }}. Built on `@xyflow/system`, Lit 3 WebComponents, `@lit-labs/signals`, Light DOM custom nodes, automatic layouts (Dagre, D3-Force, D3-Hierarchy), Material 3 theming, and `FlowDiagnostics`.
+
+## Full Reference
+
+- [llms-full.txt]({{ llms.siteUrl }}/llms-full.txt): Complete concatenated Markdown documentation from all Diataxis sections for single-fetch agent ingestion.
+
+## Agent Skills
+
+{% for skill in llms.skills -%}
+- [{{ skill.name }}]({{ skill.repoUrl | safe }}): {{ skill.description | safe }} (npm subpath: `{{ skill.subpath | safe }}`)
+{% endfor %}
+{% for section in llms.sections %}
+## {{ section.label | safe }}
+
+{% for page in section.pages -%}
+- [{{ page.title | safe }}]({{ page.url | safe }}): {{ page.summary | safe }}
+{% endfor -%}
+{% endfor %}
