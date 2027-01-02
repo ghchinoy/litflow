@@ -35,6 +35,8 @@ import {
   type FinalConnectionState,
   type HandleType,
   type IsValidConnection,
+  type XYResizerChange,
+  type XYResizerChildChange,
   adoptUserNodes,
   updateAbsolutePositions,
   clampPosition,
@@ -42,8 +44,10 @@ import {
   getNodeDimensions,
   getNodePositionWithOrigin,
   getNodesBounds as getSystemNodesBounds,
+  getNodeToolbarTransform,
   getViewportForBounds,
   getOverlappingArea,
+  infiniteExtent,
   isRectFullyOverlapped,
   isRectObject,
   nodeToRect,
@@ -59,6 +63,7 @@ import {
   snapPosition,
 } from '@xyflow/system';
 import type {LitMinimap} from './lit-minimap';
+import type {LitNodeToolbar} from './lit-node-toolbar';
 import {createInitialState, type FlowState} from './store';
 import {
   applyNodeChanges,
@@ -605,13 +610,21 @@ export class LitFlow extends (
           var(--lit-flow-node-output-accent, var(--md-sys-color-secondary));
       }
 
-      .xyflow__node lit-node-toolbar[slot='toolbar'] {
+      .xyflow__node-toolbars {
         position: absolute;
-        top: -45px;
-        left: 50%;
-        transform: translateX(-50%);
-        z-index: 100;
-        pointer-events: all;
+        top: 0;
+        left: 0;
+        width: 100%;
+        height: 100%;
+        pointer-events: none;
+        z-index: 5;
+        overflow: visible;
+      }
+
+      .xyflow__resize-control:focus-visible {
+        outline: 2px solid var(--md-sys-color-primary, #005ac1);
+        outline-offset: -2px;
+        border-radius: 4px;
       }
 
       .xyflow__node:active {
@@ -913,6 +926,13 @@ export class LitFlow extends (
 
   @query('.xyflow__viewport')
   _viewport?: HTMLElement;
+
+  @query('.xyflow__node-toolbars')
+  private _nodeToolbarsContainer?: HTMLElement;
+
+  private _nodeToolbars = new Set<LitNodeToolbar>();
+  private _resizerSnapshot: {nodes: NodeBase[]; edges: EdgeBase[]} | null =
+    null;
 
   private _panZoom?: PanZoomInstance;
 
@@ -1940,6 +1960,7 @@ export class LitFlow extends (
         String(val.zoom || 1),
       );
     }
+    this._updateNodeToolbars();
   }
 
   set viewport(val: Viewport) {
@@ -2019,6 +2040,7 @@ export class LitFlow extends (
     this._drags.clear();
     this._dragElements.clear();
     this._edgeElements.clear();
+    this._nodeToolbars.clear();
     this._minimapEl = null;
     this._diagnostics.clear();
   }
@@ -2128,6 +2150,7 @@ export class LitFlow extends (
       );
       this._graphVersion++;
       this._state.nodes.set([...this.nodes]);
+      this._updateNodeToolbars();
       this._notifyChange();
     }
   }
@@ -4062,6 +4085,8 @@ export class LitFlow extends (
       // Use a small delay to ensure rendering is stable
       setTimeout(() => this.fitView(), 100);
     }
+
+    this._updateNodeToolbars();
   }
 
   private _setupDrags() {
@@ -4173,6 +4198,7 @@ export class LitFlow extends (
                 isDragging,
               );
               this._updateIncidentEdges(affectedIds);
+              this._updateNodeToolbars();
 
               if (isDragging) {
                 this._updateMinimapNodes(affectedIds);
@@ -4214,9 +4240,17 @@ export class LitFlow extends (
           }),
         });
         this._drags.set(id, dragInstance);
-        dragInstance.update({domNode: nodeEl, nodeId: id});
+        dragInstance.update({
+          domNode: nodeEl,
+          nodeId: id,
+          noDragClassName: 'nodrag',
+        });
       } else if (prevEl !== nodeEl) {
-        dragInstance.update({domNode: nodeEl, nodeId: id});
+        dragInstance.update({
+          domNode: nodeEl,
+          nodeId: id,
+          noDragClassName: 'nodrag',
+        });
       }
     });
 
@@ -5991,9 +6025,292 @@ export class LitFlow extends (
     const affectedIds = this._updateDescendantPositions([nodeId]);
     this._updateIncidentEdges(affectedIds);
     this._updateMinimapNodes(affectedIds);
+    this._updateNodeToolbars();
     this._notifyChange();
 
     return {width: newWidth, height: newHeight};
+  }
+
+  /** @internal */
+  _getNodeToolbarsContainer(): HTMLElement | null {
+    return this._nodeToolbarsContainer ?? null;
+  }
+
+  /** @internal */
+  _registerNodeToolbar(toolbar: LitNodeToolbar) {
+    this._nodeToolbars.add(toolbar);
+  }
+
+  /** @internal */
+  _unregisterNodeToolbar(toolbar: LitNodeToolbar) {
+    this._nodeToolbars.delete(toolbar);
+  }
+
+  /** @internal */
+  _updateNodeToolbars() {
+    if (this._nodeToolbars.size === 0) return;
+
+    const [tx, ty, zoom] = this._state.transform.get();
+    const viewport: Viewport = {x: tx, y: ty, zoom: zoom || 1};
+    const selectedCount = this.nodes.filter(
+      (n) => !n.hidden && n.selected,
+    ).length;
+
+    for (const toolbar of Array.from(this._nodeToolbars)) {
+      if (!toolbar.isConnected) {
+        const portal = toolbar._getPortalElement();
+        portal?.remove();
+        this._nodeToolbars.delete(toolbar);
+        continue;
+      }
+
+      const portal = toolbar._ensurePortalMounted();
+      if (!portal) continue;
+
+      const targetIds = toolbar._getResolvedNodeIds();
+      const targetNodes = targetIds
+        .map((id) => this._state.nodeLookup.get(id))
+        .filter((n): n is InternalNodeBase => !!n && !n.hidden);
+
+      if (targetNodes.length === 0) {
+        portal.style.display = 'none';
+        portal.hidden = true;
+        continue;
+      }
+
+      const isActive =
+        typeof toolbar.isVisible === 'boolean'
+          ? toolbar.isVisible
+          : targetNodes.length === 1 &&
+            Boolean(targetNodes[0].selected) &&
+            selectedCount === 1;
+
+      if (!isActive) {
+        portal.style.display = 'none';
+        portal.hidden = true;
+        continue;
+      }
+
+      const nodeRect = getSystemNodesBounds(targetNodes, {
+        nodeLookup: this._state.nodeLookup,
+        nodeOrigin: this._state.nodeOrigin,
+      });
+
+      const transform = getNodeToolbarTransform(
+        nodeRect,
+        viewport,
+        toolbar.position || Position.Top,
+        typeof toolbar.offset === 'number' ? toolbar.offset : 10,
+        toolbar.align || 'center',
+      );
+
+      portal.hidden = false;
+      portal.style.display = 'flex';
+      portal.style.transform = transform;
+    }
+  }
+
+  /** @internal */
+  _getResizerStoreItems(nodeId: string) {
+    const node = this._state.nodeLookup.get(nodeId);
+    let nodeLookup = this._state.nodeLookup;
+
+    if (node) {
+      const domEl = this._dragElements.get(nodeId);
+      const userNode = this._userNodeMap.get(nodeId) as any;
+      const fallbackWidth =
+        node.measured.width ??
+        (typeof userNode?.width === 'number' ? userNode.width : undefined) ??
+        domEl?.offsetWidth ??
+        150;
+      const fallbackHeight =
+        node.measured.height ??
+        (typeof userNode?.height === 'number' ? userNode.height : undefined) ??
+        domEl?.offsetHeight ??
+        50;
+
+      if (!node.measured.width || !node.measured.height) {
+        node.measured = {
+          width: fallbackWidth || 150,
+          height: fallbackHeight || 50,
+        };
+      }
+
+      if (
+        !node.extent &&
+        this._state.nodeExtent &&
+        this._state.nodeExtent !== infiniteExtent
+      ) {
+        nodeLookup = new Map(this._state.nodeLookup);
+        nodeLookup.set(nodeId, {
+          ...node,
+          extent: this._state.nodeExtent,
+        });
+      }
+    }
+
+    return {
+      nodeLookup,
+      transform: this._state.transform.get(),
+      snapGrid: this.snapGrid,
+      snapToGrid: this.snapToGrid,
+      nodeOrigin: this._state.nodeOrigin,
+      paneDomNode: (this._renderer as HTMLDivElement | null) ?? null,
+    };
+  }
+
+  /** @internal */
+  _applyResizerChange(
+    nodeId: string,
+    change: XYResizerChange,
+    childChanges: XYResizerChildChange[],
+  ) {
+    const node = this._state.nodeLookup.get(nodeId);
+    if (!node) return;
+
+    if (
+      !this._resizerSnapshot &&
+      !this.disableHistory &&
+      this.historyLimit > 0
+    ) {
+      this._resizerSnapshot = this._captureSnapshot();
+    }
+
+    this._resizingNodeId = nodeId;
+
+    const userNode = this._userNodeMap.get(nodeId) as any;
+    const domEl = this._dragElements.get(nodeId);
+    const zoom = this._state.transform.get()[2] || 1;
+    const nodeChanges: NodeChange[] = [];
+
+    const nextWidth = change.width ?? node.measured.width ?? 150;
+    const nextHeight = change.height ?? node.measured.height ?? 50;
+
+    if (change.x !== undefined || change.y !== undefined) {
+      const nextPos = {
+        x: change.x ?? node.position.x,
+        y: change.y ?? node.position.y,
+      };
+      node.position = nextPos;
+      if (userNode) {
+        userNode.position = nextPos;
+      }
+
+      const parentPos = node.parentId
+        ? this._state.nodeLookup.get(node.parentId)?.internals.positionAbsolute
+        : undefined;
+      node.internals.positionAbsolute = {
+        x: nextPos.x + (parentPos?.x ?? 0),
+        y: nextPos.y + (parentPos?.y ?? 0),
+      };
+
+      if (domEl) {
+        domEl.style.transform = `translate(${node.internals.positionAbsolute.x}px, ${node.internals.positionAbsolute.y}px)`;
+      }
+
+      nodeChanges.push({
+        id: nodeId,
+        type: 'position',
+        position: nextPos,
+      });
+    }
+
+    if (change.width !== undefined || change.height !== undefined) {
+      node.measured = {width: nextWidth, height: nextHeight};
+      if (userNode) {
+        userNode.width = nextWidth;
+        userNode.height = nextHeight;
+        userNode.measured = node.measured;
+        if (!userNode.style) userNode.style = {};
+        userNode.style.width = `${nextWidth}px`;
+        userNode.style.height = `${nextHeight}px`;
+      }
+
+      if (domEl) {
+        domEl.style.width = `${nextWidth}px`;
+        domEl.style.height = `${nextHeight}px`;
+      }
+
+      nodeChanges.push({
+        id: nodeId,
+        type: 'dimensions',
+        dimensions: {width: nextWidth, height: nextHeight},
+        resizing: true,
+      });
+    }
+
+    for (const childChange of childChanges) {
+      const childInternal = this._state.nodeLookup.get(childChange.id);
+      const childUser = this._userNodeMap.get(childChange.id);
+      if (childInternal) {
+        childInternal.position = childChange.position;
+        if (childUser) {
+          childUser.position = childChange.position;
+        }
+        nodeChanges.push({
+          id: childChange.id,
+          type: 'position',
+          position: childChange.position,
+        });
+      }
+    }
+
+      if (domEl) {
+        this._measureNodeHandles(node, domEl, zoom);
+      }
+    }
+
+    const affectedIds = this._updateDescendantPositions([nodeId]);
+    this._updateIncidentEdges(affectedIds);
+    this._updateMinimapNodes(affectedIds);
+    this._updateNodeToolbars();
+    this._emitNodeChanges(nodeChanges);
+    this._notifyChange();
+  }
+
+  /** @internal */
+  _finishResizerChange(nodeId: string, finalChange: Required<XYResizerChange>) {
+    const node = this._state.nodeLookup.get(nodeId);
+    const domEl = this._dragElements.get(nodeId);
+    const zoom = this._state.transform.get()[2] || 1;
+
+    this._resizingNodeId = null;
+
+    if (this._resizerSnapshot) {
+      const snapshot = this._resizerSnapshot;
+      this._resizerSnapshot = null;
+      this._pushHistorySnapshot(snapshot);
+    }
+
+    if (node && domEl) {
+      this._measureNodeHandles(node, domEl, zoom);
+    }
+
+    const width = finalChange.width ?? node?.measured.width ?? 0;
+    const height = finalChange.height ?? node?.measured.height ?? 0;
+
+    this._graphVersion++;
+    this._state.nodes.set([...this.nodes]);
+    this._updateNodeToolbars();
+
+    this._emitNodeChanges([
+      {
+        id: nodeId,
+        type: 'dimensions',
+        dimensions: {width, height},
+        resizing: false,
+      },
+    ]);
+
+    this.dispatchEvent(
+      new CustomEvent('node-resize-end', {
+        detail: {
+          nodeId,
+          width,
+          height,
+        },
+      }),
+    );
   }
 
   private _onNodeResizeStart(e: CustomEvent) {
@@ -6028,6 +6345,7 @@ export class LitFlow extends (
         this._updateIncidentEdges(affectedIds);
         this._updateMinimapNodes(affectedIds);
       }
+      this._updateNodeToolbars();
     };
 
     const onPointerUp = () => {
@@ -6039,8 +6357,8 @@ export class LitFlow extends (
         this._measureNodeHandles(node, domEl, zoom);
       }
 
-      const finalWidth = node.measured.width || startWidth;
-      const finalHeight = node.measured.height || startHeight;
+      const finalWidth = node.measured.width ?? startWidth;
+      const finalHeight = node.measured.height ?? startHeight;
       this._expandParentBounds([nodeId]);
       updateAbsolutePositions(
         this._state.nodeLookup,
@@ -6053,6 +6371,16 @@ export class LitFlow extends (
 
       this._graphVersion++;
       this._state.nodes.set([...this.nodes]);
+      this._updateNodeToolbars();
+
+      this._emitNodeChanges([
+        {
+          id: nodeId,
+          type: 'dimensions',
+          dimensions: {width: finalWidth, height: finalHeight},
+          resizing: false,
+        },
+      ]);
 
       this.dispatchEvent(
         new CustomEvent('node-resize-end', {
@@ -6162,6 +6490,16 @@ export class LitFlow extends (
     }
     this._graphVersion++;
     this._state.nodes.set([...this.nodes]);
+    this._updateNodeToolbars();
+    this._emitNodeChanges([
+      {
+        id: nodeId,
+        type: 'dimensions',
+        dimensions: {width: newWidth, height: newHeight},
+        resizing: false,
+      },
+    ]);
+    this._notifyChange();
 
     this.dispatchEvent(
       new CustomEvent('node-resize-end', {
@@ -7329,6 +7667,7 @@ export class LitFlow extends (
               )}
             </div>
           </div>
+          <div class="xyflow__node-toolbars"></div>
           ${
             this._selectionRect
               ? html`

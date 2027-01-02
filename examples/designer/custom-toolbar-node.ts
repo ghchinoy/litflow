@@ -27,7 +27,7 @@ export class CustomToolbarNode extends LitElement {
       >
         ${
           this.selected
-            ? html` <lit-node-toolbar slot="toolbar">
+            ? html` <lit-node-toolbar>
                 <button
                   type="button"
                   @click="${(e: MouseEvent) => this._duplicate(e)}"

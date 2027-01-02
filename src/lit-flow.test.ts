@@ -37,6 +37,7 @@ import {
 } from './index';
 import {LitFlow} from './lit-flow';
 import {LitNode} from './lit-node';
+import {LitNodeResizer} from './lit-node-resizer';
 import {LitControls} from './lit-controls';
 import {LitMinimap} from './lit-minimap';
 import {LitNodeToolbar} from './lit-node-toolbar';
@@ -45,10 +46,11 @@ import {m3Tokens} from './theme';
 import {
   Position,
   infiniteExtent,
+  getNodeToolbarTransform,
   type EdgeBase,
   type NodeBase,
 } from '@xyflow/system';
-import {applyEdgeChanges, applyNodeChanges} from './index';
+import {applyEdgeChanges, applyNodeChanges, type NodeChange} from './index';
 
 beforeAll(() => {
   if (typeof globalThis.ResizeObserver === 'undefined') {
@@ -7959,5 +7961,387 @@ describe('Declarative Emphasis Sets and Non-Destructive Focus Modes', () => {
       );
       expect(labelEl?.textContent).toBe('Bezier');
     });
+  });
+
+  test('LitNodeResizer renders 4 lines and 4 corner handles and respects visibility, color, classes, and autoScale', async () => {
+    const flow = await fixture<LitFlow>(html`<lit-flow></lit-flow>`);
+    flow.nodes = [
+      {
+        id: '1',
+        position: {x: 100, y: 100},
+        measured: {width: 160, height: 80},
+        selected: true,
+        resizable: true,
+        data: {label: 'Box'},
+      } as any,
+    ];
+    await flow.updateComplete;
+
+    const nodeEl = flow.shadowRoot?.querySelector(
+      '.xyflow__node[data-id="1"]',
+    ) as LitNode;
+    await nodeEl.updateComplete;
+    const resizer = nodeEl.querySelector('lit-node-resizer') as LitNodeResizer;
+    expect(resizer).not.toBeNull();
+    await resizer.updateComplete;
+
+    const lines = resizer.querySelectorAll('.xyflow__resize-control.line');
+    const handles = resizer.querySelectorAll('.xyflow__resize-control.handle');
+    expect(lines).toHaveLength(4);
+    expect(handles).toHaveLength(4);
+    expect(
+      Array.from(lines).map((el) => el.getAttribute('data-position')),
+    ).toEqual(['top', 'right', 'bottom', 'left']);
+    expect(
+      Array.from(handles).map((el) => el.getAttribute('data-position')),
+    ).toEqual(['top-left', 'top-right', 'bottom-left', 'bottom-right']);
+    expect(nodeEl.querySelectorAll('slot')).toHaveLength(0);
+
+    resizer.color = '#ff0088';
+    resizer.handleClassName = 'custom-handle';
+    resizer.lineClassName = 'custom-line';
+    resizer.autoScale = false;
+    await resizer.updateComplete;
+
+    const topLine = resizer.querySelector(
+      '.xyflow__resize-control.line.top',
+    ) as HTMLElement;
+    const brHandle = resizer.querySelector(
+      '.xyflow__resize-control.handle.bottom-right',
+    ) as HTMLElement;
+    expect(topLine.classList.contains('custom-line')).toBe(true);
+    expect(brHandle.classList.contains('custom-handle')).toBe(true);
+    expect(brHandle.style.width).toBe('24.5px');
+    expect(topLine.style.borderTop).toContain('rgb(255, 0, 136)');
+
+    resizer.isVisible = false;
+    await resizer.updateComplete;
+    expect(resizer.querySelectorAll('.xyflow__resize-control')).toHaveLength(0);
+  });
+
+  test('dragging all 8 LitNodeResizer controls updates dimensions/position, emits nodes-change, and matches applyNodeChanges', async () => {
+    const positions = [
+      'top',
+      'right',
+      'bottom',
+      'left',
+      'top-left',
+      'top-right',
+      'bottom-left',
+      'bottom-right',
+    ] as const;
+
+    for (const pos of positions) {
+      const flow = await fixture<LitFlow>(html`<lit-flow></lit-flow>`);
+      const initialNodes: NodeBase[] = [
+        {
+          id: '1',
+          position: {x: 100, y: 100},
+          width: 200,
+          height: 100,
+          measured: {width: 200, height: 100},
+          selected: true,
+          resizable: true,
+          data: {label: 'Box'},
+        } as any,
+      ];
+      flow.nodes = initialNodes.map((n) => ({
+        ...n,
+        position: {...n.position},
+        measured: {...n.measured},
+      }));
+      await flow.updateComplete;
+
+      const nodeEl = flow.shadowRoot?.querySelector(
+        '.xyflow__node[data-id="1"]',
+      ) as LitNode;
+      await nodeEl.updateComplete;
+      const resizer = nodeEl.querySelector(
+        'lit-node-resizer',
+      ) as LitNodeResizer;
+      await resizer.updateComplete;
+
+      const control = resizer.querySelector(
+        `.xyflow__resize-control[data-position="${pos}"]`,
+      ) as HTMLElement;
+      expect(control).not.toBeNull();
+
+      let controlledNodes: NodeBase[] = initialNodes.map((n) => ({
+        ...n,
+        position: {...n.position},
+        measured: {...n.measured},
+      }));
+      const receivedChanges: NodeChange[] = [];
+      flow.addEventListener('nodes-change', (e: Event) => {
+        const changes = (e as CustomEvent<{changes: NodeChange[]}>).detail
+          .changes;
+        receivedChanges.push(...changes);
+        controlledNodes = applyNodeChanges(changes, controlledNodes);
+      });
+
+      const startSpy = vi.fn();
+      const resizeSpy = vi.fn();
+      const endSpy = vi.fn();
+      const legacyEndSpy = vi.fn();
+      resizer.addEventListener('resize-start', startSpy);
+      resizer.addEventListener('resize', resizeSpy);
+      resizer.addEventListener('resize-end', endSpy);
+      flow.addEventListener('node-resize-end', legacyEndSpy);
+
+      const dx = pos.includes('left') ? -30 : pos.includes('right') ? 40 : 0;
+      const dy = pos.includes('top') ? -20 : pos.includes('bottom') ? 25 : 0;
+
+      const makeMouseEvent = (type: string, x: number, y: number) => {
+        const evt = new MouseEvent(type, {
+          bubbles: true,
+          cancelable: true,
+          clientX: x,
+          clientY: y,
+        });
+        Object.defineProperty(evt, 'view', {value: window});
+        return evt;
+      };
+      control.dispatchEvent(makeMouseEvent('mousedown', 100, 100));
+      window.dispatchEvent(makeMouseEvent('mousemove', 100 + dx, 100 + dy));
+      window.dispatchEvent(makeMouseEvent('mouseup', 100 + dx, 100 + dy));
+      await flow.updateComplete;
+
+      expect(startSpy).toHaveBeenCalledTimes(1);
+      expect(resizeSpy).toHaveBeenCalled();
+      expect(endSpy).toHaveBeenCalledTimes(1);
+      expect(legacyEndSpy).toHaveBeenCalledTimes(1);
+
+      const expectedW =
+        pos.includes('left') || pos.includes('right')
+          ? 200 + Math.abs(dx)
+          : 200;
+      const expectedH =
+        pos.includes('top') || pos.includes('bottom')
+          ? 100 + Math.abs(dy)
+          : 100;
+      const expectedX = pos.includes('left') ? 100 + dx : 100;
+      const expectedY = pos.includes('top') ? 100 + dy : 100;
+
+      expect(flow.nodes[0].measured?.width).toBe(expectedW);
+      expect(flow.nodes[0].measured?.height).toBe(expectedH);
+      expect(flow.nodes[0].position.x).toBe(expectedX);
+      expect(flow.nodes[0].position.y).toBe(expectedY);
+
+      const dimChanges = receivedChanges.filter((c) => c.type === 'dimensions');
+      expect(dimChanges.some((c) => c.resizing === true)).toBe(true);
+      expect(dimChanges[dimChanges.length - 1]?.resizing).toBe(false);
+
+      if (pos.includes('left') || pos.includes('top')) {
+        expect(receivedChanges.some((c) => c.type === 'position')).toBe(true);
+      }
+
+      expect(controlledNodes[0].measured).toEqual({
+        width: expectedW,
+        height: expectedH,
+      });
+      expect(controlledNodes[0].position).toEqual({x: expectedX, y: expectedY});
+      expect((controlledNodes[0] as any).resizing).toBe(false);
+
+      flow.remove();
+    }
+  });
+
+  test('LitNodeResizer respects min/max bounds, keepAspectRatio, and snapToGrid', async () => {
+    const flow = await fixture<LitFlow>(html`<lit-flow></lit-flow>`);
+    flow.snapToGrid = true;
+    flow.snapGrid = [20, 20];
+    flow.nodes = [
+      {
+        id: '1',
+        position: {x: 100, y: 100},
+        width: 200,
+        height: 100,
+        measured: {width: 200, height: 100},
+        selected: true,
+        resizable: true,
+        data: {label: 'Constrained'},
+      } as any,
+    ];
+    await flow.updateComplete;
+
+    const nodeEl = flow.shadowRoot?.querySelector(
+      '.xyflow__node[data-id="1"]',
+    ) as LitNode;
+    await nodeEl.updateComplete;
+    const resizer = nodeEl.querySelector('lit-node-resizer') as LitNodeResizer;
+    resizer.minWidth = 120;
+    resizer.maxWidth = 300;
+    resizer.minHeight = 60;
+    resizer.maxHeight = 150;
+    resizer.keepAspectRatio = true;
+    await resizer.updateComplete;
+
+    const br = resizer.querySelector(
+      '.xyflow__resize-control[data-position="bottom-right"]',
+    ) as HTMLElement;
+
+    // Drag way beyond maxWidth/maxHeight -> clamped to 300x150 preserving 2:1 aspect ratio
+    const makeMouseEvent = (type: string, x: number, y: number) => {
+      const evt = new MouseEvent(type, {
+        bubbles: true,
+        cancelable: true,
+        clientX: x,
+        clientY: y,
+      });
+      Object.defineProperty(evt, 'view', {value: window});
+      return evt;
+    };
+    br.dispatchEvent(makeMouseEvent('mousedown', 300, 200));
+    window.dispatchEvent(makeMouseEvent('mousemove', 600, 500));
+    window.dispatchEvent(makeMouseEvent('mouseup', 600, 500));
+    await flow.updateComplete;
+
+    expect(flow.nodes[0].measured?.width).toBe(300);
+    expect(flow.nodes[0].measured?.height).toBe(150);
+
+    // Drag way below minWidth/minHeight -> clamped to 120x60 preserving 2:1 aspect ratio
+    br.dispatchEvent(makeMouseEvent('mousedown', 400, 250));
+    window.dispatchEvent(makeMouseEvent('mousemove', 50, 50));
+    window.dispatchEvent(makeMouseEvent('mouseup', 50, 50));
+    await flow.updateComplete;
+
+    expect(flow.nodes[0].measured?.width).toBe(120);
+    expect(flow.nodes[0].measured?.height).toBe(60);
+  });
+
+  test('LitNodeToolbar portals into .xyflow__node-toolbars, stays unscaled across zoom, handles position/align/offset, multi-select, and cleanup', async () => {
+    const tagName = 'test-portal-toolbar-node';
+    if (!customElements.get(tagName)) {
+      class TestPortalToolbarNode extends LitElement {
+        createRenderRoot() {
+          return this;
+        }
+        nodeId = '';
+        selected = false;
+        data: any = {};
+        render() {
+          return html`
+            <lit-node
+              .nodeId="${this.nodeId}"
+              ?selected="${this.selected}"
+              label="${this.data?.label || ''}"
+            ></lit-node>
+            <lit-node-toolbar
+              position="${this.data?.toolbarPosition || 'top'}"
+              align="${this.data?.toolbarAlign || 'center'}"
+              .offset="${this.data?.toolbarOffset ?? 10}"
+              .isVisible="${this.data?.toolbarVisible}"
+            >
+              <button type="button" class="tb-action">Action</button>
+            </lit-node-toolbar>
+          `;
+        }
+      }
+      customElements.define(tagName, TestPortalToolbarNode);
+    }
+
+    const flow = await fixture<LitFlow>(html`<lit-flow></lit-flow>`);
+    flow.nodeTypes = {custom: tagName};
+    flow.nodes = [
+      {
+        id: 'n1',
+        type: 'custom',
+        position: {x: 100, y: 200},
+        width: 150,
+        height: 60,
+        measured: {width: 150, height: 60},
+        selected: true,
+        data: {
+          label: 'Node 1',
+          toolbarPosition: Position.Bottom,
+          toolbarAlign: 'start',
+          toolbarOffset: 16,
+        },
+      },
+      {
+        id: 'n2',
+        type: 'custom',
+        position: {x: 400, y: 200},
+        width: 150,
+        height: 60,
+        measured: {width: 150, height: 60},
+        selected: false,
+        data: {label: 'Node 2'},
+      },
+    ];
+    await flow.updateComplete;
+
+    const toolbarsLayer = flow.shadowRoot?.querySelector(
+      '.xyflow__node-toolbars',
+    ) as HTMLElement;
+    expect(toolbarsLayer).not.toBeNull();
+    // Sibling of .xyflow__viewport (outside scaled viewport)
+    expect(toolbarsLayer.parentElement).toBe(
+      flow.shadowRoot?.querySelector('.xyflow__viewport')?.parentElement,
+    );
+
+    const portals = Array.from(
+      toolbarsLayer.querySelectorAll<LitNodeToolbar>(
+        'lit-node-toolbar[data-portal]',
+      ),
+    );
+    expect(portals).toHaveLength(2);
+    expect(portals[0].style.display).toBe('flex');
+    expect(portals[1].style.display).toBe('none');
+    expect(portals[0].querySelector('button.tb-action')).not.toBeNull();
+
+    // Verify transform across zoom 0.25 -> 2.0 matches getNodeToolbarTransform without scale()
+    for (const zoom of [0.25, 1, 2]) {
+      flow.viewport = {x: 50, y: 30, zoom};
+      const expectedTransform = getNodeToolbarTransform(
+        {x: 100, y: 200, width: 150, height: 60},
+        {x: 50, y: 30, zoom},
+        Position.Bottom,
+        16,
+        'start',
+      );
+      expect(portals[0].style.transform).toBe(expectedTransform);
+      expect(portals[0].style.transform).not.toContain('scale(');
+    }
+
+    // Selecting two nodes hides default toolbars automatically
+    flow.nodes = flow.nodes.map((n) => ({...n, selected: true}));
+    await flow.updateComplete;
+    expect(portals[0].style.display).toBe('none');
+    expect(portals[1].style.display).toBe('none');
+
+    // Explicitly setting isVisible = true forces toolbar to stay visible even with 2 selected
+    const node1El = flow.shadowRoot?.querySelector(
+      '.xyflow__node[data-id="n1"]',
+    ) as HTMLElement;
+    const sourceToolbar1 = node1El.querySelector(
+      'lit-node-toolbar',
+    ) as LitNodeToolbar;
+    sourceToolbar1.isVisible = true;
+    await sourceToolbar1.updateComplete;
+    expect(portals[0].style.display).toBe('flex');
+
+    // Array nodeId computes combined bounds of multiple nodes
+    sourceToolbar1.nodeId = ['n1', 'n2'];
+    sourceToolbar1.position = Position.Top;
+    sourceToolbar1.align = 'center';
+    sourceToolbar1.offset = 10;
+    await sourceToolbar1.updateComplete;
+    flow.viewport = {x: 0, y: 0, zoom: 1};
+    const combinedExpected = getNodeToolbarTransform(
+      {x: 100, y: 200, width: 450, height: 60},
+      {x: 0, y: 0, zoom: 1},
+      Position.Top,
+      10,
+      'center',
+    );
+    expect(portals[0].style.transform).toBe(combinedExpected);
+
+    // Removing a node cleans up its portal DOM element
+    flow.nodes = flow.nodes.filter((n) => n.id !== 'n2');
+    await flow.updateComplete;
+    expect(
+      toolbarsLayer.querySelectorAll('lit-node-toolbar[data-portal]'),
+    ).toHaveLength(1);
   });
 });
