@@ -1,6 +1,6 @@
-import {LitElement, html, css, svg} from 'lit';
+import {html, css, svg} from 'lit';
 import {customElement, property} from 'lit/decorators.js';
-import {SignalWatcher, signal} from '@lit-labs/signals';
+import {signal} from '@lit-labs/signals';
 import {
   getInternalNodesBounds,
   getBoundsOfRects,
@@ -12,13 +12,10 @@ import {
   type Transform,
 } from '@xyflow/system';
 import {panelPositionStyles, type PanelPosition} from './lit-panel';
-
-type Constructor<T> = new (...args: any[]) => T;
+import {SignalLitElement} from './signal-lit-element';
 
 @customElement('lit-minimap')
-export class LitMinimap extends (
-  SignalWatcher as <T extends Constructor<LitElement>>(base: T) => T
-)(LitElement) {
+export class LitMinimap extends SignalLitElement {
   static styles = [
     css`
       :host {
