@@ -2,6 +2,25 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.11.0] - 2027-01-01
+
+### Added
+- **Imperative Instance API & Graph Utilities (`#12`)**: Added `getNodes`, `getNode`, `getEdges`, `getEdge`, `getNodesBounds`, `getIntersectingNodes`, `getNodeConnections`, `setNodes`, `setEdges`, `addNodes`, `addEdges`, `updateNode`, `updateNodeData`, `updateEdge`, `updateEdgeData`, `deleteElements`, `toObject`, `fromObject`, `getViewport`, `setViewport`, `getZoom`, `zoomIn`, `zoomOut`, `zoomTo`, `setCenter`, `fitBounds`, `screenToFlowPosition`, and `flowToScreenPosition` on `<lit-flow>`, plus `src/utils.ts` re-exports from `@xyflow/system`.
+- **Edge Reconnect Anchors & Lifecycle Events (`#13`)**: Added SVG edge reconnect anchors (`.xyflow__edgeupdater`), `edges-reconnectable`, `reconnect-radius`, per-edge `reconnectable`, `reconnect-start`/`reconnect`/`reconnect-end` events, and `addEdge`/`reconnectEdge` helpers.
+- **`edgeTypes` Registry, `BaseEdge`, & HTML `EdgeLabelRenderer` (`#14`)**: Added `edgeTypes` custom edge rendering, `BaseEdge`/`renderBaseEdge` and path helpers (`getBezierPath`, `getSmoothStepPath`, `getStraightPath`), and an HTML `.xyflow__edgelabel-renderer` layer replacing `<foreignObject>` edge labels.
+- **Standardized Selection, Inline Editing, Undo/Redo, & Controls (`#15`)**: Added built-in bounded undo/redo history (`undo`, `redo`, `historyLimit`, `disableHistory`), inline node label editing (drop, double-click, `F2`), `marqueeMode` (`partial` | `full`), `Ctrl`/`Meta`/`Shift` multi-select parity, and `<lit-controls>` zoom readout, mode toggle, and lock toggle.
+- **Deterministic Release Prep Script**: Added `scripts/release-prep.mjs` (`pnpm run release:prep`) for preflight checks, commit classification, quality-gate execution, `CHANGELOG.md`/`package.json` updates, and annotated tagging.
+
+### Changed
+- **Imperative Drag & Resize Fast Path (`#5`)**: Updated drag and resize interactions to mutate element transforms imperatively during pointer moves and commit state on pointer release.
+- **Accessibility & ARIA Alignment (`#4`)**: Aligned edge selection buttons to `aria-pressed`, added toolbar/landmark ARIA roles, and refined live-region announcements.
+- **Breadboard & Dependency Pruning (`#9`, `#10`)**: Pruned unreachable vendored Breadboard modules and removed unused direct dependencies and dead imports.
+- **CI Parallelization & Hardening (`#6`, `#7`, `#8`)**: Split CI into parallel `build`, `unit-lint`, `e2e`, and `docs` jobs with Playwright Chromium caching and scoped workflow write permissions.
+
+### Fixed
+- **Designer CSS Cascade & Drawers (`#16`)**: Fixed Designer CSS cascade, added collapsible drawers, and improved authoring safety.
+- **Lifecycle & Connection Fixes (`#2`, `#3`, `#11`)**: Removed reactive state writes from Lit update hooks, emitted `connect-invalid` from `XYHandle.onConnectEnd` on rejected drags, and removed the no-op `.xyflow__renderer` `ResizeObserver` target.
+
 ## [0.10.1] - 2026-12-31
 
 ### Fixed

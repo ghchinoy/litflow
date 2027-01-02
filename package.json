@@ -1,6 +1,6 @@
 {
   "name": "@ghchinoy/litflow",
-  "version": "0.10.1",
+  "version": "0.11.0",
   "description": "xyflow core integrated with Lit WebComponents",
   "homepage": "https://litflow.dev",
   "license": "MIT",
@@ -74,6 +74,7 @@
     "test": "vitest run",
     "test:e2e": "playwright test",
     "benchmark": "node benchmarks/ft8-benchmark.mjs",
+    "release:prep": "node scripts/release-prep.mjs",
     "build": "rm -rf dist && vite build && pnpm build:types",
     "build:types": "tsc --project tsconfig.types.json",
     "prepublishOnly": "pnpm run build",
