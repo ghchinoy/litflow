@@ -1143,4 +1143,71 @@ test.describe('Deep behavioral & regression tests', () => {
 
     assertClean();
   });
+
+  test('designer validates JSON schema on Apply, surfaces Format errors, and handles clipboard failure', async ({
+    page,
+  }) => {
+    const assertClean = attachInvariants(page);
+    await page.setViewportSize({width: 1280, height: 800});
+    await page.goto('/examples/designer/index.html');
+    await page.waitForTimeout(300);
+
+    // Switch to JSON tab
+    await page.click('#tab-json');
+    await expect(page.locator('#json-editor')).toBeVisible();
+
+    // Invalid schema: nodes is not an array
+    await page.fill('#json-editor', '{"nodes": "bad"}');
+    await page.click('#apply-btn');
+    await expect(page.locator('#json-error')).toBeVisible();
+    await expect(page.locator('#json-error')).toContainText(
+      '"nodes" must be an array.',
+    );
+
+    // Invalid schema: node missing id
+    await page.fill('#json-editor', '{"nodes": [{}]}');
+    await page.click('#apply-btn');
+    await expect(page.locator('#json-error')).toContainText(
+      'nodes[0] must have a non-empty string "id".',
+    );
+
+    // Invalid JSON syntax on Format surfaces error in #json-error
+    await page.fill('#json-editor', '{invalid json');
+    await page.click('#format-btn');
+    await expect(page.locator('#json-error')).toBeVisible();
+    await expect(page.locator('#json-error')).toContainText('Invalid JSON:');
+
+    // Valid partial graph without node.data renders safely
+    await page.fill(
+      '#json-editor',
+      JSON.stringify({nodes: [{id: 'partial-1', position: {x: 50, y: 50}}]}),
+    );
+    await page.click('#apply-btn');
+    await expect(page.locator('#json-error')).toBeHidden();
+    const partialRendered = await page.evaluate(() => {
+      const flow = document.getElementById('flow')!;
+      return (
+        flow.shadowRoot!.querySelector('.xyflow__node[data-id="partial-1"]') !==
+        null
+      );
+    });
+    expect(partialRendered).toBe(true);
+
+    // Clipboard rejection shows visible inline fallback message
+    await page.evaluate(() => {
+      Object.defineProperty(navigator, 'clipboard', {
+        configurable: true,
+        value: {
+          writeText: () => Promise.reject(new Error('Permission denied')),
+        },
+      });
+    });
+    await page.click('#copy-btn');
+    await expect(page.locator('#json-error')).toBeVisible();
+    await expect(page.locator('#json-error')).toContainText(
+      'Failed to copy to clipboard',
+    );
+
+    assertClean();
+  });
 });

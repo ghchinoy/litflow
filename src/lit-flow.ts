@@ -838,11 +838,26 @@ export class LitFlow extends (
   set nodes(nodes: NodeBase[]) {
     if (!Array.isArray(nodes)) return;
 
-    // Filter out any null/undefined entries and ensure all nodes have a position
-    const validNodes = nodes.filter((n) => n !== null && n !== undefined);
+    // Filter out any null/undefined/non-object entries and normalize position and data
+    const validNodes = nodes.filter(
+      (n): n is NodeBase =>
+        n !== null &&
+        n !== undefined &&
+        typeof n === 'object' &&
+        !Array.isArray(n),
+    );
     const nodesWithPosition = validNodes.map((node) => ({
       ...node,
-      position: node.position || {x: 0, y: 0},
+      data:
+        node.data !== null &&
+        node.data !== undefined &&
+        typeof node.data === 'object'
+          ? node.data
+          : {},
+      position:
+        node.position && typeof node.position === 'object'
+          ? node.position
+          : {x: 0, y: 0},
     }));
 
     // If layout is enabled and any node is missing measurement, enter measuring mode
@@ -1146,27 +1161,33 @@ export class LitFlow extends (
 
   @property({type: Array})
   set edges(edges: any[]) {
-    this._state.edges.set(edges);
+    const validEdges = Array.isArray(edges)
+      ? edges.filter(
+          (edge) =>
+            edge !== null &&
+            edge !== undefined &&
+            typeof edge === 'object' &&
+            !Array.isArray(edge),
+        )
+      : [];
+    this._state.edges.set(validEdges);
     this._edgesByNode.clear();
-    if (Array.isArray(edges)) {
-      for (const edge of edges) {
-        if (!edge) continue;
-        if (edge.source) {
-          let list = this._edgesByNode.get(edge.source);
-          if (!list) {
-            list = [];
-            this._edgesByNode.set(edge.source, list);
-          }
-          list.push(edge);
+    for (const edge of validEdges) {
+      if (edge.source) {
+        let list = this._edgesByNode.get(edge.source);
+        if (!list) {
+          list = [];
+          this._edgesByNode.set(edge.source, list);
         }
-        if (edge.target && edge.target !== edge.source) {
-          let list = this._edgesByNode.get(edge.target);
-          if (!list) {
-            list = [];
-            this._edgesByNode.set(edge.target, list);
-          }
-          list.push(edge);
+        list.push(edge);
+      }
+      if (edge.target && edge.target !== edge.source) {
+        let list = this._edgesByNode.get(edge.target);
+        if (!list) {
+          list = [];
+          this._edgesByNode.set(edge.target, list);
         }
+        list.push(edge);
       }
     }
     this._edgeElementsDirty = true;
@@ -1174,7 +1195,8 @@ export class LitFlow extends (
   }
 
   get edges() {
-    return this._state.edges.get();
+    const edges = this._state.edges.get();
+    return Array.isArray(edges) ? edges : [];
   }
 
   private _viewportState: Viewport = {x: 0, y: 0, zoom: 1};
@@ -4320,7 +4342,7 @@ export class LitFlow extends (
                   .nodeId="${node.id}"
                   style="${styleMap(nodeStyle)}"
                   .data="${node.data}"
-                  .label="${(node.data as any).label}"
+                  .label="${(node.data as any)?.label}"
                   .type="${node.type || 'default'}"
                   ?selected="${node.selected}"
                   ?resizable="${(node as any).resizable}"

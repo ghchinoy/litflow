@@ -38,8 +38,22 @@ export class LitSchemaNode extends LitElement {
   @property({type: String})
   status: 'idle' | 'working' | 'success' | 'error' = 'idle';
 
+  @property({type: String})
+  errorMessage = '';
+
   createRenderRoot() {
     return this;
+  }
+
+  private _onRetry(e: Event) {
+    e.stopPropagation();
+    this.dispatchEvent(
+      new CustomEvent('schema-node-retry', {
+        bubbles: true,
+        composed: true,
+        detail: {id: this.nodeId, data: this.data},
+      }),
+    );
   }
 
   render() {
@@ -58,6 +72,11 @@ export class LitSchemaNode extends LitElement {
 
     const inputs = Object.entries(inputSchema.properties || {});
     const outputs = Object.entries(outputSchema.properties || {});
+    const errorMessage =
+      this.errorMessage ||
+      this.data?.errorMessage ||
+      this.data?.error ||
+      'Execution failed.';
 
     return html`
       <style>
@@ -206,6 +225,53 @@ export class LitSchemaNode extends LitElement {
         lit-schema-node .status-pill.error {
           color: var(--md-sys-color-error, #ba1a1a);
         }
+
+        lit-schema-node .error-panel {
+          display: flex;
+          flex-direction: column;
+          gap: 8px;
+          padding: 8px 10px;
+          border-radius: 8px;
+          border: 1px solid var(--md-sys-color-error, #ba1a1a);
+          background: color-mix(
+            in srgb,
+            var(--md-sys-color-error, #ba1a1a) 10%,
+            transparent
+          );
+          font-size: 12px;
+        }
+
+        lit-schema-node .error-message {
+          color: var(--md-sys-color-error, #ba1a1a);
+          word-break: break-word;
+        }
+
+        lit-schema-node .retry-btn {
+          align-self: flex-start;
+          padding: 4px 10px;
+          border-radius: 6px;
+          border: 1px solid var(--md-sys-color-error, #ba1a1a);
+          background: transparent;
+          color: var(--md-sys-color-error, #ba1a1a);
+          font-size: 11px;
+          font-weight: 600;
+          cursor: pointer;
+        }
+
+        lit-schema-node .retry-btn:hover {
+          background: color-mix(
+            in srgb,
+            var(--md-sys-color-error, #ba1a1a) 14%,
+            transparent
+          );
+        }
+
+        lit-schema-node .empty-state {
+          font-size: 12px;
+          color: var(--md-sys-color-on-surface-variant, #44474f);
+          text-align: center;
+          padding: 4px 0;
+        }
       </style>
       <div class="node-container ${this.status}">
         <div class="header">
@@ -233,6 +299,31 @@ export class LitSchemaNode extends LitElement {
           </span>
         </div>
         <div class="content">
+          ${
+            this.status === 'error'
+              ? html`
+                  <div class="error-panel" role="alert">
+                    <div class="error-message">${errorMessage}</div>
+                    <button
+                      type="button"
+                      class="retry-btn"
+                      @click="${this._onRetry}"
+                    >
+                      Retry
+                    </button>
+                  </div>
+                `
+              : ''
+          }
+          ${
+            inputs.length === 0 && outputs.length === 0
+              ? html`
+                  <div class="empty-state">
+                    No input or output ports defined
+                  </div>
+                `
+              : ''
+          }
           ${
             inputs.length > 0
               ? html`
