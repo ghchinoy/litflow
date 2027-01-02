@@ -254,6 +254,7 @@ The `<lit-flow>` element exposes the following imperative methods:
 | `handle-activate` | `{ handleId, nodeId, type, handleDomNode }` | Fired by `<lit-handle>` on click/tap or `Enter`/`Space` for single-pointer/keyboard two-step connections. |
 | `node-drag-start` | `unknown` | Custom event `node-drag-start` dispatched from `src/lit-flow.ts`. |
 | `node-drag-stop` | `unknown` | Custom event `node-drag-stop` dispatched from `src/lit-flow.ts`. |
+| `node-resize-start` | `unknown` | Custom event `node-resize-start` dispatched from `src/lit-flow.ts`. |
 <!-- API-REF:EVENTS:END -->
 
 ## `<lit-node>` Properties

@@ -47,11 +47,13 @@ function deepClone<T>(value: T): T {
   }
 }
 
-function stripTransientNodeFlags(node: LitFlowNode): LitFlowNode {
-  const clone = {...node};
-  delete clone.dragging;
-  delete (clone as Record<string, unknown>).resizing;
-  return clone;
+function cloneNode(node: LitFlowNode): LitFlowNode {
+  const cloned = deepClone(node);
+  if ('dragging' in cloned) delete cloned.dragging;
+  if ('resizing' in cloned) {
+    delete (cloned as unknown as Record<string, unknown>).resizing;
+  }
+  return cloned;
 }
 
 function cloneSnapshot(
@@ -59,28 +61,235 @@ function cloneSnapshot(
   edges: EdgeBase[],
   label?: string,
 ): FlowHistorySnapshot {
-  const clonedNodes = deepClone(nodes).map(stripTransientNodeFlags);
+  const clonedNodes = deepClone(nodes);
+  for (let i = 0; i < clonedNodes.length; i++) {
+    const node = clonedNodes[i];
+    if ('dragging' in node) delete node.dragging;
+    if ('resizing' in node) {
+      delete (node as unknown as Record<string, unknown>).resizing;
+    }
+  }
   const clonedEdges = deepClone(edges);
   return label !== undefined
     ? {nodes: clonedNodes, edges: clonedEdges, label}
     : {nodes: clonedNodes, edges: clonedEdges};
 }
 
-function normalizeForComparison(snapshot: FlowHistorySnapshot): string {
-  const nodes = snapshot.nodes.map((node) => {
-    const rest: Record<string, unknown> = {...node};
-    delete rest.selected;
-    delete rest.dragging;
-    delete rest.resizing;
-    delete rest.measured;
-    return rest;
-  });
-  const edges = snapshot.edges.map((edge) => {
-    const rest: Record<string, unknown> = {...edge};
-    delete rest.selected;
-    return rest;
-  });
-  return JSON.stringify({nodes, edges});
+function isIgnoredNodeKey(key: string): boolean {
+  return (
+    key === 'selected' ||
+    key === 'dragging' ||
+    key === 'resizing' ||
+    key === 'measured'
+  );
+}
+
+function deepEqual(a: unknown, b: unknown): boolean {
+  if (a === b) return true;
+  if (typeof a === 'number' && typeof b === 'number') {
+    return Number.isNaN(a) && Number.isNaN(b);
+  }
+  if (
+    typeof a !== 'object' ||
+    typeof b !== 'object' ||
+    a === null ||
+    b === null
+  ) {
+    return false;
+  }
+  if (Array.isArray(a)) {
+    if (!Array.isArray(b) || a.length !== b.length) return false;
+    for (let i = 0; i < a.length; i++) {
+      if (!deepEqual(a[i], b[i])) return false;
+    }
+    return true;
+  }
+  if (Array.isArray(b)) return false;
+
+  if (a instanceof Date || b instanceof Date) {
+    return (
+      a instanceof Date && b instanceof Date && a.getTime() === b.getTime()
+    );
+  }
+  if (a instanceof RegExp || b instanceof RegExp) {
+    return (
+      a instanceof RegExp &&
+      b instanceof RegExp &&
+      a.source === b.source &&
+      a.flags === b.flags
+    );
+  }
+
+  const objA = a as Record<string, unknown>;
+  const objB = b as Record<string, unknown>;
+  let countA = 0;
+  for (const key in objA) {
+    if (!Object.hasOwn(objA, key)) continue;
+    const valA = objA[key];
+    if (valA === undefined) continue;
+    countA++;
+    if (!Object.hasOwn(objB, key)) return false;
+    if (!deepEqual(valA, objB[key])) return false;
+  }
+  let countB = 0;
+  for (const key in objB) {
+    if (!Object.hasOwn(objB, key)) continue;
+    if (objB[key] !== undefined) countB++;
+  }
+  return countA === countB;
+}
+
+function isNodeEqual(a: LitFlowNode, b: LitFlowNode): boolean {
+  if (a === b) return true;
+  if (a.id !== b.id) return false;
+  const objA = a as unknown as Record<string, unknown>;
+  const objB = b as unknown as Record<string, unknown>;
+  let countA = 0;
+  for (const key in objA) {
+    if (!Object.hasOwn(objA, key)) continue;
+    if (isIgnoredNodeKey(key)) continue;
+    const valA = objA[key];
+    if (valA === undefined) continue;
+    countA++;
+    if (!Object.hasOwn(objB, key)) return false;
+    if (!deepEqual(valA, objB[key])) return false;
+  }
+  let countB = 0;
+  for (const key in objB) {
+    if (!Object.hasOwn(objB, key)) continue;
+    if (isIgnoredNodeKey(key)) continue;
+    if (objB[key] !== undefined) countB++;
+  }
+  return countA === countB;
+}
+
+function isEdgeEqual(a: EdgeBase, b: EdgeBase): boolean {
+  if (a === b) return true;
+  if (a.id !== b.id) return false;
+  const objA = a as Record<string, unknown>;
+  const objB = b as Record<string, unknown>;
+  let countA = 0;
+  for (const key in objA) {
+    if (!Object.hasOwn(objA, key)) continue;
+    if (key === 'selected') continue;
+    const valA = objA[key];
+    if (valA === undefined) continue;
+    countA++;
+    if (!Object.hasOwn(objB, key)) return false;
+    if (!deepEqual(valA, objB[key])) return false;
+  }
+  let countB = 0;
+  for (const key in objB) {
+    if (!Object.hasOwn(objB, key)) continue;
+    if (key === 'selected') continue;
+    if (objB[key] !== undefined) countB++;
+  }
+  return countA === countB;
+}
+
+function captureNextSnapshotIfChanged(
+  prev: FlowHistorySnapshot,
+  nextNodes: readonly LitFlowNode[],
+  nextEdges: readonly EdgeBase[],
+): FlowHistorySnapshot | null {
+  const prevNodes = prev.nodes;
+  const prevEdges = prev.edges;
+
+  const minNodeLen = Math.min(prevNodes.length, nextNodes.length);
+  let firstDiffNode = -1;
+  for (let i = 0; i < minNodeLen; i++) {
+    if (!isNodeEqual(prevNodes[i], nextNodes[i])) {
+      firstDiffNode = i;
+      break;
+    }
+  }
+  const nodesChanged =
+    firstDiffNode !== -1 || prevNodes.length !== nextNodes.length;
+
+  const minEdgeLen = Math.min(prevEdges.length, nextEdges.length);
+  let firstDiffEdge = -1;
+  for (let i = 0; i < minEdgeLen; i++) {
+    if (!isEdgeEqual(prevEdges[i], nextEdges[i])) {
+      firstDiffEdge = i;
+      break;
+    }
+  }
+  const edgesChanged =
+    firstDiffEdge !== -1 || prevEdges.length !== nextEdges.length;
+
+  if (!nodesChanged && !edgesChanged) {
+    return null;
+  }
+
+  let resultNodes: LitFlowNode[];
+  if (!nodesChanged) {
+    resultNodes = prevNodes;
+  } else {
+    const startIdx = firstDiffNode === -1 ? minNodeLen : firstDiffNode;
+    resultNodes = new Array<LitFlowNode>(nextNodes.length);
+    for (let i = 0; i < startIdx; i++) {
+      resultNodes[i] = prevNodes[i];
+    }
+    let prevNodeById: Map<string, LitFlowNode> | null = null;
+    for (let i = startIdx; i < nextNodes.length; i++) {
+      const nextNode = nextNodes[i];
+      const sameIdxPrev = i < prevNodes.length ? prevNodes[i] : undefined;
+      if (sameIdxPrev && sameIdxPrev.id === nextNode.id) {
+        resultNodes[i] = isNodeEqual(sameIdxPrev, nextNode)
+          ? sameIdxPrev
+          : cloneNode(nextNode);
+        continue;
+      }
+      if (prevNodeById === null && prevNodes.length > 0) {
+        prevNodeById = new Map<string, LitFlowNode>();
+        for (let k = 0; k < prevNodes.length; k++) {
+          prevNodeById.set(prevNodes[k].id, prevNodes[k]);
+        }
+      }
+      const matchedPrev = prevNodeById?.get(nextNode.id);
+      if (matchedPrev && isNodeEqual(matchedPrev, nextNode)) {
+        resultNodes[i] = matchedPrev;
+      } else {
+        resultNodes[i] = cloneNode(nextNode);
+      }
+    }
+  }
+
+  let resultEdges: EdgeBase[];
+  if (!edgesChanged) {
+    resultEdges = prevEdges;
+  } else {
+    const startIdx = firstDiffEdge === -1 ? minEdgeLen : firstDiffEdge;
+    resultEdges = new Array<EdgeBase>(nextEdges.length);
+    for (let i = 0; i < startIdx; i++) {
+      resultEdges[i] = prevEdges[i];
+    }
+    let prevEdgeById: Map<string, EdgeBase> | null = null;
+    for (let i = startIdx; i < nextEdges.length; i++) {
+      const nextEdge = nextEdges[i];
+      const sameIdxPrev = i < prevEdges.length ? prevEdges[i] : undefined;
+      if (sameIdxPrev && sameIdxPrev.id === nextEdge.id) {
+        resultEdges[i] = isEdgeEqual(sameIdxPrev, nextEdge)
+          ? sameIdxPrev
+          : deepClone(nextEdge);
+        continue;
+      }
+      if (prevEdgeById === null && prevEdges.length > 0) {
+        prevEdgeById = new Map<string, EdgeBase>();
+        for (let k = 0; k < prevEdges.length; k++) {
+          prevEdgeById.set(prevEdges[k].id, prevEdges[k]);
+        }
+      }
+      const matchedPrev = prevEdgeById?.get(nextEdge.id);
+      if (matchedPrev && isEdgeEqual(matchedPrev, nextEdge)) {
+        resultEdges[i] = matchedPrev;
+      } else {
+        resultEdges[i] = deepClone(nextEdge);
+      }
+    }
+  }
+
+  return {nodes: resultNodes, edges: resultEdges};
 }
 
 /**
@@ -97,27 +306,27 @@ export class FlowHistoryController implements ReactiveController {
   private _undoStack: FlowHistorySnapshot[] = [];
   private _redoStack: FlowHistorySnapshot[] = [];
   private _currentSnapshot: FlowHistorySnapshot = {nodes: [], edges: []};
-  private _currentKey = '';
 
   private _isConnected = false;
   private _prevDisableHistory = false;
   private _isRestoring = false;
   private _isDragging = false;
   private _dragPreSnapshot: FlowHistorySnapshot | null = null;
-  private _dragPreKey = '';
+  private _isResizing = false;
+  private _resizePreSnapshot: FlowHistorySnapshot | null = null;
 
   private _batchDepth = 0;
   private _batchPreSnapshot: FlowHistorySnapshot | null = null;
-  private _batchPreKey = '';
 
   private _nudgePending = false;
   private _nudgePreSnapshot: FlowHistorySnapshot | null = null;
-  private _nudgePreKey = '';
   private _nudgeTimer: ReturnType<typeof setTimeout> | null = null;
 
   private readonly _boundOnChange = () => this._onChange();
   private readonly _boundOnDragStart = () => this._onDragStart();
   private readonly _boundOnDragStop = () => this._onDragStop();
+  private readonly _boundOnResizeStart = () => this._onResizeStart();
+  private readonly _boundOnResizeEnd = () => this._onResizeEnd();
   private readonly _boundOnKeyDown = (e: KeyboardEvent) => this._onKeyDown(e);
 
   constructor(host: LitFlow, options: FlowHistoryOptions = {}) {
@@ -158,6 +367,8 @@ export class FlowHistoryController implements ReactiveController {
     this._host.addEventListener('change', this._boundOnChange);
     this._host.addEventListener('node-drag-start', this._boundOnDragStart);
     this._host.addEventListener('node-drag-stop', this._boundOnDragStop);
+    this._host.addEventListener('node-resize-start', this._boundOnResizeStart);
+    this._host.addEventListener('node-resize-end', this._boundOnResizeEnd);
     this._host.addEventListener('keydown', this._boundOnKeyDown, {
       capture: true,
     });
@@ -171,10 +382,17 @@ export class FlowHistoryController implements ReactiveController {
     this._nudgePreSnapshot = null;
     this._isDragging = false;
     this._dragPreSnapshot = null;
+    this._isResizing = false;
+    this._resizePreSnapshot = null;
 
     this._host.removeEventListener('change', this._boundOnChange);
     this._host.removeEventListener('node-drag-start', this._boundOnDragStart);
     this._host.removeEventListener('node-drag-stop', this._boundOnDragStop);
+    this._host.removeEventListener(
+      'node-resize-start',
+      this._boundOnResizeStart,
+    );
+    this._host.removeEventListener('node-resize-end', this._boundOnResizeEnd);
     this._host.removeEventListener('keydown', this._boundOnKeyDown, {
       capture: true,
     });
@@ -189,10 +407,10 @@ export class FlowHistoryController implements ReactiveController {
     if (!this.canUndo) return false;
 
     const previous = this._undoStack.pop()!;
-    const current = cloneSnapshot(
-      this._currentSnapshot.nodes,
-      this._currentSnapshot.edges,
-    );
+    const current: FlowHistorySnapshot = {
+      nodes: this._currentSnapshot.nodes,
+      edges: this._currentSnapshot.edges,
+    };
     this._pushToStack(this._redoStack, current);
     this._restoreSnapshot(previous);
     this._emitHistoryChange(previous.label);
@@ -207,10 +425,10 @@ export class FlowHistoryController implements ReactiveController {
     if (!this.canRedo) return false;
 
     const next = this._redoStack.pop()!;
-    const current = cloneSnapshot(
-      this._currentSnapshot.nodes,
-      this._currentSnapshot.edges,
-    );
+    const current: FlowHistorySnapshot = {
+      nodes: this._currentSnapshot.nodes,
+      edges: this._currentSnapshot.edges,
+    };
     this._pushToStack(this._undoStack, current);
     this._restoreSnapshot(next);
     this._emitHistoryChange(next.label);
@@ -226,6 +444,8 @@ export class FlowHistoryController implements ReactiveController {
     this._nudgePreSnapshot = null;
     this._isDragging = false;
     this._dragPreSnapshot = null;
+    this._isResizing = false;
+    this._resizePreSnapshot = null;
 
     const hadEntries = this._undoStack.length > 0 || this._redoStack.length > 0;
     this._undoStack = [];
@@ -241,19 +461,7 @@ export class FlowHistoryController implements ReactiveController {
    */
   checkpoint(label?: string): void {
     this._flushNudge();
-    const next = this._captureSnapshot();
-    const nextKey = normalizeForComparison(next);
-    if (nextKey === this._currentKey) return;
-
-    const entry =
-      label !== undefined
-        ? {...this._currentSnapshot, label}
-        : this._currentSnapshot;
-    this._pushToStack(this._undoStack, entry);
-    this._redoStack = [];
-    this._currentSnapshot = next;
-    this._currentKey = nextKey;
-    this._emitHistoryChange(label);
+    this._commitIfChanged(this._currentSnapshot, label);
   }
 
   /**
@@ -264,7 +472,6 @@ export class FlowHistoryController implements ReactiveController {
     if (this._batchDepth === 0) {
       this._flushNudge();
       this._batchPreSnapshot = this._currentSnapshot;
-      this._batchPreKey = this._currentKey;
     }
 
     this._batchDepth++;
@@ -274,21 +481,8 @@ export class FlowHistoryController implements ReactiveController {
       this._batchDepth--;
       if (this._batchDepth === 0) {
         const preSnapshot = this._batchPreSnapshot ?? this._currentSnapshot;
-        const preKey = this._batchPreKey;
         this._batchPreSnapshot = null;
-        this._batchPreKey = '';
-
-        const next = this._captureSnapshot();
-        const nextKey = normalizeForComparison(next);
-        if (nextKey !== preKey) {
-          const entry =
-            label !== undefined ? {...preSnapshot, label} : preSnapshot;
-          this._pushToStack(this._undoStack, entry);
-          this._redoStack = [];
-          this._currentSnapshot = next;
-          this._currentKey = nextKey;
-          this._emitHistoryChange(label);
-        }
+        this._commitIfChanged(preSnapshot, label);
       }
     }
   }
@@ -302,7 +496,24 @@ export class FlowHistoryController implements ReactiveController {
 
   private _syncCurrentSnapshot(): void {
     this._currentSnapshot = this._captureSnapshot();
-    this._currentKey = normalizeForComparison(this._currentSnapshot);
+  }
+
+  private _commitIfChanged(
+    preSnapshot: FlowHistorySnapshot,
+    label?: string,
+  ): void {
+    const next = captureNextSnapshotIfChanged(
+      preSnapshot,
+      this._host.nodes as LitFlowNode[],
+      this._host.edges as EdgeBase[],
+    );
+    if (!next) return;
+
+    const entry = label !== undefined ? {...preSnapshot, label} : preSnapshot;
+    this._pushToStack(this._undoStack, entry);
+    this._redoStack = [];
+    this._currentSnapshot = next;
+    this._emitHistoryChange(label);
   }
 
   private _pushToStack(
@@ -316,13 +527,16 @@ export class FlowHistoryController implements ReactiveController {
   }
 
   private _restoreSnapshot(snapshot: FlowHistorySnapshot): void {
-    const restored = cloneSnapshot(snapshot.nodes, snapshot.edges);
+    const restoredNodes = deepClone(snapshot.nodes);
+    const restoredEdges = deepClone(snapshot.edges);
     this._isRestoring = true;
     try {
-      this._host.nodes = restored.nodes;
-      this._host.edges = restored.edges;
-      this._currentSnapshot = cloneSnapshot(restored.nodes, restored.edges);
-      this._currentKey = normalizeForComparison(this._currentSnapshot);
+      this._host.nodes = restoredNodes;
+      this._host.edges = restoredEdges;
+      this._currentSnapshot = {
+        nodes: snapshot.nodes,
+        edges: snapshot.edges,
+      };
     } finally {
       this._isRestoring = false;
     }
@@ -346,7 +560,12 @@ export class FlowHistoryController implements ReactiveController {
   }
 
   private _onChange(): void {
-    if (this._isRestoring || this._batchDepth > 0 || this._isDragging) {
+    if (
+      this._isRestoring ||
+      this._batchDepth > 0 ||
+      this._isDragging ||
+      this._isResizing
+    ) {
       return;
     }
 
@@ -355,17 +574,7 @@ export class FlowHistoryController implements ReactiveController {
       return;
     }
 
-    const next = this._captureSnapshot();
-    const nextKey = normalizeForComparison(next);
-    if (nextKey === this._currentKey) {
-      return;
-    }
-
-    this._pushToStack(this._undoStack, this._currentSnapshot);
-    this._redoStack = [];
-    this._currentSnapshot = next;
-    this._currentKey = nextKey;
-    this._emitHistoryChange();
+    this._commitIfChanged(this._currentSnapshot);
   }
 
   private _onDragStart(): void {
@@ -373,28 +582,37 @@ export class FlowHistoryController implements ReactiveController {
     this._flushNudge();
     this._isDragging = true;
     this._dragPreSnapshot = this._currentSnapshot;
-    this._dragPreKey = this._currentKey;
   }
 
   private _onDragStop(): void {
     if (!this._isDragging) return;
     this._isDragging = false;
     const preSnapshot = this._dragPreSnapshot ?? this._currentSnapshot;
-    const preKey = this._dragPreKey;
     this._dragPreSnapshot = null;
-    this._dragPreKey = '';
 
     if (this._isRestoring || this._batchDepth > 0) return;
 
-    const next = this._captureSnapshot();
-    const nextKey = normalizeForComparison(next);
-    if (nextKey !== preKey) {
-      this._pushToStack(this._undoStack, preSnapshot);
-      this._redoStack = [];
-      this._currentSnapshot = next;
-      this._currentKey = nextKey;
-      this._emitHistoryChange();
+    this._commitIfChanged(preSnapshot);
+  }
+
+  private _onResizeStart(): void {
+    if (this._isRestoring) return;
+    this._flushNudge();
+    if (!this._isResizing) {
+      this._isResizing = true;
+      this._resizePreSnapshot = this._currentSnapshot;
     }
+  }
+
+  private _onResizeEnd(): void {
+    if (!this._isResizing) return;
+    this._isResizing = false;
+    const preSnapshot = this._resizePreSnapshot ?? this._currentSnapshot;
+    this._resizePreSnapshot = null;
+
+    if (this._isRestoring || this._batchDepth > 0) return;
+
+    this._commitIfChanged(preSnapshot);
   }
 
   private _clearNudgeTimer(): void {
@@ -416,21 +634,11 @@ export class FlowHistoryController implements ReactiveController {
     if (!this._nudgePending) return;
     this._nudgePending = false;
     const preSnapshot = this._nudgePreSnapshot ?? this._currentSnapshot;
-    const preKey = this._nudgePreKey;
     this._nudgePreSnapshot = null;
-    this._nudgePreKey = '';
 
     if (this._isRestoring || this._batchDepth > 0) return;
 
-    const next = this._captureSnapshot();
-    const nextKey = normalizeForComparison(next);
-    if (nextKey !== preKey) {
-      this._pushToStack(this._undoStack, preSnapshot);
-      this._redoStack = [];
-      this._currentSnapshot = next;
-      this._currentKey = nextKey;
-      this._emitHistoryChange();
-    }
+    this._commitIfChanged(preSnapshot);
   }
 
   private _onKeyDown(e: KeyboardEvent): void {
@@ -465,7 +673,6 @@ export class FlowHistoryController implements ReactiveController {
         if (!this._nudgePending) {
           this._nudgePending = true;
           this._nudgePreSnapshot = this._currentSnapshot;
-          this._nudgePreKey = this._currentKey;
         }
         this._scheduleNudgeFlush();
       }
