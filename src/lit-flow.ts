@@ -1233,7 +1233,9 @@ export class LitFlow extends (
         }
       }
       if (nodeTargets.length > 0) {
-        this._batchUpdateNodeDimensions(nodeTargets);
+        this._batchUpdateNodeDimensions(nodeTargets).catch((err) => {
+          console.warn('Failed to update node dimensions:', err);
+        });
       }
     });
     this._resizeObserver.observe(this);
@@ -1311,6 +1313,7 @@ export class LitFlow extends (
         }
       }),
     );
+    if (!this.isConnected) return;
 
     const zoom = this._state.transform.get()[2] || 1;
     let anyUpdated = false;
@@ -2491,9 +2494,15 @@ export class LitFlow extends (
             return hEl.dataset.id ? {id: hEl.dataset.id, el: hEl} : null;
           })
           .filter((t): t is {id: string; el: HTMLElement} => t !== null);
-        this._batchUpdateNodeDimensions(targets).then(() =>
-          this.requestUpdate(),
-        );
+        this._batchUpdateNodeDimensions(targets)
+          .then(() => {
+            if (this.isConnected) {
+              this.requestUpdate();
+            }
+          })
+          .catch((err) => {
+            console.warn('Failed to update node dimensions:', err);
+          });
       }
     }
 
