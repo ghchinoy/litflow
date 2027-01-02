@@ -1,4 +1,5 @@
 import {test, expect, type Page} from '@playwright/test';
+import AxeBuilder from '@axe-core/playwright';
 
 interface NodeBox {
   id: string;
@@ -1795,6 +1796,107 @@ test.describe('Deep behavioral & regression tests', () => {
     expect(await propNodeId.getAttribute('aria-invalid')).toBeNull();
     await expect(propNodeIdError).toBeHidden();
     await expect(propNodeId).toHaveValue('node-2');
+
+    assertClean();
+  });
+
+  test('WCAG 2.2 form control labels pass Playwright accessible-name and axe checks on custom-nodes, overview, and dynamic-layout', async ({
+    page,
+  }) => {
+    const assertClean = attachInvariants(page);
+
+    // 1. examples/custom-nodes: both ColorPickerNode inputs have unique IDs and programmatic labels
+    await page.goto('/examples/custom-nodes/index.html');
+    await page.waitForTimeout(350);
+
+    const pickerA = page.getByLabel('Picker A', {exact: true});
+    const pickerB = page.getByLabel('Picker B', {exact: true});
+    await expect(pickerA).toHaveAttribute('type', 'color');
+    await expect(pickerB).toHaveAttribute('type', 'color');
+    await expect(pickerA).toHaveAccessibleName('Picker A');
+    await expect(pickerB).toHaveAccessibleName('Picker B');
+
+    const pickerAId = await pickerA.getAttribute('id');
+    const pickerBId = await pickerB.getAttribute('id');
+    expect(pickerAId).toBeTruthy();
+    expect(pickerBId).toBeTruthy();
+    expect(pickerAId).not.toBe(pickerBId);
+
+    // Verify color input change still propagates via node-data-change
+    await pickerA.fill('#12ab34');
+    await page.waitForTimeout(100);
+    const updatedColor = await page.evaluate(() => {
+      const flow = document.getElementById('custom-flow') as any;
+      return flow.nodes.find((n: any) => n.id === '2')?.data?.color;
+    });
+    expect(updatedColor).toBe('#12ab34');
+
+    // Verify blank label falls back to 'Color Picker'
+    await page.evaluate(() => {
+      const flow = document.getElementById('custom-flow')!;
+      const picker = flow.shadowRoot!.querySelector('color-picker-node') as any;
+      picker.label = '   ';
+    });
+    await page.waitForTimeout(100);
+    await expect(
+      page.getByLabel('Color Picker', {exact: true}),
+    ).toHaveAttribute('type', 'color');
+
+    const customNodesAxe = await new AxeBuilder({page})
+      .withRules(['label', 'select-name'])
+      .analyze();
+    expect(customNodesAxe.violations).toEqual([]);
+
+    // 2. examples/overview: initial and dynamically added ColorPickerNode inputs are labeled with unique IDs
+    await page.goto('/examples/overview/index.html');
+    await page.waitForTimeout(400);
+
+    const overviewPicker = page.getByLabel('Custom Node', {exact: true});
+    await expect(overviewPicker).toHaveAttribute('type', 'color');
+    await expect(overviewPicker).toHaveAccessibleName('Custom Node');
+
+    await page.evaluate(() => {
+      const sidebar = document.getElementById('overview-sidebar')!;
+      const buttons = Array.from(
+        sidebar.shadowRoot!.querySelectorAll<HTMLButtonElement>(
+          'button.palette-item',
+        ),
+      );
+      buttons.find((b) => b.textContent?.includes('Color Picker'))?.click();
+    });
+    await page.waitForTimeout(200);
+
+    const addedPicker = page.getByLabel('Color Picker 1', {exact: true});
+    await expect(addedPicker).toHaveAttribute('type', 'color');
+    await expect(addedPicker).toHaveAccessibleName('Color Picker 1');
+    expect(await addedPicker.getAttribute('id')).not.toBe(
+      await overviewPicker.getAttribute('id'),
+    );
+
+    const overviewAxe = await new AxeBuilder({page})
+      .withRules(['label', 'select-name'])
+      .analyze();
+    expect(overviewAxe.violations).toEqual([]);
+
+    // 3. examples/dynamic-layout: #strategy select has an explicit programmatic label and switches strategy
+    await page.goto('/examples/dynamic-layout/index.html');
+    await page.waitForTimeout(700);
+
+    const strategySelect = page.getByLabel('Strategy:', {exact: true});
+    await expect(strategySelect).toHaveAttribute('id', 'strategy');
+    await expect(strategySelect).toHaveAccessibleName('Strategy:');
+
+    await strategySelect.selectOption('tree');
+    await page.waitForTimeout(300);
+    const activeStrategy = await page.evaluate(
+      () => (document.getElementById('my-flow') as any).layoutStrategy,
+    );
+    expect(activeStrategy).toBe('tree');
+
+    const dynamicLayoutAxe = await new AxeBuilder({page})
+      .withRules(['label', 'select-name'])
+      .analyze();
+    expect(dynamicLayoutAxe.violations).toEqual([]);
 
     assertClean();
   });
