@@ -113,7 +113,7 @@
   },
   "scripts": {
     "dev": "vite",
-    "docs:prepare": "rm -rf docs/src/public/*.js docs/src/public/nodes && mkdir -p docs/src/public/nodes && cp dist/*.js docs/src/public/ && cp dist/nodes/*.js docs/src/public/nodes/",
+    "docs:prepare": "find docs/src/public -maxdepth 1 -name '*.js' ! -name 'telemetry.js' -delete && rm -rf docs/src/public/nodes && mkdir -p docs/src/public/nodes && cp dist/*.js docs/src/public/ && cp dist/nodes/*.js docs/src/public/nodes/",
     "docs:sync": "./scripts/sync-docs-examples.sh",
     "docs:dev": "pnpm docs:prepare && (pnpm --dir docs dev & sleep 2 && pnpm docs:sync)",
     "docs:build": "pnpm docs:prepare && pnpm --dir docs build && pnpm docs:sync",

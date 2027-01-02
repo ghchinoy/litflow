@@ -6,6 +6,7 @@ node_modules/
 dist/
 # Docs generated assets
 docs/src/public/*.js
+!docs/src/public/telemetry.js
 docs/src/public/nodes/
 docs/src/public/breadboard/
 docs/_site/
