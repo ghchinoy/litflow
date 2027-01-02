@@ -230,9 +230,15 @@ const ALL_EXAMPLES: Array<{
     expectedNodes: 7,
     expectedEdges: 6,
   },
+  {
+    name: 'authority-multigraph',
+    path: '/examples/authority-multigraph/index.html',
+    expectedNodes: 5,
+    expectedEdges: 8,
+  },
 ];
 
-test.describe('All 21 LitFlow examples smoke & geometry invariants', () => {
+test.describe('All 22 LitFlow examples smoke & geometry invariants', () => {
   for (const example of ALL_EXAMPLES) {
     test(`${example.name} renders without errors or overlapping nodes`, async ({
       page,

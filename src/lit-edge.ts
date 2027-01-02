@@ -191,6 +191,7 @@ export function renderBaseEdge(options: BaseEdgeOptions): SVGTemplateResult {
     }
     <path
       id="${id ?? nothing}"
+      part="edge-path"
       class="${pathClasses}"
       d="${path}"
       fill="none"
