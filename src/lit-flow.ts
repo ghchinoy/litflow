@@ -1,6 +1,7 @@
 import {
   LitElement,
   css,
+  nothing,
   svg,
   type SVGTemplateResult,
   type TemplateResult,
@@ -305,6 +306,15 @@ const DEFAULT_PARENT_PADDING = {
   bottom: 20,
   left: 20,
 };
+
+export type FocusMode = 'dim' | 'hide';
+
+export type EmphasisState = 'highlighted' | 'dimmed';
+
+export interface FocusSubgraphOptions {
+  mode?: FocusMode;
+  fitView?: boolean;
+}
 @customElement('lit-flow')
 export class LitFlow extends (
   SignalWatcher as <T extends Constructor<LitElement>>(base: T) => T
@@ -420,6 +430,11 @@ export class LitFlow extends (
         top: 0;
         left: 0;
         pointer-events: none;
+        transition: opacity 0.2s ease-in-out;
+      }
+
+      .xyflow__edge-label-wrapper[data-emphasis='dimmed'] {
+        opacity: var(--lit-flow-dim-opacity, 0.25);
       }
 
       .xyflow__edge-label-wrapper button,
@@ -502,6 +517,25 @@ export class LitFlow extends (
         box-shadow: none;
       }
 
+      .xyflow__node[data-emphasis='dimmed'] {
+        opacity: var(--lit-flow-dim-opacity, 0.25);
+      }
+
+      .xyflow__node[data-emphasis='highlighted'] {
+        opacity: 1;
+        border-color: var(
+          --lit-flow-highlight-border,
+          var(--md-sys-color-primary, #005ac1)
+        );
+        box-shadow:
+          0 0 0 2px
+            var(
+              --lit-flow-highlight-border,
+              var(--md-sys-color-primary, #005ac1)
+            ),
+          var(--lit-flow-node-shadow, var(--md-sys-elevation-1));
+      }
+
       .xyflow__node[selected] {
         border-color: var(--lit-flow-node-selected-border);
         border-width: 3px;
@@ -513,6 +547,7 @@ export class LitFlow extends (
       }
 
       .xyflow__node:focus-visible {
+        opacity: 1;
         outline: 2px solid var(--md-sys-color-primary, #005ac1);
         outline-offset: 2px;
         box-shadow:
@@ -520,7 +555,24 @@ export class LitFlow extends (
           var(--lit-flow-node-selected-shadow, var(--md-sys-elevation-3));
       }
 
+      .xyflow__edge {
+        transition: opacity 0.2s ease-in-out;
+      }
+
+      .xyflow__edge[data-emphasis='dimmed'] {
+        opacity: var(--lit-flow-dim-opacity, 0.25);
+      }
+
+      .xyflow__edge[data-emphasis='highlighted'] .xyflow__edge-path {
+        stroke: var(
+          --lit-flow-highlight-edge-stroke,
+          var(--md-sys-color-primary, #005ac1)
+        );
+        stroke-width: var(--lit-flow-highlight-edge-width, 3);
+      }
+
       .xyflow__edge:focus-visible {
+        opacity: 1;
         outline: none;
       }
 
@@ -1149,6 +1201,18 @@ export class LitFlow extends (
 
   @property({type: Object})
   viewportInsets?: ViewportInsets;
+
+  @property({type: String, attribute: 'focus-mode'})
+  focusMode: FocusMode = 'hide';
+
+  @property({attribute: false})
+  highlightedNodeIds: readonly string[] | ReadonlySet<string> = [];
+
+  @property({attribute: false})
+  highlightedEdgeIds: readonly string[] | ReadonlySet<string> = [];
+
+  private _isolationHiddenNodeIds = new Set<string>();
+  private _isolationHiddenEdgeIds = new Set<string>();
 
   @state()
   private _isMeasuring = false;
@@ -3084,6 +3148,168 @@ export class LitFlow extends (
     return visited;
   }
 
+  private _toEmphasisIdSet(
+    ids: readonly string[] | ReadonlySet<string> | null | undefined,
+  ): Set<string> {
+    const result = new Set<string>();
+    if (!ids) return result;
+    for (const id of ids) {
+      result.add(String(id));
+    }
+    return result;
+  }
+
+  private _collectSubgraphIds(
+    nodeId: string,
+    direction: 'downstream' | 'upstream' | 'both' = 'downstream',
+  ): {nodeIds: Set<string>; edgeIds: Set<string>} {
+    const allEdges = this._state.edges.get();
+    let nodeIds: Set<string>;
+
+    if (direction === 'both') {
+      const downstream = this._collectReachable(nodeId, allEdges, 'downstream');
+      const upstream = this._collectReachable(nodeId, allEdges, 'upstream');
+      nodeIds = new Set<string>([...downstream, ...upstream]);
+    } else {
+      nodeIds = this._collectReachable(nodeId, allEdges, direction);
+    }
+
+    const edgeIds = new Set<string>();
+    for (const edge of allEdges) {
+      if (nodeIds.has(edge.source) && nodeIds.has(edge.target)) {
+        edgeIds.add(edge.id);
+      }
+    }
+
+    return {nodeIds, edgeIds};
+  }
+
+  private _restoreIsolationHidden(shouldFitView: boolean) {
+    const hadHiddenNodes = this._isolationHiddenNodeIds.size > 0;
+    const hadHiddenEdges = this._isolationHiddenEdgeIds.size > 0;
+
+    if (hadHiddenNodes) {
+      const toRestore = this._isolationHiddenNodeIds;
+      this.nodes = this.nodes.map((node) =>
+        toRestore.has(node.id) ? {...node, hidden: false} : node,
+      );
+      this._isolationHiddenNodeIds = new Set<string>();
+    }
+
+    if (hadHiddenEdges) {
+      const toRestore = this._isolationHiddenEdgeIds;
+      this.edges = this.edges.map((edge) =>
+        toRestore.has(edge.id) ? {...edge, hidden: false} : edge,
+      );
+      this._isolationHiddenEdgeIds = new Set<string>();
+    }
+
+    if (shouldFitView) {
+      setTimeout(() => this.fitView(), 100);
+    }
+  }
+
+  private _applyHideIsolation(
+    nodeId: string,
+    direction: 'downstream' | 'upstream' | 'both',
+    shouldFitView: boolean,
+  ) {
+    const allNodes = this._state.nodes.get();
+    const allEdges = this._state.edges.get();
+    const {nodeIds: nodesToKeep, edgeIds: edgesToKeep} =
+      this._collectSubgraphIds(nodeId, direction);
+
+    const prevHiddenNodes = this._isolationHiddenNodeIds;
+    const nextHiddenNodes = new Set<string>();
+    const nextNodes = allNodes.map((node) => {
+      const wasIsolated = prevHiddenNodes.has(node.id);
+      const wasPreExistingHidden = Boolean(node.hidden) && !wasIsolated;
+
+      if (nodesToKeep.has(node.id)) {
+        return wasIsolated ? {...node, hidden: false} : node;
+      }
+
+      if (wasPreExistingHidden) {
+        return node;
+      }
+
+      nextHiddenNodes.add(node.id);
+      return node.hidden ? node : {...node, hidden: true};
+    });
+
+    const prevHiddenEdges = this._isolationHiddenEdgeIds;
+    const nextHiddenEdges = new Set<string>();
+    const nextEdges = allEdges.map((edge) => {
+      const wasIsolated = prevHiddenEdges.has(edge.id);
+      const wasPreExistingHidden = Boolean(edge.hidden) && !wasIsolated;
+
+      if (edgesToKeep.has(edge.id)) {
+        return wasIsolated ? {...edge, hidden: false} : edge;
+      }
+
+      if (wasPreExistingHidden) {
+        return edge;
+      }
+
+      nextHiddenEdges.add(edge.id);
+      return edge.hidden ? edge : {...edge, hidden: true};
+    });
+
+    this._isolationHiddenNodeIds = nextHiddenNodes;
+    this._isolationHiddenEdgeIds = nextHiddenEdges;
+    this.nodes = nextNodes;
+    this.edges = nextEdges;
+
+    if (shouldFitView) {
+      // Fit view to the isolated subgraph after a short delay to allow for rendering
+      setTimeout(() => this.fitView(), 100);
+    }
+  }
+
+  /**
+   * Focuses on a subgraph starting from `nodeId` using either non-destructive dimming (`'dim'`)
+   * or hide isolation (`'hide'`).
+   * In `'dim'` mode, `fitView` defaults to `false` to preserve the current viewport transform.
+   */
+  focusSubgraph(
+    nodeId: string,
+    direction: 'downstream' | 'upstream' | 'both' = 'downstream',
+    options?: FocusSubgraphOptions,
+  ) {
+    const mode: FocusMode = options?.mode ?? 'dim';
+    const shouldFitView = options?.fitView ?? mode === 'hide';
+
+    if (mode === 'hide') {
+      this.clearEmphasis();
+      this._applyHideIsolation(nodeId, direction, shouldFitView);
+      return;
+    }
+
+    if (
+      this._isolationHiddenNodeIds.size > 0 ||
+      this._isolationHiddenEdgeIds.size > 0
+    ) {
+      this._restoreIsolationHidden(false);
+    }
+
+    const {nodeIds, edgeIds} = this._collectSubgraphIds(nodeId, direction);
+    this.highlightedNodeIds = Array.from(nodeIds);
+    this.highlightedEdgeIds = Array.from(edgeIds);
+
+    if (shouldFitView) {
+      setTimeout(() => this.fitView(), 100);
+    }
+  }
+
+  /**
+   * Clears declarative highlight/dim emphasis without mutating `nodes`, `edges`,
+   * or the current viewport transform.
+   */
+  clearEmphasis() {
+    this.highlightedNodeIds = [];
+    this.highlightedEdgeIds = [];
+  }
+
   /**
    * Isolates a subgraph by hiding all nodes and edges not connected to the specified node.
    * For `'both'`, unions downstream descendants and upstream ancestors independently so
@@ -3095,39 +3321,16 @@ export class LitFlow extends (
     nodeId: string,
     direction: 'downstream' | 'upstream' | 'both' = 'downstream',
   ) {
-    const allNodes = this._state.nodes.get();
-    const allEdges = this._state.edges.get();
-    let nodesToKeep: Set<string>;
-
-    if (direction === 'both') {
-      const downstream = this._collectReachable(nodeId, allEdges, 'downstream');
-      const upstream = this._collectReachable(nodeId, allEdges, 'upstream');
-      nodesToKeep = new Set<string>([...downstream, ...upstream]);
-    } else {
-      nodesToKeep = this._collectReachable(nodeId, allEdges, direction);
-    }
-
-    this.nodes = allNodes.map((node) => ({
-      ...node,
-      hidden: !nodesToKeep.has(node.id),
-    }));
-
-    this.edges = allEdges.map((edge) => ({
-      ...edge,
-      hidden: !(nodesToKeep.has(edge.source) && nodesToKeep.has(edge.target)),
-    }));
-
-    // Fit view to the isolated subgraph after a short delay to allow for rendering
-    setTimeout(() => this.fitView(), 100);
+    this.clearEmphasis();
+    this._applyHideIsolation(nodeId, direction, true);
   }
 
   /**
-   * Clears any subgraph isolation, showing all nodes and edges.
+   * Clears any subgraph isolation, restoring only nodes and edges that were hidden
+   * by isolation while preserving pre-existing `hidden` flags.
    */
   clearIsolation() {
-    this.nodes = this.nodes.map((node) => ({...node, hidden: false}));
-    this.edges = this.edges.map((edge) => ({...edge, hidden: false}));
-    setTimeout(() => this.fitView(), 100);
+    this._restoreIsolationHidden(true);
   }
 
   private _isNodeCollapsed(node: NodeBase | undefined): boolean {
@@ -3624,6 +3827,30 @@ export class LitFlow extends (
     }
   }
 
+  override willUpdate(changedProperties: Map<string, any>) {
+    super.willUpdate(changedProperties);
+    // Reactive Subgraph Focus / Isolation
+    if (
+      changedProperties.has('focusNode') ||
+      changedProperties.has('focusDirection') ||
+      changedProperties.has('focusMode')
+    ) {
+      if (this.focusNode) {
+        const mode: FocusMode = this.focusMode === 'dim' ? 'dim' : 'hide';
+        this.focusSubgraph(this.focusNode, this.focusDirection, {mode});
+      } else if (changedProperties.get('focusNode')) {
+        // Only clear if focusNode was previously set
+        if (
+          this._isolationHiddenNodeIds.size > 0 ||
+          this._isolationHiddenEdgeIds.size > 0
+        ) {
+          this.clearIsolation();
+        }
+        this.clearEmphasis();
+      }
+    }
+  }
+
   updated(changedProperties: Map<string, any>) {
     if (
       changedProperties.has('nodes') ||
@@ -3830,19 +4057,6 @@ export class LitFlow extends (
     ) {
       // Use a small delay to ensure rendering is stable
       setTimeout(() => this.fitView(), 100);
-    }
-
-    // Reactive Subgraph Isolation
-    if (
-      changedProperties.has('focusNode') ||
-      changedProperties.has('focusDirection')
-    ) {
-      if (this.focusNode) {
-        this.isolateSubgraph(this.focusNode, this.focusDirection);
-      } else if (changedProperties.get('focusNode')) {
-        // Only clear if it was previously set
-        this.clearIsolation();
-      }
     }
   }
 
@@ -4744,10 +4958,14 @@ export class LitFlow extends (
     return null;
   }
 
-  private _prepareEdges(): {
+  private _prepareEdges(
+    hasEmphasis = false,
+    highlightedEdgeSet: ReadonlySet<string> = new Set(),
+  ): {
     edges: Array<{
       edge: any;
       svgGroup: SVGTemplateResult;
+      emphasis?: EmphasisState;
       label: {
         x: number;
         y: number;
@@ -4760,6 +4978,7 @@ export class LitFlow extends (
     const prepared: Array<{
       edge: any;
       svgGroup: SVGTemplateResult;
+      emphasis?: EmphasisState;
       label: {
         x: number;
         y: number;
@@ -4916,11 +5135,18 @@ export class LitFlow extends (
         .filter(Boolean)
         .join(' ');
 
+      const edgeEmphasis: EmphasisState | undefined = hasEmphasis
+        ? highlightedEdgeSet.has(String(edge.id))
+          ? 'highlighted'
+          : 'dimmed'
+        : undefined;
+
       const svgGroup = svg`
         <g
           part="edge"
           class="${groupClasses}"
           data-edge-id="${edge.id}"
+          data-emphasis="${edgeEmphasis ?? nothing}"
           tabindex="0"
           role="button"
           aria-label="${
@@ -5002,7 +5228,12 @@ export class LitFlow extends (
         </g>
       `;
 
-      prepared.push({edge, svgGroup, label: labelEntry});
+      prepared.push({
+        edge,
+        svgGroup,
+        emphasis: edgeEmphasis,
+        label: labelEntry,
+      });
     }
 
     return {
@@ -6732,7 +6963,14 @@ export class LitFlow extends (
       (this.nodesDraggable || !!resizableSelectedNode);
     const moveStepX = this.snapToGrid ? this.snapGrid[0] : 20;
     const moveStepY = this.snapToGrid ? this.snapGrid[1] : 20;
-    const {edges: preparedEdges, customMarkers} = this._prepareEdges();
+    const highlightedNodeSet = this._toEmphasisIdSet(this.highlightedNodeIds);
+    const highlightedEdgeSet = this._toEmphasisIdSet(this.highlightedEdgeIds);
+    const hasEmphasis =
+      highlightedNodeSet.size > 0 || highlightedEdgeSet.size > 0;
+    const {edges: preparedEdges, customMarkers} = this._prepareEdges(
+      hasEmphasis,
+      highlightedEdgeSet,
+    );
     const labeledEdges = preparedEdges.filter((item) => item.label !== null);
     const hasAnimatedEdges = this.edges.some(
       (edge) => !edge.hidden && !!edge.animated,
@@ -6826,11 +7064,17 @@ export class LitFlow extends (
                     this.layoutDirection === 'LR' ? 'horizontal' : 'vertical';
                   const orientation =
                     (node as any).orientation || autoOrientation;
+                  const nodeEmphasis: EmphasisState | undefined = hasEmphasis
+                    ? highlightedNodeSet.has(String(node.id))
+                      ? 'highlighted'
+                      : 'dimmed'
+                    : undefined;
 
                   return html`
                 <${tag}
                   class="xyflow__node"
                   data-id="${node.id}"
+                  data-emphasis="${nodeEmphasis ?? nothing}"
                   type="${node.type || 'default'}"
                   tabindex="0"
                   role="group"
@@ -7046,6 +7290,7 @@ export class LitFlow extends (
                     <div
                       class="${wrapperClass}"
                       data-edge-id="${item.edge.id}"
+                      data-emphasis="${item.emphasis ?? nothing}"
                       style="transform: translate(-50%, -50%) translate(${lbl.x}px, ${lbl.y}px);"
                     >
                       ${lbl.content}
