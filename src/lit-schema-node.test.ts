@@ -140,4 +140,56 @@ describe('LitSchemaNode', () => {
         ?.textContent,
     ).toBe('⚠');
   });
+
+  test('renders error details and dispatches schema-node-retry when status is error', async () => {
+    const el = await fixture<LitSchemaNode>(html`
+      <lit-schema-node
+        data-id="schema-1"
+        status="error"
+        .data="${{label: 'Classifier', errorMessage: 'Upstream timeout'}}"
+      ></lit-schema-node>
+    `);
+
+    const errorPanel = el.querySelector('.error-panel');
+    expect(errorPanel).not.toBeNull();
+    expect(errorPanel?.textContent).toContain('Upstream timeout');
+
+    const retryBtn = el.querySelector('.retry-btn') as HTMLButtonElement;
+    expect(retryBtn).not.toBeNull();
+
+    const retryEvents: CustomEvent[] = [];
+    el.addEventListener('schema-node-retry', (e) => {
+      retryEvents.push(e as CustomEvent);
+    });
+    retryBtn.click();
+    expect(retryEvents).toHaveLength(1);
+    expect(retryEvents[0].detail.id).toBe('schema-1');
+
+    // Default error message when none is supplied
+    el.data = {label: 'Classifier'};
+    await el.updateComplete;
+    expect(el.querySelector('.error-message')?.textContent).toContain(
+      'Execution failed.',
+    );
+  });
+
+  test('renders explicit empty state when both input and output schemas have no properties', async () => {
+    const el = await fixture<LitSchemaNode>(html`
+      <lit-schema-node .data="${{label: 'Empty Node'}}"></lit-schema-node>
+    `);
+
+    const emptyState = el.querySelector('.empty-state');
+    expect(emptyState).not.toBeNull();
+    expect(emptyState?.textContent).toContain(
+      'No input or output ports defined',
+    );
+
+    // Once a schema property is provided, empty state disappears
+    el.inputSchema = {
+      type: 'object',
+      properties: {prompt: {title: 'Prompt', type: 'string'}},
+    };
+    await el.updateComplete;
+    expect(el.querySelector('.empty-state')).toBeNull();
+  });
 });

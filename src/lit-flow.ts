@@ -196,6 +196,21 @@ export interface LitFlowObject<
   viewport: Viewport;
 }
 
+export interface NodePointerEventDetail<NodeType extends NodeBase = NodeBase> {
+  node: NodeType;
+  event: MouseEvent;
+}
+
+export interface EdgePointerEventDetail<EdgeType extends EdgeBase = EdgeBase> {
+  edge: EdgeType;
+  event: MouseEvent;
+}
+
+export interface PanePointerEventDetail {
+  event: MouseEvent;
+  position: XYPosition;
+}
+
 @customElement('lit-flow')
 export class LitFlow extends (
   SignalWatcher as <T extends Constructor<LitElement>>(base: T) => T
@@ -811,6 +826,8 @@ export class LitFlow extends (
 
   private _selectionStart: {x: number; y: number} | null = null;
   private _ignoreNextPaneClick = false;
+  private _ignoreNextNodeClick = false;
+  private _nodeDragOccurred = false;
   private _graphVersion = 0;
   private _hiddenNodeIds = new Set<string>();
   private _pendingConnectHandle: {
@@ -851,11 +868,26 @@ export class LitFlow extends (
       this._cancelPendingLayout();
     }
 
-    // Filter out any null/undefined entries and ensure all nodes have a position
-    const validNodes = nodes.filter((n) => n !== null && n !== undefined);
+    // Filter out any null/undefined/non-object entries and normalize position and data
+    const validNodes = nodes.filter(
+      (n): n is NodeBase =>
+        n !== null &&
+        n !== undefined &&
+        typeof n === 'object' &&
+        !Array.isArray(n),
+    );
     const nodesWithPosition = validNodes.map((node) => ({
       ...node,
-      position: node.position || {x: 0, y: 0},
+      data:
+        node.data !== null &&
+        node.data !== undefined &&
+        typeof node.data === 'object'
+          ? node.data
+          : {},
+      position:
+        node.position && typeof node.position === 'object'
+          ? node.position
+          : {x: 0, y: 0},
     }));
 
     // If layout is enabled and any node is missing measurement, enter measuring mode
@@ -1351,27 +1383,33 @@ export class LitFlow extends (
 
   @property({type: Array})
   set edges(edges: any[]) {
-    this._state.edges.set(edges);
+    const validEdges = Array.isArray(edges)
+      ? edges.filter(
+          (edge) =>
+            edge !== null &&
+            edge !== undefined &&
+            typeof edge === 'object' &&
+            !Array.isArray(edge),
+        )
+      : [];
+    this._state.edges.set(validEdges);
     this._edgesByNode.clear();
-    if (Array.isArray(edges)) {
-      for (const edge of edges) {
-        if (!edge) continue;
-        if (edge.source) {
-          let list = this._edgesByNode.get(edge.source);
-          if (!list) {
-            list = [];
-            this._edgesByNode.set(edge.source, list);
-          }
-          list.push(edge);
+    for (const edge of validEdges) {
+      if (edge.source) {
+        let list = this._edgesByNode.get(edge.source);
+        if (!list) {
+          list = [];
+          this._edgesByNode.set(edge.source, list);
         }
-        if (edge.target && edge.target !== edge.source) {
-          let list = this._edgesByNode.get(edge.target);
-          if (!list) {
-            list = [];
-            this._edgesByNode.set(edge.target, list);
-          }
-          list.push(edge);
+        list.push(edge);
+      }
+      if (edge.target && edge.target !== edge.source) {
+        let list = this._edgesByNode.get(edge.target);
+        if (!list) {
+          list = [];
+          this._edgesByNode.set(edge.target, list);
         }
+        list.push(edge);
       }
     }
     this._edgeElementsDirty = true;
@@ -1379,7 +1417,8 @@ export class LitFlow extends (
   }
 
   get edges() {
-    return this._state.edges.get();
+    const edges = this._state.edges.get();
+    return Array.isArray(edges) ? edges : [];
   }
 
   private _viewportState: Viewport = {x: 0, y: 0, zoom: 1};
@@ -1421,7 +1460,9 @@ export class LitFlow extends (
         }
       }
       if (nodeTargets.length > 0) {
-        this._batchUpdateNodeDimensions(nodeTargets);
+        this._batchUpdateNodeDimensions(nodeTargets).catch((err) => {
+          console.warn('Failed to update node dimensions:', err);
+        });
       }
     });
     this._resizeObserver.observe(this);
@@ -1500,6 +1541,7 @@ export class LitFlow extends (
         }
       }),
     );
+    if (!this.isConnected) return;
 
     const zoom = this._state.transform.get()[2] || 1;
     let anyUpdated = false;
@@ -1586,6 +1628,77 @@ export class LitFlow extends (
         composed: true,
       }),
     );
+  }
+
+  private _emitNodeEvent(
+    type:
+      | 'node-click'
+      | 'node-dblclick'
+      | 'node-mouseenter'
+      | 'node-mouseleave'
+      | 'node-contextmenu',
+    nodeId: string,
+    event: MouseEvent,
+    cancelable = false,
+  ) {
+    const node = this.getNode(nodeId);
+    if (!node) return;
+    const customEvent = new CustomEvent<NodePointerEventDetail>(type, {
+      detail: {node, event},
+      bubbles: true,
+      composed: true,
+      cancelable,
+    });
+    const allowed = this.dispatchEvent(customEvent);
+    if (cancelable && (!allowed || customEvent.defaultPrevented)) {
+      event.preventDefault();
+    }
+  }
+
+  private _emitEdgeEvent(
+    type:
+      | 'edge-click'
+      | 'edge-dblclick'
+      | 'edge-mouseenter'
+      | 'edge-mouseleave'
+      | 'edge-contextmenu',
+    edgeId: string,
+    event: MouseEvent,
+    cancelable = false,
+  ) {
+    const edge = this.getEdge(edgeId);
+    if (!edge) return;
+    const customEvent = new CustomEvent<EdgePointerEventDetail>(type, {
+      detail: {edge, event},
+      bubbles: true,
+      composed: true,
+      cancelable,
+    });
+    const allowed = this.dispatchEvent(customEvent);
+    if (cancelable && (!allowed || customEvent.defaultPrevented)) {
+      event.preventDefault();
+    }
+  }
+
+  private _emitPaneEvent(
+    type: 'pane-click' | 'pane-dblclick' | 'pane-contextmenu',
+    event: MouseEvent,
+    cancelable = false,
+  ) {
+    const position = this.screenToFlowPosition({
+      x: event.clientX,
+      y: event.clientY,
+    });
+    const customEvent = new CustomEvent<PanePointerEventDetail>(type, {
+      detail: {event, position},
+      bubbles: true,
+      composed: true,
+      cancelable,
+    });
+    const allowed = this.dispatchEvent(customEvent);
+    if (cancelable && (!allowed || customEvent.defaultPrevented)) {
+      event.preventDefault();
+    }
   }
 
   private _cloneSnapshot(
@@ -2646,9 +2759,15 @@ export class LitFlow extends (
             return hEl.dataset.id ? {id: hEl.dataset.id, el: hEl} : null;
           })
           .filter((t): t is {id: string; el: HTMLElement} => t !== null);
-        this._batchUpdateNodeDimensions(targets).then(() =>
-          this.requestUpdate(),
-        );
+        this._batchUpdateNodeDimensions(targets)
+          .then(() => {
+            if (this.isConnected) {
+              this.requestUpdate();
+            }
+          })
+          .catch((err) => {
+            console.warn('Failed to update node dimensions:', err);
+          });
       }
     }
 
@@ -2693,13 +2812,6 @@ export class LitFlow extends (
         }
         this._resizeObserver?.observe(nodeEl);
         this._dragElements.set(id, nodeEl);
-        nodeEl.onclick = (e) => {
-          if (this._isNestedInteractiveEvent(e, nodeEl)) {
-            return;
-          }
-          e.stopPropagation();
-          this._selectNode(id, e.shiftKey || e.metaKey || e.ctrlKey);
-        };
       }
 
       // Update cursor based on draggability
@@ -2744,6 +2856,9 @@ export class LitFlow extends (
             },
             updateNodePositions: (dragItems, dragging = false) => {
               const isDragging = dragging !== false;
+              if (isDragging) {
+                this._nodeDragOccurred = true;
+              }
               if (
                 isDragging &&
                 !this._dragSnapshot &&
@@ -2790,6 +2905,15 @@ export class LitFlow extends (
               if (isDragging) {
                 this._updateMinimapNodes(affectedIds);
               } else {
+                if (this._nodeDragOccurred) {
+                  this._nodeDragOccurred = false;
+                  this._ignoreNextNodeClick = true;
+                  this._ignoreNextPaneClick = true;
+                  setTimeout(() => {
+                    this._ignoreNextNodeClick = false;
+                    this._ignoreNextPaneClick = false;
+                  }, 0);
+                }
                 if (this._dragSnapshot) {
                   const snapshot = this._dragSnapshot;
                   this._dragSnapshot = null;
@@ -3394,6 +3518,21 @@ export class LitFlow extends (
           @click="${(e: MouseEvent) => {
             e.stopPropagation();
             this._selectEdge(edge.id, e.shiftKey || e.metaKey || e.ctrlKey);
+            this._emitEdgeEvent('edge-click', edge.id, e);
+          }}"
+          @dblclick="${(e: MouseEvent) => {
+            e.stopPropagation();
+            this._emitEdgeEvent('edge-dblclick', edge.id, e);
+          }}"
+          @mouseenter="${(e: MouseEvent) => {
+            this._emitEdgeEvent('edge-mouseenter', edge.id, e);
+          }}"
+          @mouseleave="${(e: MouseEvent) => {
+            this._emitEdgeEvent('edge-mouseleave', edge.id, e);
+          }}"
+          @contextmenu="${(e: MouseEvent) => {
+            e.stopPropagation();
+            this._emitEdgeEvent('edge-contextmenu', edge.id, e, true);
           }}"
           @keydown="${(e: KeyboardEvent) => {
             if (e.key === 'Enter' || e.key === ' ') {
@@ -3560,8 +3699,10 @@ export class LitFlow extends (
         (this._selectionRect.width > 2 || this._selectionRect.height > 2)
       ) {
         this._ignoreNextPaneClick = true;
+        this._ignoreNextNodeClick = true;
         setTimeout(() => {
           this._ignoreNextPaneClick = false;
+          this._ignoreNextNodeClick = false;
         }, 0);
       }
 
@@ -4508,6 +4649,17 @@ export class LitFlow extends (
             if (hadSelection) {
               this._notifySelectionChange();
             }
+            this._emitPaneEvent('pane-click', e);
+          }
+        }}"
+        @dblclick="${(e: MouseEvent) => {
+          if (this._isPaneClick(e.target)) {
+            this._emitPaneEvent('pane-dblclick', e);
+          }
+        }}"
+        @contextmenu="${(e: MouseEvent) => {
+          if (this._isPaneClick(e.target)) {
+            this._emitPaneEvent('pane-contextmenu', e, true);
           }
         }}"
       >
@@ -4563,12 +4715,47 @@ export class LitFlow extends (
                   .nodeId="${node.id}"
                   style="${styleMap(nodeStyle)}"
                   .data="${node.data}"
-                  .label="${(node.data as any).label}"
+                  .label="${(node.data as any)?.label}"
                   .type="${node.type || 'default'}"
                   ?selected="${node.selected}"
                   ?resizable="${(node as any).resizable}"
                   ?editing="${this._editingNodeId === node.id}"
                   .orientation="${orientation}"
+                  @click="${(e: MouseEvent) => {
+                    if (this._isNestedInteractiveEvent(e, e.currentTarget)) {
+                      return;
+                    }
+                    e.stopPropagation();
+                    if (this._ignoreNextNodeClick) {
+                      this._ignoreNextNodeClick = false;
+                      return;
+                    }
+                    this._selectNode(
+                      node.id,
+                      e.shiftKey || e.metaKey || e.ctrlKey,
+                    );
+                    this._emitNodeEvent('node-click', node.id, e);
+                  }}"
+                  @dblclick="${(e: MouseEvent) => {
+                    if (this._isNestedInteractiveEvent(e, e.currentTarget)) {
+                      return;
+                    }
+                    e.stopPropagation();
+                    this._emitNodeEvent('node-dblclick', node.id, e);
+                  }}"
+                  @mouseenter="${(e: MouseEvent) => {
+                    this._emitNodeEvent('node-mouseenter', node.id, e);
+                  }}"
+                  @mouseleave="${(e: MouseEvent) => {
+                    this._emitNodeEvent('node-mouseleave', node.id, e);
+                  }}"
+                  @contextmenu="${(e: MouseEvent) => {
+                    if (this._isNestedInteractiveEvent(e, e.currentTarget)) {
+                      return;
+                    }
+                    e.stopPropagation();
+                    this._emitNodeEvent('node-contextmenu', node.id, e, true);
+                  }}"
                   @keydown="${(e: KeyboardEvent) => {
                     if (e.key !== 'Enter' && e.key !== ' ') return;
                     if (this._isNestedInteractiveEvent(e, e.currentTarget)) {
@@ -4746,5 +4933,27 @@ export class LitFlow extends (
         </div>
       </div>
     `;
+  }
+}
+
+declare global {
+  interface HTMLElementTagNameMap {
+    'lit-flow': LitFlow;
+  }
+
+  interface HTMLElementEventMap {
+    'node-click': CustomEvent<NodePointerEventDetail>;
+    'node-dblclick': CustomEvent<NodePointerEventDetail>;
+    'node-mouseenter': CustomEvent<NodePointerEventDetail>;
+    'node-mouseleave': CustomEvent<NodePointerEventDetail>;
+    'node-contextmenu': CustomEvent<NodePointerEventDetail>;
+    'edge-click': CustomEvent<EdgePointerEventDetail>;
+    'edge-dblclick': CustomEvent<EdgePointerEventDetail>;
+    'edge-mouseenter': CustomEvent<EdgePointerEventDetail>;
+    'edge-mouseleave': CustomEvent<EdgePointerEventDetail>;
+    'edge-contextmenu': CustomEvent<EdgePointerEventDetail>;
+    'pane-click': CustomEvent<PanePointerEventDetail>;
+    'pane-dblclick': CustomEvent<PanePointerEventDetail>;
+    'pane-contextmenu': CustomEvent<PanePointerEventDetail>;
   }
 }

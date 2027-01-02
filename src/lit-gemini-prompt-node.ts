@@ -14,8 +14,24 @@ export class LitGeminiPromptNode extends LitElement {
 
   @property({type: Object})
   set data(val: any) {
+    const oldVal = this._data;
+    if (val === null || val === undefined || typeof val !== 'object') {
+      this._data = {};
+      this.prompt = '';
+      this.loading = false;
+      this.requestUpdate('data', oldVal);
+      return;
+    }
     this._data = val;
-    if (val.prompt) this.prompt = val.prompt;
+    if ('prompt' in val) {
+      this.prompt = typeof val.prompt === 'string' ? val.prompt : '';
+    }
+    if ('loading' in val) {
+      this.loading = Boolean(val.loading);
+    } else if ('status' in val) {
+      this.loading = val.status === 'loading';
+    }
+    this.requestUpdate('data', oldVal);
   }
   get data() {
     return this._data;
@@ -24,6 +40,9 @@ export class LitGeminiPromptNode extends LitElement {
 
   @property({type: String})
   prompt = '';
+
+  @property({type: Boolean})
+  loading = false;
 
   private _onInput(e: Event) {
     const target = e.target as HTMLTextAreaElement;
@@ -37,7 +56,22 @@ export class LitGeminiPromptNode extends LitElement {
     );
   }
 
+  private _onGenerate() {
+    if (this.loading || this.prompt.trim().length === 0) {
+      return;
+    }
+    this.dispatchEvent(
+      new CustomEvent('gemini-generate', {
+        bubbles: true,
+        composed: true,
+        detail: {id: this.nodeId, prompt: this.prompt},
+      }),
+    );
+  }
+
   render() {
+    const isDisabled = this.loading || this.prompt.trim().length === 0;
+
     return html`
       <div
         class="gemini-node prompt-node"
@@ -84,6 +118,8 @@ export class LitGeminiPromptNode extends LitElement {
         ></textarea>
         <button
           type="button"
+          ?disabled="${isDisabled}"
+          aria-busy="${this.loading ? 'true' : 'false'}"
           style="
             width: 100%;
             padding: 8px;
@@ -93,18 +129,12 @@ export class LitGeminiPromptNode extends LitElement {
             color: var(--md-sys-color-on-primary);
             font-size: 12px;
             font-weight: bold;
-            cursor: pointer;
+            cursor: ${isDisabled ? 'not-allowed' : 'pointer'};
+            opacity: ${isDisabled ? '0.6' : '1'};
           "
-          @click="${() =>
-            this.dispatchEvent(
-              new CustomEvent('gemini-generate', {
-                bubbles: true,
-                composed: true,
-                detail: {id: this.nodeId, prompt: this.prompt},
-              }),
-            )}"
+          @click="${this._onGenerate}"
         >
-          Generate
+          ${this.loading ? 'Generating...' : 'Generate'}
         </button>
         <lit-handle
           type="source"

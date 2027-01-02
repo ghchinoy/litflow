@@ -231,9 +231,15 @@ const ALL_EXAMPLES: Array<{
     expectedEdges: 5,
     waitMs: 700,
   },
+  {
+    name: 'keyhive-inspector',
+    path: '/examples/keyhive-inspector/index.html',
+    expectedNodes: 7,
+    expectedEdges: 6,
+  },
 ];
 
-test.describe('All 21 LitFlow examples smoke & geometry invariants', () => {
+test.describe('All 22 LitFlow examples smoke & geometry invariants', () => {
   for (const example of ALL_EXAMPLES) {
     test(`${example.name} renders without errors or overlapping nodes`, async ({
       page,
@@ -1205,6 +1211,237 @@ test.describe('Deep behavioral & regression tests', () => {
     await page.waitForTimeout(500);
     await expect(page.locator('#layout-status')).toContainText('LR');
     expectNoSiblingOverlap(await getNodeBoxes(page));
+
+    assertClean();
+  });
+
+  test('drag-and-drop palette adds nodes via mouse click and Enter key', async ({
+    page,
+  }) => {
+    const assertClean = attachInvariants(page);
+    await page.goto('/examples/drag-and-drop/index.html');
+    await page.waitForTimeout(350);
+
+    const getNodes = () =>
+      page.evaluate(() => {
+        const flow = document.getElementById('flow') as any;
+        return flow.nodes.map((n: any) => ({
+          id: n.id,
+          type: n.type,
+          x: n.position.x,
+          y: n.position.y,
+        }));
+      });
+
+    expect(await getNodes()).toHaveLength(1);
+
+    // Click first palette button (Default Node)
+    const defaultBtn = page.locator('lit-sidebar .palette-item').nth(0);
+    await defaultBtn.click();
+    await page.waitForTimeout(150);
+
+    const afterClick = await getNodes();
+    expect(afterClick).toHaveLength(2);
+    expect(afterClick[1].type).toBe('default');
+
+    // Focus second palette button (Input Node) and press Enter
+    const inputBtn = page.locator('lit-sidebar .palette-item').nth(1);
+    await inputBtn.focus();
+    await page.keyboard.press('Enter');
+    await page.waitForTimeout(150);
+
+    const afterEnter = await getNodes();
+    expect(afterEnter).toHaveLength(3);
+    expect(afterEnter[2].type).toBe('input');
+
+    // Verify unique IDs and staggered positions
+    const ids = new Set(afterEnter.map((n: any) => n.id));
+    expect(ids.size).toBe(3);
+    expect(
+      afterEnter[1].x !== afterEnter[2].x ||
+        afterEnter[1].y !== afterEnter[2].y,
+    ).toBe(true);
+
+    assertClean();
+  });
+
+  test('overview palette adds nodes via click and Enter with group dimensions and custom defaults', async ({
+    page,
+  }) => {
+    const assertClean = attachInvariants(page);
+    await page.goto('/examples/overview/index.html');
+    await page.waitForTimeout(400);
+
+    const getNodes = () =>
+      page.evaluate(() => {
+        const flow = document.getElementById('overview-flow') as any;
+        return flow.nodes.map((n: any) => ({
+          id: n.id,
+          type: n.type,
+          width: n.width,
+          height: n.height,
+          data: n.data,
+          x: n.position.x,
+          y: n.position.y,
+        }));
+      });
+
+    expect(await getNodes()).toHaveLength(9);
+
+    // Click Default Node
+    await page.locator('#overview-sidebar .palette-item').nth(0).click();
+    await page.waitForTimeout(150);
+    const afterDefault = await getNodes();
+    expect(afterDefault).toHaveLength(10);
+    expect(afterDefault[9].type).toBe('default');
+
+    // Focus Gemini Image and activate via Enter
+    const geminiImageBtn = page.locator(
+      '#overview-sidebar .palette-item[aria-label="Add Gemini Image"]',
+    );
+    await geminiImageBtn.focus();
+    await page.keyboard.press('Enter');
+    await page.waitForTimeout(150);
+    const afterGeminiImage = await getNodes();
+    expect(afterGeminiImage).toHaveLength(11);
+    expect(afterGeminiImage[10].type).toBe('geminiImage');
+    expect(afterGeminiImage[10].data.status).toBe('idle');
+
+    // Click Group Container and verify non-zero dimensions and collapsed default
+    const groupBtn = page.locator(
+      '#overview-sidebar .palette-item[aria-label="Add Group Container"]',
+    );
+    await groupBtn.click();
+    await page.waitForTimeout(150);
+    const afterGroup = await getNodes();
+    expect(afterGroup).toHaveLength(12);
+    const addedGroup = afterGroup[11];
+    expect(addedGroup.type).toBe('group');
+    expect(addedGroup.width).toBe(200);
+    expect(addedGroup.height).toBe(150);
+    expect(addedGroup.data.collapsed).toBe(false);
+
+    const groupBox = (await getNodeBoxes(page)).find(
+      (b) => b.id === addedGroup.id,
+    );
+    expect(groupBox).toBeDefined();
+    expect(groupBox!.width).toBeGreaterThan(0);
+    expect(groupBox!.height).toBeGreaterThan(0);
+
+    // Verify unique IDs and staggered coordinates across added nodes
+    const ids = new Set(afterGroup.map((n: any) => n.id));
+    expect(ids.size).toBe(12);
+    expect(
+      afterGroup[9].x !== afterGroup[10].x ||
+        afterGroup[9].y !== afterGroup[10].y,
+    ).toBe(true);
+
+    assertClean();
+  });
+
+  test('keyhive-inspector: hover BeeKEM path without selection, trace Keyline routes on click, and open custom context menu', async ({
+    page,
+  }) => {
+    const assertClean = attachInvariants(page);
+    await page.setViewportSize({width: 1280, height: 800});
+    await page.goto('/examples/keyhive-inspector/index.html');
+    await page.waitForTimeout(300);
+
+    // Explicit Ink & Switch Keyhive attribution is visible
+    await expect(page.locator('header.toolbar')).toContainText('Ink & Switch');
+    await expect(page.locator('header.toolbar')).toContainText('Keyhive');
+
+    // Hover over Leaf: Alice in BeeKEM mode -> updates hover preview without changing selection
+    const aliceNode = page.locator('lit-flow .xyflow__node[data-id="alice"]');
+    await aliceNode.hover();
+    await page.waitForTimeout(150);
+
+    await expect(page.locator('#hover-details')).toContainText('alice');
+    await expect(page.locator('#hover-details')).toContainText('root');
+    await expect(page.locator('#selection-indicator')).toContainText('none');
+
+    // Switch to Keyline mode and click Bob (Read) -> traces both LIVE and REVOKED routes
+    await page.click('#tab-keyline');
+    await page.waitForTimeout(200);
+    const bobNode = page.locator('lit-flow .xyflow__node[data-id="bob-cap"]');
+    await bobNode.click();
+    await page.waitForTimeout(150);
+
+    await expect(page.locator('#trace-details')).toContainText('LIVE');
+    await expect(page.locator('#trace-details')).toContainText('REVOKED');
+
+    // Right-click Bob opens the custom context menu
+    await bobNode.click({button: 'right'});
+    await page.waitForTimeout(100);
+    await expect(page.locator('#context-menu')).toBeVisible();
+    await expect(page.locator('#context-menu')).toContainText('Node: bob-cap');
+
+    assertClean();
+  });
+
+  test('designer validates JSON schema on Apply, surfaces Format errors, and handles clipboard failure', async ({
+    page,
+  }) => {
+    const assertClean = attachInvariants(page);
+    await page.setViewportSize({width: 1280, height: 800});
+    await page.goto('/examples/designer/index.html');
+    await page.waitForTimeout(300);
+
+    // Switch to JSON tab
+    await page.click('#tab-json');
+    await expect(page.locator('#json-editor')).toBeVisible();
+
+    // Invalid schema: nodes is not an array
+    await page.fill('#json-editor', '{"nodes": "bad"}');
+    await page.click('#apply-btn');
+    await expect(page.locator('#json-error')).toBeVisible();
+    await expect(page.locator('#json-error')).toContainText(
+      '"nodes" must be an array.',
+    );
+
+    // Invalid schema: node missing id
+    await page.fill('#json-editor', '{"nodes": [{}]}');
+    await page.click('#apply-btn');
+    await expect(page.locator('#json-error')).toContainText(
+      'nodes[0] must have a non-empty string "id".',
+    );
+
+    // Invalid JSON syntax on Format surfaces error in #json-error
+    await page.fill('#json-editor', '{invalid json');
+    await page.click('#format-btn');
+    await expect(page.locator('#json-error')).toBeVisible();
+    await expect(page.locator('#json-error')).toContainText('Invalid JSON:');
+
+    // Valid partial graph without node.data renders safely
+    await page.fill(
+      '#json-editor',
+      JSON.stringify({nodes: [{id: 'partial-1', position: {x: 50, y: 50}}]}),
+    );
+    await page.click('#apply-btn');
+    await expect(page.locator('#json-error')).toBeHidden();
+    const partialRendered = await page.evaluate(() => {
+      const flow = document.getElementById('flow')!;
+      return (
+        flow.shadowRoot!.querySelector('.xyflow__node[data-id="partial-1"]') !==
+        null
+      );
+    });
+    expect(partialRendered).toBe(true);
+
+    // Clipboard rejection shows visible inline fallback message
+    await page.evaluate(() => {
+      Object.defineProperty(navigator, 'clipboard', {
+        configurable: true,
+        value: {
+          writeText: () => Promise.reject(new Error('Permission denied')),
+        },
+      });
+    });
+    await page.click('#copy-btn');
+    await expect(page.locator('#json-error')).toBeVisible();
+    await expect(page.locator('#json-error')).toContainText(
+      'Failed to copy to clipboard',
+    );
 
     assertClean();
   });

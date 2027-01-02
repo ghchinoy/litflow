@@ -32,7 +32,9 @@ async function waitForServer(url, timeoutMs = 15000) {
     try {
       const res = await fetch(url);
       if (res.ok) return;
-    } catch {}
+    } catch {
+      // Server not ready yet; retry until timeout.
+    }
     await new Promise((r) => setTimeout(r, 200));
   }
   throw new Error(`Timed out waiting for ${url}`);
@@ -40,18 +42,66 @@ async function waitForServer(url, timeoutMs = 15000) {
 
 function printComparison(before, after) {
   const rows = [
-    ['dist/litflow.js raw (KB)', before.distMetrics?.litflowRawKB, after.distMetrics.litflowRawKB],
-    ['dist/litflow.js gzip (KB)', before.distMetrics?.litflowGzipKB, after.distMetrics.litflowGzipKB],
-    ['r50 mount (ms)', before.perfMetrics?.r50?.mountMs, after.perfMetrics.r50.mountMs],
-    ['r200 mount (ms)', before.perfMetrics?.r200?.mountMs, after.perfMetrics.r200.mountMs],
-    ['r200 slotCount', before.perfMetrics?.r200?.slotCount, after.perfMetrics.r200.slotCount],
-    ['r200 mountChangeEvents', before.perfMetrics?.r200?.mountChangeEvents, after.perfMetrics.r200.mountChangeEvents],
-    ['r200 panZoom 20f (ms)', before.perfMetrics?.r200?.panZoomMs, after.perfMetrics.r200.panZoomMs],
-    ['r200 panFlowRenders', before.perfMetrics?.r200?.panFlowRenders, after.perfMetrics.r200.panFlowRenders],
-    ['200-node organic block (ms)', before.perfMetrics?.organicSyncBlockMs, after.perfMetrics.organicSyncBlockMs],
-    ['marqueeSelectedCount', before.marqueeSelectedCount, after.marqueeSelectedCount],
-    ['handleHitSize', before.perfMetrics?.handleHitSize ?? 'n/a', after.perfMetrics.handleHitSize],
-    ['designer320 canvasWidth', before.designer320?.canvasWidth, after.designer320.canvasWidth],
+    [
+      'dist/litflow.js raw (KB)',
+      before.distMetrics?.litflowRawKB,
+      after.distMetrics.litflowRawKB,
+    ],
+    [
+      'dist/litflow.js gzip (KB)',
+      before.distMetrics?.litflowGzipKB,
+      after.distMetrics.litflowGzipKB,
+    ],
+    [
+      'r50 mount (ms)',
+      before.perfMetrics?.r50?.mountMs,
+      after.perfMetrics.r50.mountMs,
+    ],
+    [
+      'r200 mount (ms)',
+      before.perfMetrics?.r200?.mountMs,
+      after.perfMetrics.r200.mountMs,
+    ],
+    [
+      'r200 slotCount',
+      before.perfMetrics?.r200?.slotCount,
+      after.perfMetrics.r200.slotCount,
+    ],
+    [
+      'r200 mountChangeEvents',
+      before.perfMetrics?.r200?.mountChangeEvents,
+      after.perfMetrics.r200.mountChangeEvents,
+    ],
+    [
+      'r200 panZoom 20f (ms)',
+      before.perfMetrics?.r200?.panZoomMs,
+      after.perfMetrics.r200.panZoomMs,
+    ],
+    [
+      'r200 panFlowRenders',
+      before.perfMetrics?.r200?.panFlowRenders,
+      after.perfMetrics.r200.panFlowRenders,
+    ],
+    [
+      '200-node organic block (ms)',
+      before.perfMetrics?.organicSyncBlockMs,
+      after.perfMetrics.organicSyncBlockMs,
+    ],
+    [
+      'marqueeSelectedCount',
+      before.marqueeSelectedCount,
+      after.marqueeSelectedCount,
+    ],
+    [
+      'handleHitSize',
+      before.perfMetrics?.handleHitSize ?? 'n/a',
+      after.perfMetrics.handleHitSize,
+    ],
+    [
+      'designer320 canvasWidth',
+      before.designer320?.canvasWidth,
+      after.designer320.canvasWidth,
+    ],
   ];
   console.error('\n| Metric | Baseline | Current |\n|---|---:|---:|');
   for (const [label, b, a] of rows) {
@@ -93,7 +143,11 @@ try {
           data: {label: `Node ${i}`},
         });
         if (i > 0) {
-          edges.push({id: `e-${i - 1}-${i}`, source: `n-${i - 1}`, target: `n-${i}`});
+          edges.push({
+            id: `e-${i - 1}-${i}`,
+            source: `n-${i - 1}`,
+            target: `n-${i}`,
+          });
         }
       }
       return {nodes, edges};
@@ -142,7 +196,10 @@ try {
       minimapRenders = 0;
       const panStart = performance.now();
       for (let i = 1; i <= 20; i++) {
-        await host._panZoom.setViewport({x: i * 10, y: i * 5, zoom: 1 + i * 0.01}, {duration: 0});
+        await host._panZoom.setViewport(
+          {x: i * 10, y: i * 5, zoom: 1 + i * 0.01},
+          {duration: 0},
+        );
         await host.updateComplete;
         if (minimap) await minimap.updateComplete;
       }
@@ -151,12 +208,15 @@ try {
       const panMinimapRenders = minimapRenders;
 
       const selStart = performance.now();
-      host.nodes = host.nodes.map((nd, idx) => (idx === 0 ? {...nd, selected: true} : nd));
+      host.nodes = host.nodes.map((nd, idx) =>
+        idx === 0 ? {...nd, selected: true} : nd,
+      );
       await host.updateComplete;
       const selectMs = +(performance.now() - selStart).toFixed(2);
 
       flowProto.render = origFlowRender;
-      if (minimapProto && origMinimapRender) minimapProto.render = origMinimapRender;
+      if (minimapProto && origMinimapRender)
+        minimapProto.render = origMinimapRender;
       host.remove();
       return {
         n,
@@ -178,7 +238,10 @@ try {
     document.body.appendChild(orgHost);
     await orgHost.updateComplete;
     const g200 = makeGraph(200);
-    orgHost.nodes = g200.nodes.map((n) => ({...n, measured: {width: 150, height: 50}}));
+    orgHost.nodes = g200.nodes.map((n) => ({
+      ...n,
+      measured: {width: 150, height: 50},
+    }));
     orgHost.edges = g200.edges;
     orgHost.layoutStrategy = 'organic';
     await orgHost.updateComplete;
@@ -204,7 +267,9 @@ try {
     ];
     await flow.updateComplete;
     flow.isolateSubgraph('b', 'both');
-    const isolateBothVisible = flow.nodes.filter((n) => !n.hidden).map((n) => n.id);
+    const isolateBothVisible = flow.nodes
+      .filter((n) => !n.hidden)
+      .map((n) => n.id);
 
     flow.nodeTypes = Object.create({inherited: 'script'});
     flow.nodeTypes.custom = 'div data-injected="1"';
@@ -218,8 +283,12 @@ try {
       },
     ];
     await flow.updateComplete;
-    const secNode = flow.shadowRoot.querySelector('.xyflow__node[data-id="sec"]');
-    const styleInjectionPresent = (secNode?.getAttribute('style') || '').includes('evil.example');
+    const secNode = flow.shadowRoot.querySelector(
+      '.xyflow__node[data-id="sec"]',
+    );
+    const styleInjectionPresent = (
+      secNode?.getAttribute('style') || ''
+    ).includes('evil.example');
     const unsafeTagInjected = !!secNode?.hasAttribute('data-injected');
     flow.remove();
 
@@ -244,7 +313,9 @@ try {
       : null;
     const renderedNodeEl = a11yFlow.shadowRoot.querySelector('.xyflow__node');
     const nodeTabIndex = renderedNodeEl?.getAttribute('tabindex') ?? null;
-    const nodeBorderColor = renderedNodeEl ? getComputedStyle(renderedNodeEl).borderColor : '';
+    const nodeBorderColor = renderedNodeEl
+      ? getComputedStyle(renderedNodeEl).borderColor
+      : '';
     a11yFlow.remove();
 
     return {
@@ -256,7 +327,9 @@ try {
       unsafeTagInjected,
       outlineVariantBorder: nodeBorderColor,
       nodeTabIndex,
-      handleVisualSize: handleRect ? `${Math.round(handleRect.width)}x${Math.round(handleRect.height)}` : null,
+      handleVisualSize: handleRect
+        ? `${Math.round(handleRect.width)}x${Math.round(handleRect.height)}`
+        : null,
       handleHitSize: handleAfterSize,
     };
   });
@@ -314,5 +387,7 @@ try {
 } finally {
   try {
     process.kill(-server.pid);
-  } catch {}
+  } catch {
+    // Ignore cleanup errors if the dev server already exited.
+  }
 }

@@ -25,7 +25,7 @@ bd close <id> --reason "..."            # Complete work
 - **Node.js**: `>=22.23.4` (enforced via `engines.node` in [package.json](./package.json) and [docs/package.json](./docs/package.json), and pinned in CI).
 - **Package Manager**: **pnpm v12+** (`pnpm install`, `pnpm dev`, `pnpm run build`).
   - Build script approvals and transitive security overrides live in [pnpm-workspace.yaml](./pnpm-workspace.yaml) (`allowBuilds` + `overrides`) — pnpm 12 no longer reads `"pnpm"` keys from `package.json`.
-  - Keep `eslint` listed directly in `devDependencies` alongside `gts` so `gts lint` finds `./node_modules/.bin/eslint` under pnpm's strict `node_modules` isolation.
+  - Keep `eslint` listed directly in `devDependencies` alongside `gts` so `eslint . --max-warnings=0` finds `./node_modules/.bin/eslint` under pnpm's strict `node_modules` isolation.
 - **Files Whitelist**: When updating `"files"` in `package.json`, always explicitly include `README.md`, `LICENSE`, and `CHANGELOG.md`, and exclude test files (`!src/**/*.test.ts`).
 - **Node.js Module Context**: Check the nearest `package.json` for `"type": "module"`. Both root and `docs/` use ESM (`import`, `export default`, `import.meta.url`). CommonJS config files use the `.cjs` extension (`eslint.config.cjs`, `eslint.ignores.cjs`).
 
@@ -74,13 +74,13 @@ bd close <id> --reason "..."            # Complete work
 
 ## Stability & Quality Checklist
 
-CI ([.github/workflows/ci.yml](./.github/workflows/ci.yml)) runs `build`, `unit-lint`, `e2e`, and `docs` as separate stages (`unit-lint`, `e2e`, and `docs` run in parallel after `build` uploads `dist/`, aggregated by `verify`). Before completing any feature, bug fix, or dependency update, run the local command for each stage:
+CI ([.github/workflows/ci.yml](./.github/workflows/ci.yml)) and Release ([.github/workflows/release.yml](./.github/workflows/release.yml)) share [.github/workflows/verify.yml](./.github/workflows/verify.yml), which runs `build`, `unit-lint`, `e2e`, and `docs` as separate stages (`unit-lint`, `e2e`, and `docs` run in parallel after `build` uploads `dist/`, aggregated by `verify` in CI). Before completing any feature, bug fix, or dependency update, run the local command for each stage:
 
 1. **Typecheck & Build (`build`)**: Run `pnpm run compile && pnpm run build` and confirm `dist/index.d.ts`, `dist/theme.d.ts`, `dist/litflow.js`, and `dist/theme.js` emit cleanly.
-2. **Unit Tests & Lint (`unit-lint`)**: Run `pnpm test` (runs `compile` → `vitest run` → `gts lint`). Write new component tests using Vitest + jsdom with Lit's native `render` fixture helper (avoid `@open-wc/testing`).
+2. **Unit Tests & Lint (`unit-lint`)**: Run `pnpm test` (runs `compile` → `vitest run` → `eslint . --max-warnings=0`). Write new component tests using Vitest + jsdom with Lit's native `render` fixture helper (avoid `@open-wc/testing`).
 3. **E2E & Live Browser Verification (`e2e`)** (Playwright E2E + `benchmarks/ft8-benchmark.mjs`):
    - Run `pnpm run test:e2e` (or `CI=1 ./node_modules/.bin/playwright test --reporter=list`, which uses `./node_modules/.bin/vite` in `playwright.config.ts` to avoid `pnpm exec` teardown hangs) and `pnpm run benchmark -- --compare benchmarks/results/2026-12-31-v0.10.0-after.json`.
-   - In CI ([.github/workflows/ci.yml](.github/workflows/ci.yml)), `~/.cache/ms-playwright` is cached by runner OS and the locked `@playwright/test` version in `pnpm-lock.yaml` (without `restore-keys` fallback): `pnpm exec playwright install chromium` runs only on cache misses, while `pnpm exec playwright install-deps chromium` always runs to install OS libraries on fresh runners.
+   - In the shared verification workflow ([.github/workflows/verify.yml](.github/workflows/verify.yml)), `~/.cache/ms-playwright` is cached by runner OS and the locked `@playwright/test` version in `pnpm-lock.yaml` (without `restore-keys` fallback): `pnpm exec playwright install chromium` runs only on cache misses, while `pnpm exec playwright install-deps chromium` always runs to install OS libraries on fresh runners.
    - `examples/auto-layout/index.html`: Nodes must not stack at `(0,0)` and must transition cleanly.
    - `examples/designer/resizer.html`: Toolbars and resize handle appear only on selection; resizing updates edges without visual lag.
    - `examples/overview/index.html`, `examples/designer/index.html`, `examples/schema-node/index.html`, `examples/dynamic-layout/index.html`: Verify rendering and core interactivity.
@@ -92,10 +92,10 @@ CI ([.github/workflows/ci.yml](./.github/workflows/ci.yml)) runs `build`, `unit-
 
 Releases are automated via [.github/workflows/release.yml](.github/workflows/release.yml) using **npm OIDC Trusted Publishing** (with `--provenance --access public`) and automatic GitHub Release creation:
 
-1. Verify all quality gates pass (`pnpm run compile && pnpm run build && pnpm test && pnpm run docs:build`).
+1. Verify all quality gates pass (`pnpm run compile && pnpm run build && pnpm test && pnpm run test:e2e && pnpm run docs:build`).
 2. Add a `## [X.Y.Z] - YYYY-MM-DD` section to [CHANGELOG.md](./CHANGELOG.md) (used to auto-populate GitHub Release notes).
 3. Bump `version` in `package.json`, commit on `main`, and create an annotated tag `vX.Y.Z` matching `package.json`.
-4. Push `main` and the tag (`git push origin main --tags`). `.github/workflows/release.yml` verifies tag parity, builds/tests, publishes to npm with provenance, and attaches the packed `.tgz` to a GitHub Release.
+4. Push `main` and the tag (`git push origin main --tags`). `.github/workflows/release.yml` verifies tag parity and runs the shared verification workflow ([.github/workflows/verify.yml](.github/workflows/verify.yml)) before publishing to npm with provenance and attaching the packed `.tgz` to a GitHub Release.
 
 ---
 

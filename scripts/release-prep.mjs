@@ -76,7 +76,7 @@ function getCommitsSince(tag) {
     '--no-decorate',
   ]).trim();
   if (!raw) return [];
-  return raw.split('\n').map(line => {
+  return raw.split('\n').map((line) => {
     const [sha, ...rest] = line.split('\t');
     return {sha, subject: rest.join('\t')};
   });
@@ -99,11 +99,17 @@ function classifyCommits(commits) {
       if (recommendedBump !== 'major') recommendedBump = 'minor';
     }
 
-    if (/^feat(\([^)]+\))?:/i.test(s) || /imperative|edgeTypes|reconnect/i.test(s)) {
+    if (
+      /^feat(\([^)]+\))?:/i.test(s) ||
+      /imperative|edgeTypes|reconnect/i.test(s)
+    ) {
       groups.Added.push(`- ${s} (\`${c.sha}\`)`);
     } else if (/^fix(\([^)]+\))?:/i.test(s) || /fix\(/i.test(s)) {
       groups.Fixed.push(`- ${s} (\`${c.sha}\`)`);
-    } else if (/^perf|^refactor|^docs/i.test(s) || /standardize|align/i.test(s)) {
+    } else if (
+      /^perf|^refactor|^docs/i.test(s) ||
+      /standardize|align/i.test(s)
+    ) {
       groups.Changed.push(`- ${s} (\`${c.sha}\`)`);
     } else {
       groups.Internal.push(`- ${s} (\`${c.sha}\`)`);
@@ -149,7 +155,9 @@ function main() {
   const latestTag = getLatestTag();
   const commits = getCommitsSince(latestTag);
   if (commits.length === 0) {
-    console.log(`No commits since ${latestTag || 'start'}. Nothing to release.`);
+    console.log(
+      `No commits since ${latestTag || 'start'}. Nothing to release.`,
+    );
     return;
   }
 
@@ -165,7 +173,9 @@ function main() {
   console.log(`Current version : ${pkg.version}`);
   console.log(`Latest tag      : ${latestTag || '(none)'}`);
   console.log(`Commits         : ${commits.length}`);
-  console.log(`Next version    : ${nextVersion} (recommended: ${recommendedBump})`);
+  console.log(
+    `Next version    : ${nextVersion} (recommended: ${recommendedBump})`,
+  );
   console.log('\n--- Draft CHANGELOG.md section ---\n');
   console.log(draftSection);
 
@@ -178,7 +188,9 @@ function main() {
 
   const branch = run('git', ['rev-parse', '--abbrev-ref', 'HEAD']).trim();
   if (branch !== 'main') {
-    throw new Error(`Must be on main branch to release (currently on ${branch}).`);
+    throw new Error(
+      `Must be on main branch to release (currently on ${branch}).`,
+    );
   }
   const dirty = run('git', ['status', '--porcelain']).trim();
   if (dirty) {
@@ -196,11 +208,7 @@ function main() {
       runInherited('pnpm', ['--dir', 'docs', 'install', '--frozen-lockfile']);
       runInherited('pnpm', ['run', 'docs:build']);
     }
-    runInherited('pnpm', [
-      'pack',
-      '--pack-destination',
-      '/tmp/litflow-pack',
-    ]);
+    runInherited('pnpm', ['pack', '--pack-destination', '/tmp/litflow-pack']);
   }
 
   pkg.version = nextVersion;
