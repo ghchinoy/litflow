@@ -71,7 +71,7 @@ export class MyCustomNode extends LitElement {
 
 - Always reflect `data-id` on the node and pass `data-nodeid="${this.nodeId}"` and `data-handlepos` (`top`, `right`, `bottom`, `left`) on every `<lit-handle>`.
 - For nodes with multiple handles of the same `type`, give each handle a unique `data-handleid` matching `edge.sourceHandle` / `edge.targetHandle` (mismatches trigger diagnostic `'008'`).
-- In Light DOM, use conditional rendering (`${this.selected ? html\`...\` : ''}`) for toolbars (`<lit-node-toolbar>`) or resizers (`<lit-node-resizer>`) rather than Shadow DOM slots.
+- In Light DOM, use conditional rendering (`${this.selected ? html\`...\` : ''}`) for toolbars (`<lit-node-toolbar>`, imported from `@ghchinoy/litflow/node-toolbar`) or resizers (`<lit-node-resizer>`) rather than Shadow DOM slots.
 
 ## 3. Safe `nodeTypes` Registration & `node.style` Guards
 

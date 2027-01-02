@@ -1,5 +1,6 @@
 import {LitElement, html} from 'lit';
 import {customElement, property} from 'lit/decorators.js';
+import '../../src/lit-node-toolbar';
 
 @customElement('custom-toolbar-node')
 export class CustomToolbarNode extends LitElement {

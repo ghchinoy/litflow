@@ -322,6 +322,12 @@ export function validateSkillsAndManifests(options = {}) {
 
   // 3. Collect authoritative runtime symbols, attributes, and diagnostic codes
   const exportedSymbols = collectModuleExports(indexPath);
+  const allPath = path.join(srcDir, 'all.ts');
+  if (fs.existsSync(allPath)) {
+    for (const sym of collectModuleExports(allPath)) {
+      exportedSymbols.add(sym);
+    }
+  }
   const knownAttributes = collectElementAttributes(srcDir);
   const knownDiagnostics = collectDiagnosticCodes(diagnosticsPath);
 

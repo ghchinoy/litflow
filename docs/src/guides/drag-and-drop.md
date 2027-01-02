@@ -19,6 +19,7 @@ LitFlow ships with `<lit-sidebar>`, a keyboard-accessible palette component that
 
 <script type="module">
   import '@ghchinoy/litflow';
+  import '@ghchinoy/litflow/sidebar';
 
   const flow = document.getElementById('my-flow');
   const sidebar = document.getElementById('sidebar');

@@ -25,14 +25,34 @@ Technical documentation for the LitFlow API, components, and properties.
   });
 </script>
 
-## Component API
+## Component API & Package Exports
+
+### Core Entry (`@ghchinoy/litflow`)
+
+The root entry registers only the core graph elements and helpers so core consumers avoid downloading optional UI panels, specialized nodes, or unused layout libraries (`d3-force`, `d3-hierarchy`, and `dagre` are loaded lazily on demand):
 
 - `<lit-flow>`
-- `<lit-node>`
+- `<lit-node>`, `<lit-group-node>`, `<lit-node-resizer>`
 - `<lit-handle>`
-- `<lit-edge>`
-- `<lit-controls>`, `<lit-minimap>`, `<lit-sidebar>`, `<lit-node-toolbar>`
-- `<lit-schema-node>`, `<lit-chiclet>`, `<lit-gemini-prompt-node>`, `<lit-gemini-image-node>`
+- `<lit-controls>`, `<lit-minimap>`, `<lit-background>`, `<lit-panel>`
+- State, change, edge, and theme helpers (`createInitialState`, `applyNodeChanges`, `applyEdgeChanges`, `renderBaseEdge` / `BaseEdge`, `m3Tokens`, and `@xyflow/system` utilities)
+
+### Optional Subpath Exports
+
+Import only the optional custom elements your application uses:
+
+| Subpath | Custom Elements / Exports |
+|---------|---------------------------|
+| `@ghchinoy/litflow/sidebar` | `<lit-sidebar>` (`LitSidebar`) |
+| `@ghchinoy/litflow/node-toolbar` | `<lit-node-toolbar>` (`LitNodeToolbar`) |
+| `@ghchinoy/litflow/nodes/schema` | `<lit-schema-node>` (`LitSchemaNode`, `Schema`; also registers `<lit-handle>` and `<lit-chiclet>`) |
+| `@ghchinoy/litflow/nodes/gemini` | `<lit-gemini-prompt-node>`, `<lit-gemini-image-node>` (also registers `<lit-handle>`) |
+| `@ghchinoy/litflow/chiclet` | `<lit-chiclet>` (`LitChiclet`) |
+| `@ghchinoy/litflow/edge` | `<lit-edge>` (`LitEdge`, deprecated; prefer `renderBaseEdge` / `BaseEdge` from `@ghchinoy/litflow`) |
+| `@ghchinoy/litflow/theme` | `m3Tokens` Material 3 CSS tokens |
+| `@ghchinoy/litflow/all` | Compatibility barrel exporting core + all optional components |
+
+> **Breaking Change / Migration:** Optional components (`<lit-sidebar>`, `<lit-node-toolbar>`, `<lit-schema-node>`, `<lit-chiclet>`, `<lit-gemini-prompt-node>`, `<lit-gemini-image-node>`, and `<lit-edge>`) are no longer registered by the root `@ghchinoy/litflow` entry. Import the matching subpath export above, or switch to `import '@ghchinoy/litflow/all';` for a one-line migration.
 
 ## `<lit-flow>` Properties
 
