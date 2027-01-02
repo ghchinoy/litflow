@@ -60,14 +60,32 @@ By adding the `layout-enabled` attribute, LitFlow will automatically calculate t
 You can define nodes and edges programmatically via the `.nodes` and `.edges` properties (as shown above), or declaratively using HTML tags inside the `<lit-flow>` component.
 
 ### Material 3 Integration
-LitFlow nodes are designed to be compatible with Material 3. You can use the `headline` and `supporting-text` slots to easily style your nodes:
+`<lit-node>` renders in **Light DOM** (returning `this` from `createRenderRoot()`) with no Shadow DOM `<slot>` elements, styled with Material 3 typography and color tokens. Pass `label` and `supportingText` via `flow.nodes` (recommended for programmatic graphs) or as attributes on declarative `<lit-node>` elements:
+
+```javascript
+flow.nodes = [
+  {
+    id: 'm3-node',
+    position: { x: 0, y: 0 },
+    data: {
+      label: 'M3 Node',
+      supportingText: 'Rendered in Light DOM with Material 3 tokens.',
+    },
+  },
+];
+```
 
 ```html
-<lit-node id="m3-node">
-  <div slot="headline">M3 Node</div>
-  <div slot="supporting-text">Beautifully integrated slots.</div>
-</lit-node>
+<lit-flow>
+  <lit-node
+    id="m3-node"
+    label="M3 Node"
+    supporting-text="Rendered in Light DOM with Material 3 tokens."
+  ></lit-node>
+</lit-flow>
 ```
+
+> **Note on `[slot="headline"]` and `[slot="supporting-text"]`:** If you place child elements with `slot="headline"` or `slot="supporting-text"` inside a declarative `<lit-node>`, `<lit-flow>` scrapes their text once during initial `_discoverNodes()` startup (only when `flow.nodes` is empty). Because `<lit-node>` has no `<slot>` element, those child elements are not projected live via Shadow DOM—use `data.label` / `data.supportingText` (or `label` / `supporting-text` attributes) for reactive updates, or create a custom Light DOM node component for richer markup.
 
 ## Next Steps
 

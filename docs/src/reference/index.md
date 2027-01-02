@@ -27,56 +27,92 @@ Technical documentation for the LitFlow API, components, and properties.
 
 ## Component API
 
-- `<lit-flow>`
-- `<lit-node>`
-- `<lit-handle>`
-- `<lit-edge>`
-- `<lit-controls>`, `<lit-minimap>`, `<lit-sidebar>`, `<lit-node-toolbar>`
-- `<lit-schema-node>`, `<lit-chiclet>`, `<lit-gemini-prompt-node>`, `<lit-gemini-image-node>`
+<!-- API-REF:CUSTOM-ELEMENTS:START -->
+| Element | Class | Source | Description |
+|---------|-------|--------|-------------|
+| `<lit-background>` | `LitBackground` | `src/lit-background.ts` | Composable canvas background grid (`dots`, `lines`, or `cross`) that synchronizes with the `<lit-flow>` viewport transform. |
+| `<lit-chiclet>` | `LitChiclet` | `src/lit-chiclet.ts` | Compact pill/chip element used to display metadata badges or inline tokens inside nodes. |
+| `<lit-controls>` | `LitControls` | `src/lit-controls.ts` | Interactive control panel for zoom, fit view, directional pan, selection mode, animations, and interactivity lock. |
+| `<lit-edge>` | `LitEdge` | `src/lit-edge.ts` | Standalone SVG edge helper element for rendering edges outside the built-in canvas edge layer. |
+| `<lit-flow>` | `LitFlow` | `src/lit-flow.ts` | Root interactive flow canvas managing viewport pan/zoom, nodes, edges, layouts, selection, history, and keyboard accessibility. |
+| `<lit-gemini-image-node>` | `LitGeminiImageNode` | `src/lit-gemini-image-node.ts` | Built-in image preview node for displaying generated or referenced media inside a flow. |
+| `<lit-gemini-prompt-node>` | `LitGeminiPromptNode` | `src/lit-gemini-prompt-node.ts` | Built-in prompt authoring node for AI workflows dispatching `gemini-generate` and `node-data-change`. |
+| `<lit-group-node>` | `LitGroupNode` | `src/lit-group-node.ts` | Collapsible container node for subflows with boundary edge proxying and expanded dimension caching. |
+| `<lit-handle>` | `LitHandle` | `src/lit-handle.ts` | Light DOM connection port with 24x24px pointer hit target and keyboard/click two-step connection support. |
+| `<lit-minimap>` | `LitMinimap` | `src/lit-minimap.ts` | Viewport overview minimap with click-to-center navigation, keyboard panning, and memoized node rectangles. |
+| `<lit-node>` | `LitNode` | `src/lit-node.ts` | Default Light DOM node card supporting Material 3 typography, inline label editing, optional resizing, and source/target handles. |
+| `<lit-node-resizer>` | `LitNodeResizer` | `src/lit-node-resizer.ts` | Standalone 8-handle node resizer built on `@xyflow/system` `XYResizer` with min/max bounds, aspect ratio lock, and grid snapping. |
+| `<lit-node-toolbar>` | `LitNodeToolbar` | `src/lit-node-toolbar.ts` | Portal-layered contextual toolbar that registers with `<lit-flow>` and mounts into `.xyflow__node-toolbars` so buttons stay unscaled across zoom. |
+| `<lit-panel>` | `LitPanel` | `src/lit-panel.ts` | Positioned overlay container (`top-left`, `top-center`, `top-right`, `bottom-left`, `bottom-center`, `bottom-right`) anchored inside `<lit-flow>`. |
+| `<lit-schema-node>` | `LitSchemaNode` | `src/lit-schema-node.ts` | Typed schema node rendering structured input/output ports with validation and retry support. |
+| `<lit-sidebar>` | `LitSidebar` | `src/lit-sidebar.ts` | Draggable and keyboard-accessible node palette emitting `palette-add-node` on click or keyboard activation. |
+<!-- API-REF:CUSTOM-ELEMENTS:END -->
 
 ## `<lit-flow>` Properties
 
+<!-- API-REF:LIT-FLOW-PROPERTIES:START -->
 | Property | Attribute | Type | Default | Description |
 |----------|-----------|------|---------|-------------|
-| `nodes` | - | `Node[]` | `[]` | Array of node objects. |
-| `edges` | - | `Edge[]` | `[]` | Array of edge objects. |
-| `nodeTypes` | - | `Record` | `{...}` | Mapping of node types to tag names. |
-| `showControls` | `show-controls` | `boolean` | `false` | Show/hide the control panel. |
-| `showMinimap` | `show-minimap` | `boolean` | `false` | Show/hide the minimap. |
+| `nodes` | - | `LitFlowNode[]` | `[]` | Array of node objects. |
+| `edges` | - | `EdgeBase[]` | `[]` | Array of edge objects. |
+| `nodeTypes` | - | `Record<string, string>` | `{default: 'lit-node', input: 'lit-node', output: 'lit-node', group: 'lit-group-node'}` | Mapping of node `type` keys to custom element tag names (defaults to `lit-node` and `lit-group-node`). |
+| `edgeTypes` | - | `EdgeTypes` | `{}` | Mapping of custom edge `type` keys to custom element tag names or renderer functions. |
+| `showControls` | `show-controls` | `boolean` | `false` | Show/hide the built-in `<lit-controls>` panel. |
+| `showMinimap` | `show-minimap` | `boolean` | `false` | Show/hide the built-in `<lit-minimap>` overview. |
 | `showGrid` | `show-grid` | `boolean` | `true` | Show/hide the background grid. |
-| `nodesDraggable` | `nodes-draggable` | `boolean` | `true` | Enable/disable node dragging. |
-| `nodesConnectable` | `nodes-connectable` | `boolean` | `true` | Enable/disable manual connections. |
-| `panOnDrag` | `pan-on-drag` | `boolean` | `true` | Enable/disable canvas panning. |
-| `zoomOnScroll` | `zoom-on-scroll` | `boolean` | `true` | Enable/disable zoom on scroll. |
-| `zoomOnPinch` | `zoom-on-pinch` | `boolean` | `true` | Enable/disable zoom on pinch. |
-| `zoomOnDoubleClick` | `zoom-on-double-click` | `boolean` | `true` | Enable/disable zoom on double click. |
+| `controlsPosition` | `controls-position` | `PanelPosition` | `'bottom-left'` | Corner or edge anchor position for the built-in `<lit-controls>` panel. |
+| `minimapPosition` | `minimap-position` | `PanelPosition` | `'bottom-right'` | Corner or edge anchor position for the built-in `<lit-minimap>` overview. |
+| `nodesDraggable` | `nodes-draggable` | `boolean` | `true` | Enable/disable dragging nodes on the canvas. |
+| `nodesConnectable` | `nodes-connectable` | `boolean` | `true` | Enable/disable creating new connections from handles. |
+| `edgesReconnectable` | `edges-reconnectable` | `boolean` | `true` | Enable/disable dragging existing edge endpoints to reconnect them to another handle. |
+| `reconnectRadius` | `reconnect-radius` | `number` | `10` | Hit-test radius (px) around edge endpoints when starting a reconnection drag. |
+| `panOnDrag` | `pan-on-drag` | `boolean` | `true` | Enable/disable canvas panning when dragging the background pane. |
+| `panOnScroll` | `pan-on-scroll` | `boolean` | `false` | Enable/disable panning the viewport with mouse wheel/trackpad scroll. |
+| `panOnScrollMode` | `pan-on-scroll-mode` | `PanOnScrollMode` | `'free'` | Axis constraint when `panOnScroll` is enabled (`free`, `vertical`, or `horizontal`). |
+| `panOnScrollSpeed` | `pan-on-scroll-speed` | `number` | `0.5` | Multiplier controlling scroll-pan velocity. |
+| `preventScrolling` | `prevent-scrolling` | `boolean` | `true` | Prevent wheel events over the canvas from scrolling the outer page. |
+| `translateExtent` | - | `CoordinateExtent` | `infiniteExtent` | Bounding `[[minX, minY], [maxX, maxY]]` extent clamping viewport panning. |
+| `nodeExtent` | - | `CoordinateExtent` | `infiniteExtent` | Bounding `[[minX, minY], [maxX, maxY]]` extent clamping node positions. |
+| `zoomOnScroll` | `zoom-on-scroll` | `boolean` | `true` | Enable/disable zooming with the mouse wheel. |
+| `zoomOnPinch` | `zoom-on-pinch` | `boolean` | `true` | Enable/disable touch/trackpad pinch-to-zoom. |
+| `zoomOnDoubleClick` | `zoom-on-double-click` | `boolean` | `true` | Enable/disable zooming in on pane double-click. |
+| `promptOnDrop` | `prompt-on-drop` | `boolean` | `false` | Opens an inline label editor on dropped or palette-added nodes instead of calling `window.prompt()`. |
+| `snapToGrid` | `snap-to-grid` | `boolean` | `false` | Snap dragged, dropped, resized, and keyboard-nudged node positions to `snapGrid`. |
+| `snapGrid` | - | `[number, number]` | `[15, 15]` | Grid `[x, y]` spacing used when `snapToGrid` is enabled. |
+| `isValidConnection` | - | `IsValidConnection \| undefined` | `undefined` | Optional predicate validating connections during drag and on connect/reconnect. |
 | `selectionMode` | `selection-mode` | `'pan' \| 'select'` | `'pan'` | Default interaction mode for background dragging (`grab`/`grabbing` in `pan`, `crosshair` in `select`). |
+| `multiSelectMode` | `multi-select-mode` | `boolean` | `false` | Keep multi-selection active without holding Shift/Meta (useful for touch and single-pointer workflows). |
 | `marqueeMode` | `marquee-mode` | `'partial' \| 'full'` | `'partial'` | Marquee selection intersection rule (`'partial'` intersects bounding boxes; `'full'` requires complete enclosure). |
 | `historyLimit` | `history-limit` | `number` | `50` | Maximum number of snapshots retained in the built-in undo/redo stack. |
 | `disableHistory` | `disable-history` | `boolean` | `false` | Disable built-in undo/redo history and keyboard shortcuts (recommended for controlled-state hosts). |
 | `colorMode` | `color-mode` | `'light' \| 'dark' \| 'system'` | `'light'` | Built-in Material 3 light/dark theme mode (`system` follows `prefers-color-scheme`). |
-| `promptOnDrop` | `prompt-on-drop` | `boolean` | `false` | Opens an inline label editor on dropped nodes instead of calling `window.prompt()`. |
-| `snapToGrid` | `snap-to-grid` | `boolean` | `false` | Snap dragged, dropped, and keyboard-nudged node positions to `snapGrid`. |
-| `snapGrid` | - | `[number, number]` | `[15, 15]` | Grid `[x, y]` spacing used when `snapToGrid` is enabled. |
-| `isValidConnection` | - | `(conn: Connection) => boolean` | `undefined` | Optional predicate validating connections during drag and on connect. |
+| `animationsPaused` | `animations-paused` | `boolean` | `false` | Pause animated edge dashes and motion transitions across the canvas. |
 | `layoutEnabled` | `layout-enabled` | `boolean` | `false` | Enable/disable automatic layout engines. |
-| `layoutStrategy` | `layout-strategy` | `'hierarchical' \| 'organic' \| 'tree'` | `'hierarchical'` | The algorithm used for automatic positioning. |
-| `layoutDirection` | `layout-direction` | `'LR' \| 'TB'` | `'LR'` | The primary flow direction for hierarchical/tree layouts. |
-| `layoutPadding` | `layout-padding` | `number` | `40` | Padding between nodes in automatic layout. |
-| `autoFit` | `auto-fit` | `boolean` | `false` | Automatically trigger `fitView` on graph changes. |
+| `layoutPadding` | `layout-padding` | `number` | `40` | Padding (px) between nodes in automatic layout. |
+| `layoutStrategy` | `layout-strategy` | `string` | `'hierarchical'` | Algorithm name used for automatic positioning (`'hierarchical'`, `'organic'`, `'tree'`, or a registered custom adapter). |
+| `layoutAdapters` | - | `LayoutAdapterMap` | `{}` | Registry of custom synchronous or async `LayoutAdapter` implementations keyed by strategy name. |
+| `layoutDirection` | `layout-direction` | `'LR' \| 'TB'` | `'LR'` | Primary flow direction for hierarchical and tree layouts (`LR` or `TB`). |
+| `autoFit` | `auto-fit` | `boolean` | `false` | Automatically trigger `fitView()` on graph changes. |
 | `minZoom` | `min-zoom` | `number` | `0.2` | Minimum allowed viewport zoom level (dynamically updates pan/zoom scale extent). |
 | `maxZoom` | `max-zoom` | `number` | `2` | Maximum allowed viewport zoom level (dynamically updates pan/zoom scale extent). |
 | `fitViewPadding` | `fit-view-padding` | `number` | `50` | Default padding (px) used by `fitView()` and `auto-fit`. |
 | `fitViewDuration` | `fit-view-duration` | `number` | `400` | Default animation duration (ms) for `fitView()` (`0` for instant snap on load). |
 | `fitViewMinZoom` | `fit-view-min-zoom` | `number \| undefined` | `minZoom` | Optional minimum zoom bound during `fitView()`. |
 | `fitViewMaxZoom` | `fit-view-max-zoom` | `number` | `1` | Maximum zoom bound during `fitView()` (defaults to `1` so small graphs don't over-zoom). |
-| `focusNode` | `focus-node` | `string` | `null` | Declaratively isolate a subgraph starting from this node ID. |
-| `focusDirection` | `focus-direction` | `'downstream' \| 'upstream' \| 'both'` | `'downstream'` | The direction of traversal for declarative isolation. |
+| `focusNode` | `focus-node` | `string \| null` | `null` | Declaratively focus or isolate a subgraph starting from this node ID. |
+| `focusDirection` | `focus-direction` | `'downstream' \| 'upstream' \| 'both'` | `'downstream'` | Traversal direction for declarative subgraph focus/isolation (`downstream`, `upstream`, or `both`). |
+| `viewportInsets` | - | `ViewportInsets \| undefined` | `undefined` | Optional `{ top?, right?, bottom?, left? }` safe-viewport insets used when auto-panning focused nodes away from overlays. |
+| `focusMode` | `focus-mode` | `FocusMode` | `'hide'` | Visual mode for declarative `focusNode` (`'hide'` hides non-matching elements; `'dim'` dims them non-destructively). |
+| `highlightedNodeIds` | - | `readonly string[] \| ReadonlySet<string>` | `[]` | Declarative set or array of node IDs to emphasize while dimming other nodes. |
+| `highlightedEdgeIds` | - | `readonly string[] \| ReadonlySet<string>` | `[]` | Declarative set or array of edge IDs to emphasize while dimming other edges. |
+| `edgeRouting` | `edge-routing` | `EdgeRoutingMode` | `'handles'` | Default edge anchor geometry (`'handles'` anchors to ports; `'floating'` routes dynamically to node perimeters). |
+<!-- API-REF:LIT-FLOW-PROPERTIES:END -->
 
 ## Methods
 
 The `<lit-flow>` element exposes the following imperative methods:
 
+<!-- API-REF:LIT-FLOW-METHODS:START -->
 ### Graph Queries
 
 | Method | Arguments | Description |
@@ -86,8 +122,8 @@ The `<lit-flow>` element exposes the following imperative methods:
 | `getEdges` | - | Returns all current edges (`EdgeBase[]`). |
 | `getEdge` | `(id: string)` | Returns a single edge by ID, or `undefined`. |
 | `getNodesBounds` | `(nodes: (NodeBase \| InternalNodeBase \| string)[])` | Computes the bounding `Rect` enclosing the given nodes or node IDs. |
-| `getIntersectingNodes` | `(node: NodeBase \| {id: string} \| Rect, partially?: boolean, nodes?: NodeBase[])` | Returns nodes overlapping the target node or rectangle (`partially` defaults to `true`). |
-| `getNodeConnections` | `(params?: { nodeId?, type?, handleId? })` | Returns `NodeConnection[]` matching the optional node ID, handle type (`'source' \| 'target'`), and handle ID. |
+| `getIntersectingNodes` | `(node: NodeBase \| {id: string} \| Rect, partially = true, nodes?: NodeBase[])` | Returns nodes overlapping the target node or rectangle (`partially` defaults to `true`). |
+| `getNodeConnections` | `(params?: { nodeId?: string; type?: HandleType; handleId?: string \| null; })` | Returns `NodeConnection[]` matching the optional node ID, handle type (`'source' \| 'target'`), and handle ID. |
 
 ### Graph Mutations & Serialization
 
@@ -97,11 +133,12 @@ The `<lit-flow>` element exposes the following imperative methods:
 | `setEdges` | `(payload: EdgeBase[] \| ((edges: EdgeBase[]) => EdgeBase[]))` | Replaces the edges array directly or via a functional updater. |
 | `addNodes` | `(payload: NodeBase \| NodeBase[])` | Appends one or more nodes and emits `nodes-change` and `change`. |
 | `addEdges` | `(payload: EdgeBase \| EdgeBase[])` | Appends one or more edges and emits `edges-change` and `change`. |
-| `updateNode` | `(id: string, update: Partial<NodeBase> \| ((node: NodeBase) => Partial<NodeBase>), options?: { replace?: boolean })` | Merges or replaces fields on a node by ID and emits `nodes-change` and `change`. |
-| `updateNodeData` | `(id: string, update: Record<string, unknown> \| ((node: NodeBase) => Record<string, unknown>), options?: { replace?: boolean })` | Merges or replaces `node.data` by ID and emits `nodes-change` and `change`. |
-| `updateEdge` | `(id: string, update: Partial<EdgeBase> \| ((edge: EdgeBase) => Partial<EdgeBase>), options?: { replace?: boolean })` | Merges or replaces fields on an edge by ID and emits `edges-change` and `change`. |
-| `updateEdgeData` | `(id: string, update: Record<string, unknown> \| ((edge: EdgeBase) => Record<string, unknown>), options?: { replace?: boolean })` | Merges or replaces `edge.data` by ID and emits `edges-change` and `change`. |
-| `deleteElements` | `({ nodes?, edges? })` | Deletes nodes and edges (cascading removal to connected edges) and emits `nodes-change`, `edges-change`, `selection-change`, `nodes-delete`, `edges-delete`, and `change`. Resolves to `{ deletedNodes, deletedEdges }`. |
+| `updateNode` | `(id: string, nodeUpdate: Partial<NodeBase> \| ((node: NodeBase) => Partial<NodeBase>), options?: {replace?: boolean})` | Merges or replaces fields on a node by ID and emits `nodes-change` and `change`. |
+| `updateNodeData` | `(id: string, dataUpdate: Record<string, unknown> \| ((node: NodeBase) => Record<string, unknown>), options?: {replace?: boolean})` | Merges or replaces `node.data` by ID and emits `nodes-change` and `change`. |
+| `updateEdge` | `(id: string, edgeUpdate: Partial<EdgeBase> \| ((edge: EdgeBase) => Partial<EdgeBase>), options?: {replace?: boolean})` | Merges or replaces fields on an edge by ID and emits `edges-change` and `change`. |
+| `updateEdgeData` | `(id: string, dataUpdate: Record<string, unknown> \| ((edge: EdgeBase) => Record<string, unknown>), options?: {replace?: boolean})` | Merges or replaces `edge.data` by ID and emits `edges-change` and `change`. |
+| `deleteElements` | `(params: { nodes?: (Partial<NodeBase> & {id: string})[]; edges?: (Partial<EdgeBase> & {id: string})[]; }, options?: DeleteElementsOptions)` | Deletes nodes and edges (cascading removal to connected edges) and emits `nodes-change`, `edges-change`, `selection-change`, `nodes-delete`, `edges-delete`, and `change`. Resolves to `{ deletedNodes, deletedEdges }`. |
+| `addNodeFromPalette` | `(type = 'default', label?: string)` | Adds a new node of the given type near the visible canvas center (staggered to avoid stacking) as a single-pointer alternative to dragging from `<lit-sidebar>`. |
 | `toObject` | - | Serializes the current graph and camera into `{ nodes, edges, viewport }` (`LitFlowObject`). |
 | `fromObject` | `(snapshot: Partial<LitFlowObject>)` | Restores `nodes`, `edges`, and synchronized `viewport` from a snapshot. |
 
@@ -117,37 +154,70 @@ The `<lit-flow>` element exposes the following imperative methods:
 | `zoomTo` | `(zoomLevel: number, options?: ViewportHelperFunctionOptions)` | Zooms to an exact zoom level clamped to `[minZoom, maxZoom]`. |
 | `setCenter` | `(x: number, y: number, options?: SetCenterOptions)` | Centers the viewport on flow coordinates `(x, y)` with optional `zoom` and `duration`. |
 | `fitBounds` | `(bounds: Rect, options?: FitBoundsOptions)` | Fits the viewport to enclose the flow-space rectangle `bounds`. |
-| `fitView` | `(optionsOrPadding?: number \| FitViewOptions, duration?: number)` | Centers and zooms the viewport to fit all visible nodes (`FitViewOptions`: `{ padding?, duration?, minZoom?, maxZoom? }`). |
-| `screenToFlowPosition` | `(clientPos: {x, y}, options?: { snapToGrid?: boolean })` | Converts client/viewport coordinates (e.g. `event.clientX`, `event.clientY`) to flow coordinates by subtracting the renderer bounding rect. |
-| `flowToScreenPosition` | `(flowPos: {x, y})` | Converts flow coordinates back to client/viewport coordinates. |
-| `project` | `(pos: {x, y})` | Translates container-relative coordinates to canvas coordinates. |
+| `fitView` | `(optionsOrPadding?: number \| FitViewOptions, durationArg?: number)` | Centers and zooms the viewport to fit all visible nodes (`FitViewOptions`: `{ padding?, duration?, minZoom?, maxZoom? }`). |
+| `screenToFlowPosition` | `(clientPosition: XYPosition, options?: {snapToGrid?: boolean})` | Converts client/viewport coordinates (e.g. `event.clientX`, `event.clientY`) to flow coordinates by subtracting the renderer bounding rect. |
+| `flowToScreenPosition` | `(flowPosition: XYPosition)` | Converts flow coordinates back to client/viewport coordinates. |
+| `project` | `(position: {x: number; y: number})` | Translates container-relative coordinates to canvas coordinates. |
 
-### Subgraph Isolation
+### Subgraph Isolation, Emphasis & Groups
 
 | Method | Arguments | Description |
 |--------|-----------|-------------|
-| `isolateSubgraph` | `(id: string, dir?: string)` | Programmatically hide all nodes not connected to the target ID. |
-| `clearIsolation` | - | Restores visibility to all hidden nodes and edges. |
+| `focusSubgraph` | `(nodeId: string, direction: 'downstream' \| 'upstream' \| 'both' = 'downstream', options?: FocusSubgraphOptions)` | Focuses a subgraph starting from `nodeId` using non-destructive dimming (`'dim'`, default) or hide isolation (`'hide'`). |
+| `clearEmphasis` | - | Clears declarative highlight/dim emphasis (`highlightedNodeIds` / `highlightedEdgeIds`) without mutating nodes, edges, or viewport. |
+| `isolateSubgraph` | `(nodeId: string, direction: 'downstream' \| 'upstream' \| 'both' = 'downstream')` | Programmatically hides all nodes and edges not connected to the target ID. |
+| `clearIsolation` | - | Restores visibility to all nodes and edges hidden by subgraph isolation. |
+| `toggleGroup` | `(id: string, collapsed?: boolean)` | Collapses or expands a group node by ID, dispatching a cancelable `group-collapse` event and preserving expanded dimensions. |
+| `expandAllGroups` | - | Expands all collapsed group nodes in the flow. |
+| `collapseAllGroups` | - | Collapses all expanded group nodes in the flow. |
+
+### History
+
+| Method | Arguments | Description |
+|--------|-----------|-------------|
 | `undo` | - | Restores the previous `{ nodes, edges }` history snapshot (`canUndo` reports availability). |
 | `redo` | - | Reapplies the next undone history snapshot (`canRedo` reports availability). |
+<!-- API-REF:LIT-FLOW-METHODS:END -->
 
 ## Events
 
+<!-- API-REF:EVENTS:START -->
 | Event | Detail | Description |
 |-------|--------|-------------|
 | `change` | `{ nodes, edges }` | Fired globally whenever the graph structure or data changes (drag, connect, delete). |
-| `connect` | `Connection` | Fired when a valid new connection is made. |
-| `connect-invalid` | `Connection` | Fired when a connection attempt is rejected by `isValidConnection`. |
-| `node-drop` | `{ node, event }` | Fired when a node is dropped onto the canvas. |
-| `palette-add-node` | `{ type }` | Fired by `<lit-sidebar>` when a palette item button is activated (click or keyboard). |
-| `handle-activate` | `{ handleId, nodeId, type, handleDomNode }` | Fired by `<lit-handle>` on click/tap or `Enter`/`Space` for single-pointer/keyboard two-step connections. |
-| `selection-change` | `{ nodes, edges }` | Fired when the selection changes via click, keyboard, marquee, or delete. |
 | `nodes-change` | `{ changes: NodeChange[] }` | Incremental node change events compatible with `applyNodeChanges`. |
 | `edges-change` | `{ changes: EdgeChange[] }` | Incremental edge change events compatible with `applyEdgeChanges`. |
-| `group-collapse` | `{ id, collapsed }` | Fired when a group node is collapsed or expanded. |
-| `layout-complete` | `{ strategy, direction? }` | Fired after the automatic layout engine finishes repositioning nodes. |
+| `selection-change` | `{ nodes, edges }` | Fired when the selection changes via click, keyboard, marquee, or delete. |
 | `nodes-delete` | `{ nodes }` | Fired when nodes are deleted via Backspace/Delete or `deleteElements()`. |
 | `edges-delete` | `{ edges }` | Fired when edges are deleted via Backspace/Delete or `deleteElements()` (including cascaded connected edges). |
+| `connect` | `Connection` | Fired when a valid new connection is made. |
+| `connect-start` | `{ event, nodeId, handleId, handleType }` | Fired when a user begins dragging a new connection from a handle (or starts reconnecting an edge). |
+| `connect-end` | `{ event, connectionState }` | Fired when a connection drag ends, whether completed or cancelled. |
+| `connect-invalid` | `Connection` | Fired when a connection attempt is rejected by `isValidConnection`. |
+| `reconnect` | `{ edge, oldEdge, connection, newEdge, handleType }` | Fired when an existing edge is successfully reconnected to a new handle. |
+| `reconnect-start` | `{ event, edge, handleType }` | Fired when a user begins dragging an edge reconnect anchor. |
+| `reconnect-end` | `{ event, edge, handleType, connectionState }` | Fired when an edge reconnection drag ends. |
+| `node-drop` | `{ node, event }` | Fired when a node is dropped onto the canvas. |
+| `node-resize-end` | `{ nodeId, width, height }` | Fired when interactive or keyboard node resizing completes. |
+| `node-click` | `NodePointerEventDetail ({ node, event })` | Fired when a node is clicked. |
+| `node-dblclick` | `NodePointerEventDetail ({ node, event })` | Fired when a node is double-clicked. |
+| `node-mouseenter` | `NodePointerEventDetail ({ node, event })` | Fired when the pointer enters a node. |
+| `node-mouseleave` | `NodePointerEventDetail ({ node, event })` | Fired when the pointer leaves a node. |
+| `node-contextmenu` | `NodePointerEventDetail ({ node, event })` | Cancelable event fired when the context menu is triggered on a node. |
+| `edge-click` | `EdgePointerEventDetail ({ edge, event })` | Fired when an edge is clicked. |
+| `edge-dblclick` | `EdgePointerEventDetail ({ edge, event })` | Fired when an edge is double-clicked. |
+| `edge-mouseenter` | `EdgePointerEventDetail ({ edge, event })` | Fired when the pointer enters an edge. |
+| `edge-mouseleave` | `EdgePointerEventDetail ({ edge, event })` | Fired when the pointer leaves an edge. |
+| `edge-contextmenu` | `EdgePointerEventDetail ({ edge, event })` | Cancelable event fired when the context menu is triggered on an edge. |
+| `pane-click` | `PanePointerEventDetail ({ event, position })` | Fired when the empty canvas pane is clicked (includes flow-space `position`). |
+| `pane-dblclick` | `PanePointerEventDetail ({ event, position })` | Fired when the empty canvas pane is double-clicked (includes flow-space `position`). |
+| `pane-contextmenu` | `PanePointerEventDetail ({ event, position })` | Cancelable event fired when the context menu is triggered on the canvas pane. |
+| `group-collapse` | `GroupCollapseEventDetail ({ id, collapsed })` | Cancelable event fired when a group node is collapsed or expanded. |
+| `layout-complete` | `{ strategy, direction? }` | Fired after the automatic layout engine finishes repositioning nodes. |
+| `flow-error` | `FlowErrorDetail ({ id, message, context? })` | Deduplicated, cancelable runtime diagnostic event from `FlowDiagnostics` (call `event.preventDefault()` to suppress `console.warn`). |
+| `palette-add-node` | `{ type }` | Fired by `<lit-sidebar>` when a palette item button is activated (click or keyboard). |
+| `handle-activate` | `{ handleId, nodeId, type, handleDomNode }` | Fired by `<lit-handle>` on click/tap or `Enter`/`Space` for single-pointer/keyboard two-step connections. |
+<!-- API-REF:EVENTS:END -->
 
 ## `<lit-node>` Properties
 
