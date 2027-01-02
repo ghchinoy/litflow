@@ -28,7 +28,37 @@ import type {Schema} from '@breadboard-ai/types';
 import type {Schema} from '@ghchinoy/litflow';
 ```
 
-### 2. Connect your own execution runner
+### 2. Register `<lit-schema-node>` on `flow.nodeTypes`
+
+`<lit-flow>` initializes `nodeTypes` with only `default`, `input`, and `output` (plus `group`), so you must register `schema: 'lit-schema-node'` before assigning `type: 'schema'` to nodes — otherwise they fall back to `<lit-node>`:
+
+```ts
+const flow = document.querySelector('lit-flow')!;
+
+flow.nodeTypes = {
+  ...flow.nodeTypes,
+  schema: 'lit-schema-node',
+};
+
+flow.nodes = [
+  {
+    id: 'prompt',
+    type: 'schema',
+    position: {x: 100, y: 100},
+    data: {
+      label: 'Prompt',
+      inputSchema: {
+        type: 'object',
+        properties: {
+          prompt: {title: 'Prompt', type: 'string', behavior: ['llm-content']},
+        },
+      },
+    },
+  },
+];
+```
+
+### 3. Connect your own execution runner
 
 Emit standard `CustomEvent` lifecycle events (`start`, `nodestart`, `nodeend`, `output`, `error`, `end`) from any `EventTarget`-based adapter — for example, wrapping **Genkit JS**, the **Google GenAI SDK**, or a custom backend:
 
