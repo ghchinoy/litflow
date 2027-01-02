@@ -1,0 +1,170 @@
+{
+  "description": "Riptide Gherkin semantic visual craft & live-site audit suite for LitFlow (https://litflow.dev), complementing deterministic Playwright CI tests.",
+  "failed": 1,
+  "generated_at": "2027-01-02 10:16:42 MST",
+  "location": "global",
+  "passed": 4,
+  "project": "generative-bazaar-001",
+  "results": [
+    {
+      "avg_turn_seconds": 9.218911666666667,
+      "cached_tokens": 6141,
+      "candidate_tokens": 488,
+      "harness_seconds": 0,
+      "model": "gemini-helium",
+      "model_seconds": 14.149000000000001,
+      "outcome": "goal_achieved",
+      "passed": true,
+      "prompt_tokens": 28879,
+      "scenario_id": "auto_layout_lr",
+      "scenario_name": "Auto-layout arranges 7 nodes left-to-right cleanly",
+      "session_id": "f65f5013-fdf6-40fb-810d-e5de4c35bd03",
+      "step_verdicts": [
+        {
+          "evidence": "In Keyframe 1 (Turn 2 final state at https://litflow.dev/examples/auto-layout/index.html, Strategy: Hierarchical (Dagre), Auto-Fit checked), all 7 nodes are visibly rendered left-to-right with clear separation and zero overlapping or piled-up stacking: Start -> Process A -> (Process B above, Process C below, clearly separated vertically) -> Process D -> Process E -> End. Smooth horizontal straight and Bezier-curved edges connect every node from right output handles to left input handles, each ending in a visible right-pointing arrowhead entering the target node's blue input handle. The Final AXT confirms all 7 node groups (Node Start, Node Process A, Node Process B, Node Process C, Node Process D, Node Process E, Node End), all 7 edges (e1 through e7: start->process1, process1->process2, process1->process3, process2->process4, process3->process4, process4->process5, process5->end), and Output handle (right) / Input handle (left) controls. Layer 1 CDP runtime checks passed with 0 exceptions and 0 console errors.",
+          "status": "pass",
+          "step": "Then all 7 nodes (\"Start\", \"Process A\", \"Process B\", \"Process C\", \"Process D\", \"Process E\", \"End\") are visibly arranged left-to-right without overlapping or stacking, connected by smooth horizontal edges with right-pointing arrowheads"
+        }
+      ],
+      "tags": [
+        "@smoke",
+        "@visual",
+        "@layout"
+      ],
+      "thinking_level": "LOW",
+      "thought_tokens": 637,
+      "total_tokens": 30004,
+      "turns": 3,
+      "wall_seconds": 27.656735
+    },
+    {
+      "avg_turn_seconds": 8.952015319666666,
+      "cached_tokens": 6141,
+      "candidate_tokens": 496,
+      "harness_seconds": 0,
+      "model": "gemini-helium",
+      "model_seconds": 13.213999999999999,
+      "outcome": "goal_achieved",
+      "passed": true,
+      "prompt_tokens": 29262,
+      "scenario_id": "org_chart_tb",
+      "scenario_name": "Org chart renders top-down hierarchy from CEO",
+      "session_id": "1b8956d3-05e1-42ca-ac80-f06d149585f3",
+      "step_verdicts": [
+        {
+          "evidence": "In Keyframe 1 (Turn 2, https://litflow.dev/examples/org-chart/index.html), the \"CEO\" node is positioned at the top center of the tree span, centered horizontally above \"CTO\" (left), \"CFO\" (center-right), and \"COO\" (right). The hierarchy cascades top-to-bottom across four distinct horizontal tiers: Row 1 (CEO), Row 2 (CTO, CFO, COO), Row 3 (VP Engineering, VP Product, Financial Controller, Ops Manager), and Row 4 (Eng Manager A, Eng Manager B, Product Manager). All 10 edges confirmed in the AXT (ceo->cto e1, ceo->cfo e2, ceo->coo e3, cto->eng-vp e4, cto->product-vp e5, eng-vp->eng-m1 e6, eng-vp->eng-m2 e7, product-vp->p-m1 e8, cfo->fin-m1 e9, coo->ops-m1 e10) render as clean downward curves/lines with arrowheads connecting bottom output handles to top input handles without crossing. None of the 11 org-chart nodes overlap one another (note: the fixed bottom-left Canvas controls toolbar overlay slightly overlaps the lower portion of the \"Eng Manager A\" node card at 74% zoom, though its text label remains visible and no nodes overlap each other). Layer 1 CDP runtime checks passed with 0 console errors and 0 uncaught JS exceptions.",
+          "status": "pass",
+          "step": "Then \"CEO\" appears centered at the top above \"CTO\", \"CFO\", and \"COO\", cascading top-to-bottom down to the manager row with clean downward edges and no overlapping nodes"
+        }
+      ],
+      "tags": [
+        "@smoke",
+        "@visual",
+        "@layout"
+      ],
+      "thinking_level": "LOW",
+      "thought_tokens": 448,
+      "total_tokens": 30206,
+      "turns": 3,
+      "wall_seconds": 26.856045959
+    },
+    {
+      "avg_turn_seconds": 7.502366191599999,
+      "cached_tokens": 27110,
+      "candidate_tokens": 488,
+      "harness_seconds": 0,
+      "model": "gemini-helium",
+      "model_seconds": 20.362000000000002,
+      "outcome": "goal_achieved",
+      "passed": true,
+      "prompt_tokens": 62449,
+      "scenario_id": "schema_node_runner",
+      "scenario_name": "Schema node connects horizontally and executes simulated Gemini flow",
+      "session_id": "0b46644e-f377-42b3-bc63-2df2f426509d",
+      "step_verdicts": [
+        {
+          "evidence": "In Keyframes 1\u20133, the three nodes (\"User Input\", \"Gemini 3 Flash Preview\", and \"Output\") are arranged left-to-right and connected by clean, smooth horizontal Bezier edges exiting right output handles and entering left input ports with arrowheads pointing into each left port (AXT confirms \"Output handle text (right)\" -> \"Input handle prompt (left)\" via \"Edge from prompt to gemini\", and \"Output handle response (right)\" -> \"Input handle result (left)\" via \"Edge from gemini to output\"). In Keyframe 2 (after clicking \"Run Flow\"), \"User Input\" displays a \"RUNNING\" badge. In Keyframe 3 (final state), all three nodes display \"DONE\" badges; \"Gemini 3 Flash Preview\" visually displays a pink chiclet reading \"Response: Hello from Gemini!\" (confirmed in Final AXT: \"Response\", \":\", \"Hello from Gemini!\"); and \"Output\" visually displays a blue chiclet reading \"Final Text: Hello from Gemini!\" (confirmed in Final AXT: \"Final Text\", \":\", \"Hello from Gemini!\"). Layer 1 CDP runtime invariants passed with 0 console errors and 0 uncaught JS exceptions.",
+          "status": "pass",
+          "step": "Then \"User Input\", \"Gemini 3 Flash Preview\", and \"Output\" are connected by clean horizontal edges entering their left ports, \"Gemini 3 Flash Preview\" shows a \"Response: Hello from Gemini!\" chiclet, and \"Output\" shows a \"Final Text: Hello from Gemini!\" chiclet"
+        }
+      ],
+      "tags": [
+        "@smoke",
+        "@visual",
+        "@schema"
+      ],
+      "thinking_level": "LOW",
+      "thought_tokens": 541,
+      "total_tokens": 63478,
+      "turns": 5,
+      "wall_seconds": 37.511830958
+    },
+    {
+      "avg_turn_seconds": 18.466223972333335,
+      "cached_tokens": 6141,
+      "candidate_tokens": 649,
+      "failures": [
+        "Then step failed (Then the left node palette, minimap, controls, \"Welcome to LitFlow!\", \"Standard Node\", purple color-picker custom node, \"Subflow Group\" containing \"Nested 1\" and \"Nested 2\", borderless \"Gemini Prompt\" and \"Gemini Image\" cards, and \"Output\" all render cleanly with top-to-bottom edge flow): In Keyframe 1 (Turn 2, https://litflow.dev/examples/overview/index.html) and the final AXT, most elements are present and connected top-to-bottom with 0 runtime/console errors: left NODE PALETTE (7 Add buttons), bottom-right MiniMap, bottom-left Canvas controls toolbar, Welcome to LitFlow!, Standard Node, purple CUSTOM NODE (#673ab7 color picker), SUBFLOW GROUP (with Collapse button) containing Nested 1 and Nested 2, GEMINI PROMPT and GEMINI IMAGE cards, and Output, with all 7 edges flowing top-to-bottom (1 to 2, 1 to 3, 2 to G1-1, 3 to G1-2, G1-1 to G1-2, G1-2 to 4, P1 to I1). However, two visual details contradict the expectation: (1) the 'GEMINI PROMPT' and 'GEMINI IMAGE' cards are NOT borderless\u2014both display a prominent, crisp solid dark grey rounded border around their entire perimeter (more pronounced than the borders on the other nodes); and (2) the vertical edge from 'Standard Node' to 'Nested 1' does not render cleanly\u2014it cuts directly through the letter 'P' in the 'SUBFLOW GROUP' header label (and shows a small horizontal kink/jog just above the dashed group border)."
+      ],
+      "harness_seconds": 0,
+      "model": "gemini-helium",
+      "model_seconds": 15.785,
+      "outcome": "goal_achieved",
+      "passed": false,
+      "prompt_tokens": 29564,
+      "scenario_id": "overview_showcase",
+      "scenario_name": "Overview showcase renders top-to-bottom flow with subflow and Gemini nodes",
+      "session_id": "78061c67-a11d-433f-ae15-9f66b24bf3fd",
+      "step_verdicts": [
+        {
+          "evidence": "In Keyframe 1 (Turn 2, https://litflow.dev/examples/overview/index.html) and the final AXT, most elements are present and connected top-to-bottom with 0 runtime/console errors: left NODE PALETTE (7 Add buttons), bottom-right MiniMap, bottom-left Canvas controls toolbar, Welcome to LitFlow!, Standard Node, purple CUSTOM NODE (#673ab7 color picker), SUBFLOW GROUP (with Collapse button) containing Nested 1 and Nested 2, GEMINI PROMPT and GEMINI IMAGE cards, and Output, with all 7 edges flowing top-to-bottom (1 to 2, 1 to 3, 2 to G1-1, 3 to G1-2, G1-1 to G1-2, G1-2 to 4, P1 to I1). However, two visual details contradict the expectation: (1) the 'GEMINI PROMPT' and 'GEMINI IMAGE' cards are NOT borderless\u2014both display a prominent, crisp solid dark grey rounded border around their entire perimeter (more pronounced than the borders on the other nodes); and (2) the vertical edge from 'Standard Node' to 'Nested 1' does not render cleanly\u2014it cuts directly through the letter 'P' in the 'SUBFLOW GROUP' header label (and shows a small horizontal kink/jog just above the dashed group border).",
+          "status": "fail",
+          "step": "Then the left node palette, minimap, controls, \"Welcome to LitFlow!\", \"Standard Node\", purple color-picker custom node, \"Subflow Group\" containing \"Nested 1\" and \"Nested 2\", borderless \"Gemini Prompt\" and \"Gemini Image\" cards, and \"Output\" all render cleanly with top-to-bottom edge flow"
+        }
+      ],
+      "tags": [
+        "@smoke",
+        "@visual",
+        "@overview"
+      ],
+      "thinking_level": "LOW",
+      "thought_tokens": 594,
+      "total_tokens": 30807,
+      "turns": 3,
+      "wall_seconds": 55.398671917
+    },
+    {
+      "avg_turn_seconds": 10.207839486333333,
+      "cached_tokens": 6141,
+      "candidate_tokens": 521,
+      "harness_seconds": 0,
+      "model": "gemini-helium",
+      "model_seconds": 14.3,
+      "outcome": "goal_achieved",
+      "passed": true,
+      "prompt_tokens": 28951,
+      "scenario_id": "inspector_designer",
+      "scenario_name": "Inspector Designer renders three-pane authoring layout cleanly",
+      "session_id": "29467704-de47-41e2-aff0-78cb6998ef97",
+      "step_verdicts": [
+        {
+          "evidence": "Keyframe 1 (Turn 2, https://litflow.dev/examples/designer/index.html) and the final AXT show a cleanly aligned three-pane layout between the top navigation bar and bottom status bar ('LitFlow Designer | nodes: 3 | edges: 2 | selected: none') with no overlapping or clipped controls: (1) Left 'PALETTE' pane displays the collapse button, 'NODE PALETTE' heading with 'Input Node', 'Default Node', and 'Output Node' buttons, and 'VIEW SETTINGS' at the bottom with 'Top-Bottom Layout' (checked), 'Show Minimap' (checked), and 'Snap to Grid (15px)' (unchecked), all fully visible with clear padding above the status bar. (2) Center graph canvas displays the three connected nodes ('Input Node' -> 'Default Node' -> 'Output Node') centered with clear spacing, the bottom-left vertical 'Canvas controls' toolbar (zoom +, 100%, -, fit view, pan arrows, multi-select, select mode, lock), the bottom-right minimap, and the top-center floating 'Canvas Actions' toolbar ('Palette', 'Inspector', 'Select', 'Pan', 'Undo', 'Redo', 'Copy', 'Paste', 'Duplicate', 'Delete Selected', 'Help / Shortcuts', 'Clear Graph'). The floating actions toolbar wraps cleanly onto four centered rows inside its rounded container (with a trailing flex-wrapped divider on row 1) with no overlapping or clipped buttons and generous clearance above the nodes. (3) Right 'GRAPH INSPECTOR' pane displays the heading, 'MANUAL APPLY' badge, collapse button, 'Properties' (selected) and 'Raw JSON' tabs, and the empty-selection prompt text ('Select a node or edge on the canvas to inspect and edit its properties.'), all unclipped and cleanly bordered. Layer 1 CDP runtime checks passed (0 uncaught JS exceptions, 0 console errors).",
+          "status": "pass",
+          "step": "Then the left node palette with View Settings, the center graph canvas with nodes and floating actions toolbar, and the right Graph Inspector with Properties and Raw JSON tabs are all visibly aligned without overlapping or clipped controls"
+        }
+      ],
+      "tags": [
+        "@smoke",
+        "@visual",
+        "@designer"
+      ],
+      "thinking_level": "LOW",
+      "thought_tokens": 700,
+      "total_tokens": 30172,
+      "turns": 3,
+      "wall_seconds": 30.623518459
+    }
+  ],
+  "suite_name": "litflow-bdd-visual",
+  "total": 5
+}

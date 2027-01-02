@@ -1,0 +1,40 @@
+{
+  "suite_name": "LitFlow Overview Fix Verification (Local)",
+  "generated_at": "2027-01-02 10:27:33 MST",
+  "project": "generative-bazaar-001",
+  "location": "global",
+  "issue": "litflow-7yd.5",
+  "target": "http://127.0.0.1:5173/examples/overview/index.html",
+  "total": 1,
+  "passed": 1,
+  "failed": 0,
+  "results": [
+    {
+      "scenario_id": "overview_showcase_renders_top_to_bottom_flow_with_subflow_and_gemini_nodes",
+      "scenario_name": "Overview showcase renders top-to-bottom flow with subflow and Gemini nodes",
+      "session_id": "55e89412-b9ab-4ed6-8535-309213e6b17e",
+      "model": "gemini-helium",
+      "thinking_level": "LOW",
+      "tags": ["@smoke", "@visual", "@overview"],
+      "passed": true,
+      "outcome": "goal_achieved",
+      "turns": 3,
+      "wall_seconds": 56.239707459,
+      "model_seconds": 13.09,
+      "avg_turn_seconds": 18.746569153,
+      "harness_seconds": 0,
+      "prompt_tokens": 29633,
+      "cached_tokens": 6141,
+      "candidate_tokens": 604,
+      "thought_tokens": 666,
+      "total_tokens": 30903,
+      "step_verdicts": [
+        {
+          "status": "pass",
+          "step": "Then the left node palette, minimap, controls, \"Welcome to LitFlow!\", \"Standard Node\", purple color-picker custom node, \"Subflow Group\" containing \"Nested 1\" and \"Nested 2\", \"Gemini Prompt\" and \"Gemini Image\" cards, and \"Output\" all render cleanly with top-to-bottom edge flow and no edges cutting across text labels",
+          "evidence": "In Keyframe 1 (Turn 2 final state at http://127.0.0.1:5173/examples/overview/index.html) and the final AXT, all specified elements are visibly rendered and structurally intact with 0 runtime errors (Layer 1 CDP monitor PASSED all 6 checks, 0 uncaught JS exceptions, 0 console errors): the left NODE PALETTE lists Default Node, Input Node, Output Node, Color Picker, Group Container, Gemini Prompt, and Gemini Image; the MiniMap renders in the bottom-right corner and the Controls toolbar (zoom, 100%, fit view, pan arrows, selection/lock modes) renders in the bottom-left; the canvas displays \"Welcome to LitFlow!\", \"Standard Node\", \"CUSTOM NODE\" with purple color picker swatch (#673ab7), the dashed \"SUBFLOW GROUP\" container (with \"Collapse\" button) enclosing \"Nested 1\" and \"Nested 2\", the \"GEMINI PROMPT\" card (with editable prompt \"A futuristic city with flying cars\" and blue \"Generate\" button), the \"GEMINI IMAGE\" card (\"No image generated\"), and \"Output\". All 7 edges (e1-2, e1-3, e2-G1-1, e3-G1-2, eG1-1-G1-2, eG1-2-4, eP1-I1) flow top-to-bottom from bottom output handles to top input handles. No edges cut across any text label (minor visual note: the vertical segment of edge e3-G1-2 from CUSTOM NODE to Nested 2 passes flush along/overlapping the far-right border edge of the \"Collapse\" button, though well clear of the \"Collapse\" text itself, and edge e2-G1-1 has a slight ~1px vertical inflection between Standard Node and Nested 1)."
+        }
+      ]
+    }
+  ]
+}

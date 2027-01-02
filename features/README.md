@@ -19,7 +19,19 @@ Via the Riptide MCP (`riptide_test`):
 - **Targeted tag slice:** `riptide_test(target="features/suite.json", tags="@keyhive", format="markdown")`
 - **Full visual audit (18 scenarios across 17 examples):** `riptide_test(target="features/suite.json", format="all")`
 
-Generated reports (`sessions/litflow-bdd-results.{md,json,xml}`) write to the gitignored `sessions/` directory.
+Generated scratch reports (`sessions/litflow-bdd-results.{md,json,xml}`) write to the gitignored `sessions/` directory.
+
+## Baseline & Before/After Validation (`features/baselines/`)
+
+To track perceptual quality across fixes and releases (mirroring `benchmarks/results/`):
+
+1. Archive the initial failing or pre-change run under `features/baselines/<YYYY-MM-DD>-<version>-<scope>-before.{md,json}`.
+2. Apply the fix, verify deterministic Playwright tests pass, and re-run Riptide against the updated page.
+3. Archive the verified post-fix result as `features/baselines/<YYYY-MM-DD>-<version>-<scope>-after.{md,json}` so `FAIL → PASS` evidence is preserved in Git.
+
+Current baselines:
+- [`baselines/2027-01-02-v0.18.0-smoke-before.md`](./baselines/2027-01-02-v0.18.0-smoke-before.md) (`.json`) — Initial Phase 1 `@smoke` baseline (`4/5 PASS`; `overview_showcase FAIL` surfaced `litflow-7yd.5`).
+- [`baselines/2027-01-02-v0.18.0-overview-after.md`](./baselines/2027-01-02-v0.18.0-overview-after.md) (`.json`) — Post-fix `overview_showcase` verification for `litflow-7yd.5` (`FAIL → PASS`, 0 runtime/console errors, no edges cutting across text labels).
 
 ## Authoring Rules for Riptide Gherkin
 

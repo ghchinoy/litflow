@@ -41,10 +41,11 @@ features/
 
 ## 3. Phased Rollout Plan
 
-### Phase 1 — Manifest + High-Value Missing Examples (1–2h)
-- Add `features/suite.json` configuring `default` (`@smoke`), `visual`, `a11y-mobile`, `docs`, and `experiments` profiles with `max_turns: 10`, `thinking_level: "LOW"`, and `format: "markdown"`.
+### Phase 1 — Manifest + High-Value Missing Examples + Baseline Archive (1–2h)
+- Add `features/suite.json` configuring `@smoke` and full visual scenarios with `max_turns: 8–12`, `thinking_level: "LOW"`, Layer-1 CDP invariants + custom `litflow_mounted_with_nodes` predicate, and `format: "markdown"`.
 - Expand `features/examples-visual.feature` to cover the highest-signal uncovered examples first: `designer`, `theming` (light + dark), `validation`, `floating-edges`, `layout-adapters`, `authority-multigraph`, `causal-encryption`, `keyhive-beekem-paths`, `keyhive-inspector`, and `gemini-workflow`.
 - Run `riptide_test(target="features/suite.json", dry_run=true)` to confirm clean matrix expansion.
+- **Archive Baseline Records (`features/baselines/`):** Save the initial Before verdict report (`features/baselines/<YYYY-MM-DD>-<version>-<tag>-before.{md,json}`) before applying fixes, then re-run and archive the After record (`...-after.{md,json}`) to prove every visual/UX fix flipped `FAIL → PASS` without regressions.
 
 ### Phase 2 — Guides & Tutorials Walkthroughs (1–2h)
 - Create `features/guides-tutorials.feature` covering:
