@@ -28,6 +28,7 @@ Experience LitFlow as a complete authoring tool. Drag nodes from the palette, co
 <div class="designer-preview" style="border: 1px solid var(--primary-color); border-radius: 8px; overflow: hidden; margin: 2rem 0; box-shadow: 0 4px 12px rgba(0,0,0,0.1);">
   <iframe 
     src="examples/designer/index.html" 
+    loading="lazy"
     style="width: 100%; height: 600px; border: none; display: block;"
     title="LitFlow Designer"
   ></iframe>
