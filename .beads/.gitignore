@@ -73,3 +73,10 @@ proxied_server_client_info.json
 http_target.json
 http_local_metadata.json
 backup/
+
+# Added by bd (missing required patterns)
+dolt-backup.json
+dolt-backup-state.json
+dolt-config.log
+.auto-import-issues.jsonl
+dolt-mode-migration.json
