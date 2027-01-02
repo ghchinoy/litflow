@@ -1586,6 +1586,12 @@
             },
             {
               "kind": "field",
+              "name": "_nodeToolbarFocusController",
+              "privacy": "private",
+              "default": "new NodeToolbarFocusController({ getToolbars: () => this._nodeToolbars, getNodeElement: (nodeId) => this._getNodeElementById(nodeId), getNextFocusableAfterNode: (nodeEl) => this._getNextFocusableAfterNode(nodeEl), })"
+            },
+            {
+              "kind": "field",
               "name": "_resizerSnapshot",
               "type": {
                 "text": "{nodes: NodeBase[]; edges: EdgeBase[]} | null"
@@ -5025,6 +5031,42 @@
             },
             {
               "kind": "method",
+              "name": "_getNodeElementById",
+              "privacy": "private",
+              "return": {
+                "type": {
+                  "text": "HTMLElement | null"
+                }
+              },
+              "parameters": [
+                {
+                  "name": "nodeId",
+                  "type": {
+                    "text": "string"
+                  }
+                }
+              ]
+            },
+            {
+              "kind": "method",
+              "name": "_getNextFocusableAfterNode",
+              "privacy": "private",
+              "return": {
+                "type": {
+                  "text": "FocusableElement | null"
+                }
+              },
+              "parameters": [
+                {
+                  "name": "nodeEl",
+                  "type": {
+                    "text": "HTMLElement"
+                  }
+                }
+              ]
+            },
+            {
+              "kind": "method",
               "name": "_onNodeResizeStart",
               "privacy": "private",
               "parameters": [
@@ -8189,6 +8231,11 @@
               "privacy": "private"
             },
             {
+              "kind": "field",
+              "name": "_boundOnKeyDown",
+              "privacy": "private"
+            },
+            {
               "kind": "method",
               "name": "_projectChildren",
               "privacy": "private"
@@ -8444,12 +8491,26 @@
             },
             {
               "kind": "field",
+              "name": "_pendingFocusRestore",
+              "type": {
+                "text": "boolean"
+              },
+              "privacy": "private",
+              "default": "false"
+            },
+            {
+              "kind": "field",
               "name": "_boundOnDblClick",
               "privacy": "private"
             },
             {
               "kind": "field",
               "name": "_boundOnKeyDown",
+              "privacy": "private"
+            },
+            {
+              "kind": "method",
+              "name": "_restoreNodeFocus",
               "privacy": "private"
             },
             {
@@ -8503,12 +8564,24 @@
             {
               "kind": "method",
               "name": "_commitEdit",
-              "privacy": "private"
+              "privacy": "private",
+              "parameters": [
+                {
+                  "name": "restoreFocus",
+                  "default": "false"
+                }
+              ]
             },
             {
               "kind": "method",
               "name": "_cancelEdit",
-              "privacy": "private"
+              "privacy": "private",
+              "parameters": [
+                {
+                  "name": "restoreFocus",
+                  "default": "true"
+                }
+              ]
             },
             {
               "kind": "method",
@@ -8535,14 +8608,14 @@
             {
               "name": "node-label-commit",
               "type": {
-                "text": "CustomEvent<{nodeId: string, label: string, previousLabel: string}>"
+                "text": "CustomEvent<{nodeId: string, label: string, previousLabel: string, restoreFocus?: boolean}>"
               },
               "description": "Dispatched when an edited node label is committed on Enter or blur."
             },
             {
               "name": "node-label-cancel",
               "type": {
-                "text": "CustomEvent<{nodeId: string}>"
+                "text": "CustomEvent<{nodeId: string, restoreFocus?: boolean}>"
               },
               "description": "Dispatched when inline label editing is canceled via Escape."
             }

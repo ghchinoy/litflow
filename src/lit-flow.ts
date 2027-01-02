@@ -65,6 +65,10 @@ import {
 import {SignalLitElement} from './signal-lit-element';
 import type {LitMinimap} from './lit-minimap';
 import type {LitNodeToolbar} from './lit-node-toolbar';
+import {
+  NodeToolbarFocusController,
+  type FocusableElement,
+} from './controllers/node-toolbar-focus-controller';
 import './lit-background';
 import type {LitBackground} from './lit-background';
 import './lit-panel';
@@ -660,6 +664,11 @@ export class LitFlow extends SignalLitElement {
           var(--lit-flow-node-selected-shadow, var(--md-sys-elevation-3));
       }
 
+      .node-label-input:focus-visible {
+        outline: 2px solid var(--md-sys-color-primary, #005ac1);
+        outline-offset: 2px;
+      }
+
       .xyflow__edge {
         transition: opacity 0.2s ease-in-out;
       }
@@ -1203,6 +1212,12 @@ export class LitFlow extends SignalLitElement {
   private _selectionPointerId: number | null = null;
 
   private _nodeToolbars = new Set<LitNodeToolbar>();
+  private _nodeToolbarFocusController = new NodeToolbarFocusController({
+    getToolbars: () => this._nodeToolbars,
+    getNodeElement: (nodeId) => this._getNodeElementById(nodeId),
+    getNextFocusableAfterNode: (nodeEl) =>
+      this._getNextFocusableAfterNode(nodeEl),
+  });
   private _resizerSnapshot: {nodes: NodeBase[]; edges: EdgeBase[]} | null =
     null;
 
@@ -7031,6 +7046,59 @@ export class LitFlow extends SignalLitElement {
   }
 
   /** @internal */
+  _handleNodeToolbarKeyDown(portal: LitNodeToolbar, e: KeyboardEvent): boolean {
+    return this._nodeToolbarFocusController.handleToolbarKeyDown(portal, e);
+  }
+
+  private _getNodeElementById(nodeId: string): HTMLElement | null {
+    if (!this.shadowRoot) return null;
+    const nodes =
+      this.shadowRoot.querySelectorAll<HTMLElement>('.xyflow__node');
+    for (const el of nodes) {
+      if (el.dataset.id === nodeId) return el;
+    }
+    return null;
+  }
+
+  private _getNextFocusableAfterNode(
+    nodeEl: HTMLElement,
+  ): FocusableElement | null {
+    const root = this._renderer ?? this.shadowRoot;
+    if (!root) return null;
+    const selector = [
+      'button:not([disabled])',
+      'a[href]',
+      'input:not([disabled]):not([type="hidden"])',
+      'select:not([disabled])',
+      'textarea:not([disabled])',
+      '[tabindex]:not([tabindex="-1"])',
+    ].join(', ');
+    const candidates = Array.from(
+      root.querySelectorAll<FocusableElement>(selector),
+    ).filter((el) => {
+      if (el.closest('.xyflow__node-toolbars')) return false;
+      if (el.hasAttribute('hidden')) return false;
+      if (el.getAttribute('aria-hidden') === 'true') return false;
+      if (el.closest('[hidden]')) return false;
+      if (el.style.display === 'none' || el.style.visibility === 'hidden') {
+        return false;
+      }
+      return typeof el.focus === 'function';
+    });
+
+    const nodeIndex = candidates.indexOf(nodeEl);
+    if (nodeIndex === -1) return null;
+
+    for (let i = nodeIndex + 1; i < candidates.length; i++) {
+      const candidate = candidates[i];
+      if (!nodeEl.contains(candidate)) {
+        return candidate;
+      }
+    }
+    return null;
+  }
+
+  /** @internal */
   _updateNodeToolbars() {
     if (this._nodeToolbars.size === 0) return;
 
@@ -7743,17 +7811,36 @@ export class LitFlow extends SignalLitElement {
   }
 
   private _onNodeLabelCommit(e: CustomEvent) {
-    const {nodeId, label} = e.detail || {};
-    if (this._editingNodeId === nodeId) {
+    const {nodeId, label, restoreFocus} = e.detail || {};
+    const hadEditingNode = this._editingNodeId === nodeId;
+    if (hadEditingNode) {
       this._editingNodeId = null;
     }
-    if (!nodeId || typeof label !== 'string') return;
+    if (restoreFocus && nodeId) {
+      this._pendingFocusTarget = {type: 'node', id: nodeId};
+    }
+    if (!nodeId || typeof label !== 'string') {
+      if (restoreFocus && nodeId && !hadEditingNode) {
+        this.requestUpdate();
+      }
+      return;
+    }
 
     const existing = this.nodes.find((n) => n.id === nodeId);
-    if (!existing) return;
+    if (!existing) {
+      if (restoreFocus && !hadEditingNode) {
+        this.requestUpdate();
+      }
+      return;
+    }
     const prevLabel = (existing.data as Record<string, unknown> | undefined)
       ?.label;
-    if (prevLabel === label) return;
+    if (prevLabel === label) {
+      if (restoreFocus && !hadEditingNode) {
+        this.requestUpdate();
+      }
+      return;
+    }
 
     this._pushHistorySnapshot();
     const updatedNode: NodeBase = {
@@ -7771,9 +7858,16 @@ export class LitFlow extends SignalLitElement {
   }
 
   private _onNodeLabelCancel(e: CustomEvent) {
-    const {nodeId} = e.detail || {};
-    if (this._editingNodeId === nodeId) {
+    const {nodeId, restoreFocus} = e.detail || {};
+    const hadEditingNode = this._editingNodeId === nodeId;
+    if (hadEditingNode) {
       this._editingNodeId = null;
+    }
+    if (restoreFocus && nodeId) {
+      this._pendingFocusTarget = {type: 'node', id: nodeId};
+      if (!hadEditingNode) {
+        this.requestUpdate();
+      }
     }
   }
 
@@ -8778,6 +8872,16 @@ export class LitFlow extends SignalLitElement {
                     this._emitNodeEvent('node-contextmenu', node.id, e, true);
                   }}"
                   @keydown="${(e: KeyboardEvent) => {
+                    if (
+                      e.key === 'Tab' &&
+                      this._nodeToolbarFocusController.handleNodeKeyDown(
+                        e.currentTarget as HTMLElement,
+                        node.id,
+                        e,
+                      )
+                    ) {
+                      return;
+                    }
                     if (e.key !== 'Enter' && e.key !== ' ') return;
                     if (this._isNestedInteractiveEvent(e, e.currentTarget)) {
                       return;

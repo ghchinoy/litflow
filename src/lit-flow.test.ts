@@ -11141,4 +11141,405 @@ describe('LitFlow node-data-change handling', () => {
     expect(flow.nodes).toBe(initialNodesRef);
     expect(flow.nodes[0].data).toEqual({label: 'Original'});
   });
+
+  test('restores focus to lit-node on Enter commit and Escape cancel, preserves blur target, and styles .node-label-input:focus-visible without inline outline: none', async () => {
+    const flow = await fixture<LitFlow>(
+      html`<lit-flow show-controls="false" show-minimap="false"></lit-flow>`,
+    );
+    flow.nodes = [
+      {
+        id: 'n1',
+        type: 'default',
+        position: {x: 40, y: 40},
+        data: {label: 'Alpha'},
+      },
+      {
+        id: 'n2',
+        type: 'default',
+        position: {x: 240, y: 40},
+        data: {label: 'Beta'},
+      },
+    ];
+    await flow.updateComplete;
+
+    const stylesText = Array.isArray(LitFlow.styles)
+      ? LitFlow.styles
+          .map((s) => (typeof s === 'string' ? s : s.cssText))
+          .join('\n')
+      : String(LitFlow.styles);
+    expect(stylesText).toMatch(
+      /\.node-label-input:focus-visible\s*\{[^}]*outline:\s*2px solid var\(--md-sys-color-primary,\s*#005ac1\)/,
+    );
+
+    const node1 = flow.shadowRoot?.querySelector(
+      '.xyflow__node[data-id="n1"]',
+    ) as LitNode;
+    const node2 = flow.shadowRoot?.querySelector(
+      '.xyflow__node[data-id="n2"]',
+    ) as LitNode;
+    expect(node1).not.toBeNull();
+    expect(node2).not.toBeNull();
+
+    // F2 opens inline editor with visible focus styling (no inline outline: none)
+    node1.focus();
+    node1.dispatchEvent(
+      new KeyboardEvent('keydown', {key: 'F2', bubbles: true, composed: true}),
+    );
+    await flow.updateComplete;
+    await node1.updateComplete;
+
+    const input1 = node1.querySelector<HTMLInputElement>(
+      'input.node-label-input',
+    );
+    expect(input1).not.toBeNull();
+    expect(input1!.getAttribute('style') || '').not.toMatch(
+      /outline\s*:\s*none/i,
+    );
+    expect(flow.shadowRoot?.activeElement).toBe(input1);
+
+    // Enter commits changed label and restores focus to <lit-node>
+    input1!.value = 'Alpha Renamed';
+    input1!.dispatchEvent(new Event('input', {bubbles: true}));
+    input1!.dispatchEvent(
+      new KeyboardEvent('keydown', {
+        key: 'Enter',
+        bubbles: true,
+        cancelable: true,
+      }),
+    );
+    await flow.updateComplete;
+    await node1.updateComplete;
+
+    expect((flow.nodes[0].data as any).label).toBe('Alpha Renamed');
+    expect(node1.querySelector('input.node-label-input')).toBeNull();
+    expect(flow.shadowRoot?.activeElement).toBe(node1);
+
+    // Enter with unchanged label still restores focus to <lit-node>
+    node1.dispatchEvent(
+      new KeyboardEvent('keydown', {key: 'F2', bubbles: true, composed: true}),
+    );
+    await flow.updateComplete;
+    await node1.updateComplete;
+    const inputUnchanged = node1.querySelector<HTMLInputElement>(
+      'input.node-label-input',
+    );
+    expect(inputUnchanged).not.toBeNull();
+    inputUnchanged!.dispatchEvent(
+      new KeyboardEvent('keydown', {
+        key: 'Enter',
+        bubbles: true,
+        cancelable: true,
+      }),
+    );
+    await flow.updateComplete;
+    await node1.updateComplete;
+    expect(flow.shadowRoot?.activeElement).toBe(node1);
+
+    // Escape cancels edit and restores focus to <lit-node>
+    node1.dispatchEvent(
+      new KeyboardEvent('keydown', {key: 'F2', bubbles: true, composed: true}),
+    );
+    await flow.updateComplete;
+    await node1.updateComplete;
+    const inputCancel = node1.querySelector<HTMLInputElement>(
+      'input.node-label-input',
+    );
+    expect(inputCancel).not.toBeNull();
+    inputCancel!.value = 'Discard Me';
+    inputCancel!.dispatchEvent(new Event('input', {bubbles: true}));
+    inputCancel!.dispatchEvent(
+      new KeyboardEvent('keydown', {
+        key: 'Escape',
+        bubbles: true,
+        cancelable: true,
+      }),
+    );
+    await flow.updateComplete;
+    await node1.updateComplete;
+    expect((flow.nodes[0].data as any).label).toBe('Alpha Renamed');
+    expect(flow.shadowRoot?.activeElement).toBe(node1);
+
+    // Blur to another interactive element commits without hijacking focus back to node1
+    node1.dispatchEvent(
+      new KeyboardEvent('keydown', {key: 'F2', bubbles: true, composed: true}),
+    );
+    await flow.updateComplete;
+    await node1.updateComplete;
+    const inputBlur = node1.querySelector<HTMLInputElement>(
+      'input.node-label-input',
+    );
+    expect(inputBlur).not.toBeNull();
+    inputBlur!.value = 'Blurred Label';
+    inputBlur!.dispatchEvent(new Event('input', {bubbles: true}));
+    node2.focus();
+    inputBlur!.dispatchEvent(
+      new FocusEvent('blur', {relatedTarget: node2, bubbles: false}),
+    );
+    await flow.updateComplete;
+    await node1.updateComplete;
+
+    expect((flow.nodes[0].data as any).label).toBe('Blurred Label');
+    expect(flow.shadowRoot?.activeElement).toBe(node2);
+  });
+
+  test('hands off keyboard focus between focused nodes and portaled lit-node-toolbar across Tab, Shift+Tab, Arrow keys, Escape, multi-node toolbars, and dynamic buttons', async () => {
+    const tagName = 'test-kbd-handoff-toolbar-node';
+    if (!customElements.get(tagName)) {
+      class TestKbdHandoffToolbarNode extends LitElement {
+        createRenderRoot() {
+          return this;
+        }
+        nodeId = '';
+        selected = false;
+        data: any = {};
+        render() {
+          return html`
+            <lit-node
+              .nodeId="${this.nodeId}"
+              ?selected="${this.selected}"
+              label="${this.data?.label || ''}"
+            ></lit-node>
+            <lit-node-toolbar
+              position="top"
+              .isVisible="${this.data?.toolbarVisible}"
+            >
+              <button type="button" class="tb-btn-1">Duplicate</button>
+              <button type="button" class="tb-btn-2">Rename</button>
+              <button type="button" class="tb-btn-3">Delete</button>
+            </lit-node-toolbar>
+          `;
+        }
+      }
+      customElements.define(tagName, TestKbdHandoffToolbarNode);
+    }
+
+    const flow = await fixture<LitFlow>(
+      html`<lit-flow show-controls="false" show-minimap="false"></lit-flow>`,
+    );
+    flow.nodeTypes = {custom: tagName};
+    flow.nodes = [
+      {
+        id: 'n1',
+        type: 'custom',
+        position: {x: 100, y: 120},
+        width: 150,
+        height: 60,
+        measured: {width: 150, height: 60},
+        selected: true,
+        data: {label: 'Node 1'},
+      },
+      {
+        id: 'n2',
+        type: 'custom',
+        position: {x: 360, y: 120},
+        width: 150,
+        height: 60,
+        measured: {width: 150, height: 60},
+        selected: false,
+        data: {label: 'Node 2'},
+      },
+    ];
+    flow.edges = [{id: 'e1-2', source: 'n1', target: 'n2'}];
+    await flow.updateComplete;
+
+    const node1 = flow.shadowRoot?.querySelector(
+      '.xyflow__node[data-id="n1"]',
+    ) as HTMLElement;
+    const node2 = flow.shadowRoot?.querySelector(
+      '.xyflow__node[data-id="n2"]',
+    ) as HTMLElement;
+    const toolbarsLayer = flow.shadowRoot?.querySelector(
+      '.xyflow__node-toolbars',
+    ) as HTMLElement;
+    const portals = Array.from(
+      toolbarsLayer.querySelectorAll<LitNodeToolbar>(
+        'lit-node-toolbar[data-portal]',
+      ),
+    );
+    expect(portals).toHaveLength(2);
+    const portal1 = portals[0];
+    await portal1.updateComplete;
+    const btn1 = portal1.querySelector<HTMLButtonElement>('.tb-btn-1')!;
+    const btn2 = portal1.querySelector<HTMLButtonElement>('.tb-btn-2')!;
+    const btn3 = portal1.querySelector<HTMLButtonElement>('.tb-btn-3')!;
+    expect(btn1).not.toBeNull();
+    expect(btn2).not.toBeNull();
+    expect(btn3).not.toBeNull();
+
+    // 1. Tab on focused selected node1 moves focus directly to first portaled toolbar button
+    node1.focus();
+    expect(flow.shadowRoot?.activeElement).toBe(node1);
+    const tabIntoToolbar = new KeyboardEvent('keydown', {
+      key: 'Tab',
+      bubbles: true,
+      cancelable: true,
+      composed: true,
+    });
+    node1.dispatchEvent(tabIntoToolbar);
+    expect(tabIntoToolbar.defaultPrevented).toBe(true);
+    expect(flow.shadowRoot?.activeElement).toBe(btn1);
+
+    // 2. Roving ArrowRight / ArrowLeft wrap across toolbar buttons without moving the node
+    const initialX = flow.nodes[0].position.x;
+    btn1.dispatchEvent(
+      new KeyboardEvent('keydown', {
+        key: 'ArrowRight',
+        bubbles: true,
+        cancelable: true,
+        composed: true,
+      }),
+    );
+    expect(flow.shadowRoot?.activeElement).toBe(btn2);
+    expect(flow.nodes[0].position.x).toBe(initialX);
+
+    btn2.dispatchEvent(
+      new KeyboardEvent('keydown', {
+        key: 'ArrowRight',
+        bubbles: true,
+        cancelable: true,
+        composed: true,
+      }),
+    );
+    expect(flow.shadowRoot?.activeElement).toBe(btn3);
+
+    btn3.dispatchEvent(
+      new KeyboardEvent('keydown', {
+        key: 'ArrowRight',
+        bubbles: true,
+        cancelable: true,
+        composed: true,
+      }),
+    );
+    expect(flow.shadowRoot?.activeElement).toBe(btn1);
+
+    btn1.dispatchEvent(
+      new KeyboardEvent('keydown', {
+        key: 'ArrowLeft',
+        bubbles: true,
+        cancelable: true,
+        composed: true,
+      }),
+    );
+    expect(flow.shadowRoot?.activeElement).toBe(btn3);
+
+    // 3. Escape returns focus to owning node1 without clearing selection
+    btn3.dispatchEvent(
+      new KeyboardEvent('keydown', {
+        key: 'Escape',
+        bubbles: true,
+        cancelable: true,
+        composed: true,
+      }),
+    );
+    expect(flow.shadowRoot?.activeElement).toBe(node1);
+    expect(flow.nodes[0].selected).toBe(true);
+
+    // 4. Shift+Tab from first toolbar button returns focus to owning node1
+    node1.dispatchEvent(
+      new KeyboardEvent('keydown', {
+        key: 'Tab',
+        bubbles: true,
+        cancelable: true,
+        composed: true,
+      }),
+    );
+    expect(flow.shadowRoot?.activeElement).toBe(btn1);
+    btn1.dispatchEvent(
+      new KeyboardEvent('keydown', {
+        key: 'Tab',
+        shiftKey: true,
+        bubbles: true,
+        cancelable: true,
+        composed: true,
+      }),
+    );
+    expect(flow.shadowRoot?.activeElement).toBe(node1);
+
+    // 5. Tab across toolbar buttons and past the last button advances to node2 in .xyflow__nodes
+    node1.dispatchEvent(
+      new KeyboardEvent('keydown', {
+        key: 'Tab',
+        bubbles: true,
+        cancelable: true,
+        composed: true,
+      }),
+    );
+    expect(flow.shadowRoot?.activeElement).toBe(btn1);
+    btn1.dispatchEvent(
+      new KeyboardEvent('keydown', {
+        key: 'Tab',
+        bubbles: true,
+        cancelable: true,
+        composed: true,
+      }),
+    );
+    expect(flow.shadowRoot?.activeElement).toBe(btn2);
+
+    // Dynamically remove btn3 while navigating to verify no focus trap
+    btn3.remove();
+    btn2.dispatchEvent(
+      new KeyboardEvent('keydown', {
+        key: 'Tab',
+        bubbles: true,
+        cancelable: true,
+        composed: true,
+      }),
+    );
+    expect(flow.shadowRoot?.activeElement).toBe(node2);
+
+    // 6. Multi-node toolbar (nodeId array) returns focus to the specific node the user tabbed from
+    const sourceToolbar1 = node1.querySelector(
+      'lit-node-toolbar',
+    ) as LitNodeToolbar;
+    sourceToolbar1.nodeId = ['n1', 'n2'];
+    sourceToolbar1.isVisible = true;
+    await sourceToolbar1.updateComplete;
+    await flow.updateComplete;
+
+    node2.focus();
+    node2.dispatchEvent(
+      new KeyboardEvent('keydown', {
+        key: 'Tab',
+        bubbles: true,
+        cancelable: true,
+        composed: true,
+      }),
+    );
+    expect(flow.shadowRoot?.activeElement).toBe(btn1);
+
+    btn1.dispatchEvent(
+      new KeyboardEvent('keydown', {
+        key: 'Escape',
+        bubbles: true,
+        cancelable: true,
+        composed: true,
+      }),
+    );
+    expect(flow.shadowRoot?.activeElement).toBe(node2);
+
+    // Tabbing past last toolbar button when owned by the last node (node2) advances to the next focusable graph element (edge)
+    node2.dispatchEvent(
+      new KeyboardEvent('keydown', {
+        key: 'Tab',
+        bubbles: true,
+        cancelable: true,
+        composed: true,
+      }),
+    );
+    expect(flow.shadowRoot?.activeElement).toBe(btn1);
+    btn2.focus();
+    btn2.dispatchEvent(
+      new KeyboardEvent('keydown', {
+        key: 'Tab',
+        bubbles: true,
+        cancelable: true,
+        composed: true,
+      }),
+    );
+    const edgeEl = flow.shadowRoot?.querySelector(
+      '.xyflow__edge[tabindex="0"]',
+    );
+    expect(edgeEl).not.toBeNull();
+    expect(flow.shadowRoot?.activeElement).toBe(edgeEl);
+  });
 });
