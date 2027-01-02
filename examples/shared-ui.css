@@ -1,0 +1,11 @@
+/* Shared WCAG 2.2 AA accessible UI tokens for LitFlow examples */
+:root {
+  --example-btn-primary-bg: #005ac1;
+  --example-btn-primary-hover-bg: #004494;
+  --example-btn-primary-text: #ffffff;
+  --example-btn-secondary-bg: #575e71;
+  --example-btn-secondary-hover-bg: #44474f;
+  --example-badge-bg: #e8f0fe;
+  --example-badge-text: #174ea6;
+  --example-muted-text: #44474f;
+}

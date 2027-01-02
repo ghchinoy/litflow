@@ -192,4 +192,36 @@ describe('LitSchemaNode', () => {
     await el.updateComplete;
     expect(el.querySelector('.empty-state')).toBeNull();
   });
+
+  test('styles .status-pill.success with --lit-flow-status-success-text and accessible fallback', async () => {
+    const el = await fixture<LitSchemaNode>(html`
+      <lit-schema-node status="success"></lit-schema-node>
+    `);
+
+    const styleEl = el.querySelector('style');
+    expect(styleEl).not.toBeNull();
+    const cssText = styleEl?.textContent || '';
+    expect(cssText).toMatch(
+      /\.status-pill\.success\s*\{[\s\S]*--lit-flow-status-success-text[\s\S]*--lit-flow-connection-valid,\s*#146c2e/,
+    );
+
+    const hexToLuminance = (hex: string) => {
+      const clean = hex.replace('#', '');
+      const [r, g, b] = [0, 2, 4].map((offset) => {
+        const s = parseInt(clean.slice(offset, offset + 2), 16) / 255;
+        return s <= 0.03928 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4;
+      });
+      return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+    };
+    const contrastRatio = (fg: string, bg: string) => {
+      const l1 = hexToLuminance(fg);
+      const l2 = hexToLuminance(bg);
+      return (Math.max(l1, l2) + 0.05) / (Math.min(l1, l2) + 0.05);
+    };
+
+    // Light mode: #146c2e on #ece6f0 (>= 5.33:1)
+    expect(contrastRatio('#146c2e', '#ece6f0')).toBeGreaterThanOrEqual(5.33);
+    // Dark mode: #4ade80 on #2d2d34 (>= 7.84:1)
+    expect(contrastRatio('#4ade80', '#2d2d34')).toBeGreaterThanOrEqual(7.84);
+  });
 });

@@ -64,7 +64,7 @@ export class ColorPickerNode extends LitElement {
       "
       >
         <div
-          style="font-size: 10px; color: #888; text-transform: uppercase; font-weight: bold;"
+          style="font-size: 10px; color: var(--md-sys-color-on-surface-variant, #44474f); text-transform: uppercase; font-weight: bold;"
         >
           ${this.label}
         </div>

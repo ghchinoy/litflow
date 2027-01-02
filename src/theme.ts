@@ -91,7 +91,8 @@ export const m3Tokens = css`
     --lit-flow-edge-label-bg: var(--md-sys-color-surface);
     --lit-flow-edge-label-text: var(--md-sys-color-on-surface);
     --lit-flow-edge-label-border: var(--md-sys-color-outline);
-    --lit-flow-connection-valid: #16a34a;
+    --lit-flow-connection-valid: #146c2e;
+    --lit-flow-status-success-text: var(--lit-flow-connection-valid, #146c2e);
 
     --lit-flow-controls-bg: var(--md-sys-color-surface);
     --lit-flow-controls-border: var(--md-sys-color-outline);
@@ -165,6 +166,7 @@ export const m3Tokens = css`
     --lit-flow-minimap-node-fill: #6f727b;
     --lit-flow-minimap-mask: rgba(255, 255, 255, 0.08);
     --lit-flow-connection-valid: #4ade80;
+    --lit-flow-status-success-text: var(--lit-flow-connection-valid, #4ade80);
   }
 
   @media (prefers-color-scheme: dark) {
@@ -217,6 +219,7 @@ export const m3Tokens = css`
       --lit-flow-minimap-node-fill: #6f727b;
       --lit-flow-minimap-mask: rgba(255, 255, 255, 0.08);
       --lit-flow-connection-valid: #4ade80;
+      --lit-flow-status-success-text: var(--lit-flow-connection-valid, #4ade80);
     }
   }
 
@@ -239,6 +242,8 @@ export const m3Tokens = css`
       --lit-flow-minimap-border: CanvasText;
       --lit-flow-minimap-node-fill: Canvas;
       --lit-flow-minimap-node-stroke: CanvasText;
+      --lit-flow-connection-valid: Highlight;
+      --lit-flow-status-success-text: CanvasText;
     }
   }
 `;

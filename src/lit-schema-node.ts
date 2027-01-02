@@ -219,7 +219,10 @@ export class LitSchemaNode extends LitElement {
         }
 
         lit-schema-node .status-pill.success {
-          color: var(--lit-flow-connection-valid, #16a34a);
+          color: var(
+            --lit-flow-status-success-text,
+            var(--lit-flow-connection-valid, #146c2e)
+          );
         }
 
         lit-schema-node .status-pill.error {
