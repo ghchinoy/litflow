@@ -27,12 +27,20 @@ header {
     margin: 0 auto;
     padding: 1rem;
     display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem 1rem;
     justify-content: space-between;
     align-items: center;
 }
 
+nav {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.35rem 1rem;
+    align-items: center;
+}
+
 nav a {
-    margin-right: 1rem;
     text-decoration: none;
     color: var(--primary-color);
     font-weight: 500;
@@ -98,4 +106,316 @@ pre {
     padding: 1rem;
     overflow-x: auto;
     border-radius: 8px;
+}
+
+/* Unified Examples Gallery */
+.sr-only {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    padding: 0;
+    margin: -1px;
+    overflow: hidden;
+    clip: rect(0, 0, 0, 0);
+    white-space: nowrap;
+    border: 0;
+}
+
+.examples-gallery,
+.examples-gallery * {
+    box-sizing: border-box;
+}
+
+.examples-hero {
+    margin-bottom: 1.5rem;
+}
+
+.examples-hero h1 {
+    margin: 0 0 0.35rem;
+    font-size: clamp(1.75rem, 3vw, 2.25rem);
+    line-height: 1.2;
+}
+
+.examples-subtitle {
+    margin: 0;
+    color: #52525b;
+    font-size: 1rem;
+}
+
+.examples-controls {
+    display: flex;
+    flex-direction: column;
+    gap: 0.9rem;
+    margin-bottom: 1.5rem;
+    padding: 1.1rem;
+    background: #f8f5fc;
+    border: 1px solid #e6dff0;
+    border-radius: 12px;
+}
+
+.examples-search-row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.65rem;
+    align-items: center;
+}
+
+.examples-search-input {
+    flex: 1 1 240px;
+    min-width: 0;
+    width: 100%;
+    padding: 0.65rem 0.9rem;
+    font: inherit;
+    font-size: 0.95rem;
+    color: var(--text-color);
+    background: var(--background-color);
+    border: 1px solid #cbbfe0;
+    border-radius: 8px;
+    transition: border-color 0.15s ease, box-shadow 0.15s ease;
+}
+
+.examples-search-input:focus-visible,
+.filter-chip:focus-visible,
+.examples-reset-btn:focus-visible,
+.example-card-link:focus-visible {
+    outline: 3px solid var(--primary-color);
+    outline-offset: 2px;
+}
+
+.examples-filter-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.5rem 0.75rem;
+}
+
+.filter-label {
+    font-size: 0.8rem;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    color: #52525b;
+    min-width: 5.5rem;
+}
+
+.filter-group {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.45rem;
+    flex: 1 1 200px;
+}
+
+.filter-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.4rem;
+    padding: 0.4rem 0.8rem;
+    font: inherit;
+    font-size: 0.875rem;
+    font-weight: 500;
+    line-height: 1.2;
+    color: var(--text-color);
+    background: var(--background-color);
+    border: 1px solid #d5cbe4;
+    border-radius: 999px;
+    cursor: pointer;
+    transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+}
+
+.filter-chip:hover {
+    border-color: var(--primary-color);
+    background: #f3edf7;
+}
+
+.filter-chip[aria-pressed="true"] {
+    background: var(--primary-color);
+    border-color: var(--primary-color);
+    color: #ffffff;
+}
+
+.filter-count {
+    display: inline-block;
+    padding: 0.05rem 0.45rem;
+    font-size: 0.75rem;
+    border-radius: 999px;
+    background: rgba(0, 0, 0, 0.22);
+}
+
+.filter-chip[aria-pressed="false"] .filter-count {
+    background: #ece6f4;
+    color: var(--primary-color);
+}
+
+.examples-reset-btn {
+    padding: 0.5rem 0.9rem;
+    font: inherit;
+    font-size: 0.875rem;
+    font-weight: 500;
+    color: var(--primary-color);
+    background: var(--background-color);
+    border: 1px solid var(--primary-color);
+    border-radius: 8px;
+    cursor: pointer;
+}
+
+.examples-reset-btn:hover {
+    background: #f3edf7;
+}
+
+.examples-status {
+    margin: 0;
+    font-size: 0.875rem;
+    color: #52525b;
+}
+
+.examples-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(min(100%, 310px), 1fr));
+    gap: 1.15rem;
+    list-style: none;
+    margin: 0;
+    padding: 0;
+}
+
+.example-card {
+    display: flex;
+    flex-direction: column;
+    gap: 0.6rem;
+    padding: 1.15rem;
+    background: var(--background-color);
+    border: 1px solid #e2dce8;
+    border-radius: 12px;
+    box-shadow: 0 1px 3px rgba(33, 33, 33, 0.05);
+    transition: transform 0.15s ease, box-shadow 0.15s ease, border-color 0.15s ease;
+    min-width: 0;
+}
+
+.example-card:hover {
+    transform: translateY(-2px);
+    border-color: #c5b4de;
+    box-shadow: 0 6px 18px rgba(103, 80, 164, 0.1);
+}
+
+.example-card[hidden] {
+    display: none;
+}
+
+.example-card-meta {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    align-items: center;
+    gap: 0.4rem;
+}
+
+.example-category {
+    font-size: 0.75rem;
+    font-weight: 600;
+    color: #52525b;
+    letter-spacing: 0.02em;
+}
+
+.badge-difficulty {
+    display: inline-block;
+    padding: 0.15rem 0.55rem;
+    font-size: 0.72rem;
+    font-weight: 600;
+    line-height: 1.4;
+    border-radius: 999px;
+    border: 1px solid transparent;
+}
+
+.badge-difficulty--beginner {
+    background: #e6f4ea;
+    color: #137333;
+    border-color: #b7dfc1;
+}
+
+.badge-difficulty--intermediate {
+    background: #e8f0fe;
+    color: #174ea6;
+    border-color: #c5d9fb;
+}
+
+.badge-difficulty--advanced {
+    background: #f3e8fd;
+    color: #5b21b6;
+    border-color: #d9c2f5;
+}
+
+.example-card-title {
+    margin: 0;
+    font-size: 1.1rem;
+    line-height: 1.3;
+    overflow-wrap: anywhere;
+}
+
+.example-card-link {
+    color: var(--primary-color);
+    text-decoration: none;
+}
+
+.example-card-link:hover {
+    text-decoration: underline;
+}
+
+.example-card-desc {
+    margin: 0;
+    font-size: 0.92rem;
+    line-height: 1.5;
+    color: #44474f;
+    overflow-wrap: anywhere;
+}
+
+.example-tags {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.35rem;
+    margin-top: auto;
+    padding-top: 0.35rem;
+}
+
+.example-tag {
+    display: inline-block;
+    padding: 0.15rem 0.5rem;
+    font-size: 0.74rem;
+    font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+    color: #49454f;
+    background: #f3edf7;
+    border: 1px solid #e4dcf0;
+    border-radius: 6px;
+}
+
+.examples-empty {
+    text-align: center;
+    padding: 2.5rem 1rem;
+    background: #f8f5fc;
+    border: 1px dashed #cbbfe0;
+    border-radius: 12px;
+}
+
+.examples-empty p {
+    margin: 0 0 1rem;
+    color: #52525b;
+}
+
+.examples-divider {
+    border: 0;
+    border-top: 1px solid #e0e0e0;
+    margin: 2.25rem 0 1.5rem;
+}
+
+@media (max-width: 600px) {
+    main {
+        padding: 1.25rem 0.85rem;
+    }
+
+    .examples-controls {
+        padding: 0.9rem;
+    }
+
+    .filter-label {
+        min-width: auto;
+        width: 100%;
+    }
 }

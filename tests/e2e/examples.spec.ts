@@ -2777,95 +2777,6 @@ test.describe('Deep behavioral & regression tests', () => {
     assertClean();
   });
 
-  test('examples/index.html renders categorized gallery with search, filter chips, and accessible empty state', async ({
-    page,
-  }) => {
-    const assertClean = attachInvariants(page);
-    await page.goto('/examples/index.html');
-
-    // All 5 category sections from docs/src/examples/index.md are present
-    const categoryHeadings = await page
-      .locator('.category-section h2')
-      .allTextContents();
-    expect(categoryHeadings).toEqual([
-      'Basic Features',
-      'Automatic Layout & Focus',
-      'Customization',
-      'Advanced Patterns',
-      'Tools & Editors',
-    ]);
-
-    // All 26 demo cards are visible initially
-    await expect(page.locator('.demo-card:visible')).toHaveCount(26);
-    await expect(page.locator('#results-status')).toContainText(
-      'Showing 26 of 26 examples',
-    );
-
-    // Flagship demos are linked with preserved relative hrefs
-    await expect(
-      page.locator('a.demo-card-link[href="designer/index.html"]'),
-    ).toBeVisible();
-    await expect(
-      page.locator('a.demo-card-link[href="auto-layout/index.html"]'),
-    ).toBeVisible();
-    await expect(
-      page.locator('a.demo-card-link[href="theming/index.html"]'),
-    ).toBeVisible();
-
-    // Category filter chip toggles aria-pressed and filters cards
-    const toolsChip = page.locator(
-      '.filter-chip[data-category="tools-editors"]',
-    );
-    const allChip = page.locator('.filter-chip[data-category="all"]');
-    await expect(allChip).toHaveAttribute('aria-pressed', 'true');
-    await expect(toolsChip).toHaveAttribute('aria-pressed', 'false');
-
-    await toolsChip.focus();
-    await page.keyboard.press('Enter');
-    await expect(toolsChip).toHaveAttribute('aria-pressed', 'true');
-    await expect(allChip).toHaveAttribute('aria-pressed', 'false');
-    await expect(page.locator('.demo-card:visible')).toHaveCount(3);
-    await expect(
-      page.locator('a.demo-card-link[href="designer/index.html"]'),
-    ).toBeVisible();
-
-    // Reset back to All
-    await allChip.click();
-    await expect(page.locator('.demo-card:visible')).toHaveCount(26);
-
-    // Live search locates flagship demos
-    const searchInput = page.getByLabel('Search examples');
-    await searchInput.fill('Theming');
-    await expect(page.locator('.demo-card:visible')).toHaveCount(1);
-    await expect(
-      page.locator('a.demo-card-link[href="theming/index.html"]'),
-    ).toBeVisible();
-
-    await searchInput.fill('Auto-Layout');
-    await expect(page.locator('.demo-card:visible')).toHaveCount(2);
-    await expect(
-      page.locator('a.demo-card-link[href="auto-layout/index.html"]'),
-    ).toBeVisible();
-
-    // Non-matching search shows accessible empty state and reset button restores all cards
-    await searchInput.fill('nonexistent-demo-xyz');
-    await expect(page.locator('.demo-card:visible')).toHaveCount(0);
-    await expect(page.locator('#empty-state')).toBeVisible();
-    await expect(page.locator('#empty-state')).toContainText(
-      'nonexistent-demo-xyz',
-    );
-
-    await page.locator('#reset-filters').click();
-    await expect(page.locator('#empty-state')).toBeHidden();
-    await expect(page.locator('.demo-card:visible')).toHaveCount(26);
-
-    // Run axe-core WCAG 2.2 AA check on gallery page
-    const axeResults = await new AxeBuilder({page}).analyze();
-    expect(axeResults.violations).toEqual([]);
-
-    assertClean();
-  });
-
   test('shared responsive stylesheet fixes mobile 390x844 layout across validation, drag-and-drop, overview, dynamic-interactivity, and authority-multigraph', async ({
     page,
   }) => {
@@ -3011,6 +2922,108 @@ test.describe('Deep behavioral & regression tests', () => {
     });
     expect(legendInfo.items).toHaveLength(5);
     expect(rectsIntersect(legendInfo.rect, authMetrics.controls!)).toBe(false);
+
+    assertClean();
+  });
+
+  test('examples gallery renders all manifest cards with working filters, search, and responsive layout', async ({
+    page,
+  }) => {
+    const assertClean = attachInvariants(page);
+
+    // Desktop viewport (1280px)
+    await page.setViewportSize({width: 1280, height: 800});
+    await page.goto('/examples/index.html');
+
+    const cards = page.locator('#examples-grid .example-card');
+    await expect(cards).toHaveCount(26);
+    await expect(page.locator('#examples-status')).toContainText(
+      'Showing 26 of 26 examples',
+    );
+    await expect(
+      page.locator('a.example-card-link[href="designer/index.html"]'),
+    ).toBeVisible();
+    await expect(
+      page.locator('a.example-card-link[href="auto-layout/index.html"]'),
+    ).toBeVisible();
+    await expect(
+      page.locator('a.example-card-link[href="theming/index.html"]'),
+    ).toBeVisible();
+    await expect(
+      page.locator('a.example-card-link[href="keyhive-inspector/index.html"]'),
+    ).toBeVisible();
+    await expect(
+      page.locator('a.example-card-link[href="designer/resizer.html"]'),
+    ).toBeVisible();
+
+    // No horizontal overflow at 1280px
+    const desktopOverflow = await page.evaluate(
+      () =>
+        document.documentElement.scrollWidth -
+        document.documentElement.clientWidth,
+    );
+    expect(desktopOverflow).toBeLessThanOrEqual(1);
+
+    // Category filter via keyboard activation toggles aria-pressed and filters cards
+    const allChip = page.locator('button[data-category="all"]');
+    const toolsChip = page.locator('button[data-category="Tools & Editors"]');
+    await expect(allChip).toHaveAttribute('aria-pressed', 'true');
+    await expect(toolsChip).toHaveAttribute('aria-pressed', 'false');
+    await toolsChip.focus();
+    await page.keyboard.press('Enter');
+    await expect(toolsChip).toHaveAttribute('aria-pressed', 'true');
+    await expect(allChip).toHaveAttribute('aria-pressed', 'false');
+    await expect(
+      page.locator('#examples-grid .example-card:not([hidden])'),
+    ).toHaveCount(3);
+    await expect(page.locator('#examples-status')).toContainText(
+      'Showing 3 of 26 examples',
+    );
+
+    // Combine with difficulty filter
+    await page.locator('button[data-difficulty="intermediate"]').click();
+    await expect(
+      page.locator('#examples-grid .example-card:not([hidden])'),
+    ).toHaveCount(1);
+    await expect(
+      page.locator('a.example-card-link[href="designer/resizer.html"]'),
+    ).toBeVisible();
+
+    // Reset filters
+    await page.locator('#examples-reset-inline').click();
+    await expect(
+      page.locator('#examples-grid .example-card:not([hidden])'),
+    ).toHaveCount(26);
+
+    // Search filter
+    await page.locator('#examples-search').fill('hover inspector');
+    await expect(
+      page.locator('#examples-grid .example-card:not([hidden])'),
+    ).toHaveCount(1);
+    await expect(
+      page.locator('a.example-card-link[href="keyhive-inspector/index.html"]'),
+    ).toBeVisible();
+
+    // Empty state
+    await page.locator('#examples-search').fill('nonexistent-xyz-term');
+    await expect(page.locator('#examples-empty')).toBeVisible();
+    await page.locator('#examples-reset-empty').click();
+    await expect(
+      page.locator('#examples-grid .example-card:not([hidden])'),
+    ).toHaveCount(26);
+
+    // Run axe-core WCAG 2.2 AA check on gallery page
+    const axeResults = await new AxeBuilder({page}).analyze();
+    expect(axeResults.violations).toEqual([]);
+
+    // Mobile viewport (390px) — zero horizontal overflow
+    await page.setViewportSize({width: 390, height: 844});
+    const mobileOverflow = await page.evaluate(
+      () =>
+        document.documentElement.scrollWidth -
+        document.documentElement.clientWidth,
+    );
+    expect(mobileOverflow).toBeLessThanOrEqual(1);
 
     assertClean();
   });
