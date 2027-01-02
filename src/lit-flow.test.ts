@@ -10061,6 +10061,232 @@ describe('Imperative overlay updates and zero-allocation marquee selection', () 
     // _setupDrags() must NEVER have been invoked during marquee selection
     expect(setupDragsSpy).not.toHaveBeenCalled();
   });
+
+  test('toggles valid and invalid classes on .xyflow__connection-path and clears them on end', async () => {
+    const flow = await fixture<LitFlow>(html`<lit-flow></lit-flow>`);
+    const baseConn = {
+      inProgress: true,
+      from: {x: 40, y: 40},
+      to: {x: 180, y: 120},
+      fromPosition: Position.Right,
+      toPosition: Position.Left,
+    };
+
+    // Neutral
+    (flow as any)._updateConnectionInProgress({...baseConn, isValid: null});
+    const pathEl = flow.shadowRoot?.querySelector(
+      '.xyflow__connection-path',
+    ) as SVGPathElement | null;
+    expect(pathEl).not.toBeNull();
+    expect(pathEl?.classList.contains('valid')).toBe(false);
+    expect(pathEl?.classList.contains('invalid')).toBe(false);
+
+    // Valid
+    (flow as any)._updateConnectionInProgress({...baseConn, isValid: true});
+    expect(pathEl?.classList.contains('valid')).toBe(true);
+    expect(pathEl?.classList.contains('invalid')).toBe(false);
+
+    // Invalid
+    (flow as any)._updateConnectionInProgress({...baseConn, isValid: false});
+    expect(pathEl?.classList.contains('valid')).toBe(false);
+    expect(pathEl?.classList.contains('invalid')).toBe(true);
+
+    // Cleared
+    (flow as any)._clearConnectionInProgress();
+    expect(pathEl?.classList.contains('valid')).toBe(false);
+    expect(pathEl?.classList.contains('invalid')).toBe(false);
+    expect(pathEl?.classList.contains('xyflow__connection-path')).toBe(false);
+  });
+
+  test('highlights connect-candidate handles on click-to-connect and clears on completion or Escape', async () => {
+    const flow = await fixture<LitFlow>(html`<lit-flow></lit-flow>`);
+    flow.nodes = [
+      {id: 'n1', position: {x: 0, y: 0}, data: {label: 'Node 1'}},
+      {id: 'n2', position: {x: 200, y: 0}, data: {label: 'Node 2'}},
+      {id: 'n3', position: {x: 400, y: 0}, data: {label: 'Node 3'}},
+    ];
+    await flow.updateComplete;
+    await Promise.all(
+      Array.from(flow.shadowRoot!.querySelectorAll('lit-node')).map(
+        (n: any) => n.updateComplete,
+      ),
+    );
+
+    const n1Source = flow.shadowRoot!.querySelector(
+      '.xyflow__node[data-id="n1"] .lit-flow__handle.source',
+    ) as HTMLElement;
+    const n1Target = flow.shadowRoot!.querySelector(
+      '.xyflow__node[data-id="n1"] .lit-flow__handle.target',
+    ) as HTMLElement;
+    const n2Target = flow.shadowRoot!.querySelector(
+      '.xyflow__node[data-id="n2"] .lit-flow__handle.target',
+    ) as HTMLElement;
+    const n3Target = flow.shadowRoot!.querySelector(
+      '.xyflow__node[data-id="n3"] .lit-flow__handle.target',
+    ) as HTMLElement;
+
+    // Without isValidConnection: all opposite-type handles become connect-candidate
+    n1Source.dispatchEvent(
+      new KeyboardEvent('keydown', {key: 'Enter', bubbles: true}),
+    );
+    expect(n1Source.classList.contains('pending-connect')).toBe(true);
+    expect(n1Target.classList.contains('connect-candidate')).toBe(true);
+    expect(n2Target.classList.contains('connect-candidate')).toBe(true);
+    expect(n3Target.classList.contains('connect-candidate')).toBe(true);
+
+    // Escape clears pending-connect and all connect-candidate classes
+    const renderer = flow.shadowRoot!.querySelector(
+      '.xyflow__renderer',
+    ) as HTMLElement;
+    renderer.dispatchEvent(
+      new KeyboardEvent('keydown', {key: 'Escape', bubbles: true}),
+    );
+    expect(n1Source.classList.contains('pending-connect')).toBe(false);
+    expect(
+      flow.shadowRoot!.querySelectorAll('.lit-flow__handle.connect-candidate')
+        .length,
+    ).toBe(0);
+
+    // With isValidConnection rejecting self-connections and n3: only n2 target is marked
+    flow.isValidConnection = (conn) =>
+      conn.source !== conn.target && conn.target !== 'n3';
+    n1Source.dispatchEvent(
+      new KeyboardEvent('keydown', {key: 'Enter', bubbles: true}),
+    );
+    expect(n1Target.classList.contains('connect-candidate')).toBe(false);
+    expect(n2Target.classList.contains('connect-candidate')).toBe(true);
+    expect(n3Target.classList.contains('connect-candidate')).toBe(false);
+
+    // Completing connection clears connect-candidate classes
+    n2Target.dispatchEvent(
+      new KeyboardEvent('keydown', {key: 'Enter', bubbles: true}),
+    );
+    await flow.updateComplete;
+    expect(
+      flow.shadowRoot!.querySelectorAll('.lit-flow__handle.connect-candidate')
+        .length,
+    ).toBe(0);
+    expect(flow.edges).toHaveLength(1);
+  });
+
+  test('renders visible error toast and shakes rejected handle on invalid connection, clearing timers on disconnect', async () => {
+    vi.useFakeTimers();
+    try {
+      const flow = await fixture<LitFlow>(html`<lit-flow></lit-flow>`);
+      flow.nodes = [
+        {id: 'n1', position: {x: 0, y: 0}, data: {label: 'Node 1'}},
+        {id: 'n2', position: {x: 200, y: 0}, data: {label: 'Node 2'}},
+      ];
+      flow.isValidConnection = () => false;
+      await flow.updateComplete;
+      await Promise.all(
+        Array.from(flow.shadowRoot!.querySelectorAll('lit-node')).map(
+          (n: any) => n.updateComplete,
+        ),
+      );
+
+      const n1Source = flow.shadowRoot!.querySelector(
+        '.xyflow__node[data-id="n1"] .lit-flow__handle.source',
+      ) as HTMLElement;
+      const n2Target = flow.shadowRoot!.querySelector(
+        '.xyflow__node[data-id="n2"] .lit-flow__handle.target',
+      ) as HTMLElement;
+
+      let invalidEventFired = false;
+      flow.addEventListener('connect-invalid', () => {
+        invalidEventFired = true;
+      });
+
+      n1Source.dispatchEvent(
+        new KeyboardEvent('keydown', {key: 'Enter', bubbles: true}),
+      );
+      n2Target.dispatchEvent(
+        new KeyboardEvent('keydown', {key: 'Enter', bubbles: true}),
+      );
+      await flow.updateComplete;
+
+      expect(invalidEventFired).toBe(true);
+      expect(flow.edges).toHaveLength(0);
+      expect(n2Target.classList.contains('connect-error')).toBe(true);
+
+      const toast = flow.shadowRoot!.querySelector(
+        '.lit-flow__connection-error-toast',
+      );
+      expect(toast).not.toBeNull();
+      expect(toast?.textContent?.trim()).toBe('Invalid connection');
+
+      // Shake class clears after 400ms
+      vi.advanceTimersByTime(450);
+      expect(n2Target.classList.contains('connect-error')).toBe(false);
+
+      // Toast clears after 2500ms
+      vi.advanceTimersByTime(2200);
+      await flow.updateComplete;
+      expect(
+        flow.shadowRoot!.querySelector('.lit-flow__connection-error-toast'),
+      ).toBeNull();
+
+      // Trigger another invalid connection and disconnect before timers fire
+      n1Source.dispatchEvent(
+        new KeyboardEvent('keydown', {key: 'Enter', bubbles: true}),
+      );
+      n2Target.dispatchEvent(
+        new KeyboardEvent('keydown', {key: 'Enter', bubbles: true}),
+      );
+      await flow.updateComplete;
+      expect(n2Target.classList.contains('connect-error')).toBe(true);
+      flow.remove();
+      expect(n2Target.classList.contains('connect-error')).toBe(false);
+      expect((flow as any)._connectionErrorTimer).toBeNull();
+      expect((flow as any)._connectionErrorShakeTimer).toBeNull();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  test('defines handle scale hover, connection validation, edge hover, reduced motion, and theme tokens in stylesheets', () => {
+    const stylesText = (LitFlow.styles as any[])
+      .map((s) => (typeof s === 'string' ? s : s.cssText))
+      .join('\n');
+
+    // Connection validation classes
+    expect(stylesText).toMatch(
+      /\.xyflow__connection-path\.valid\s*\{[^}]*--lit-flow-connection-valid/,
+    );
+    expect(stylesText).toMatch(
+      /\.xyflow__connection-path\.invalid\s*\{[^}]*--md-sys-color-error/,
+    );
+
+    // Handle hover uses CSS scale and transitions scale (preserving positional transform)
+    expect(stylesText).toMatch(
+      /\.lit-flow__handle\s*\{[^}]*transition:\s*scale\b/,
+    );
+    expect(stylesText).toMatch(
+      /\.lit-flow__handle:hover\s*\{[^}]*scale:\s*1\.2/,
+    );
+
+    // Edge hover highlight uses stroke-width: 3 and --lit-flow-edge-hover-stroke
+    expect(stylesText).toMatch(
+      /\.xyflow__edge:hover\s+\.xyflow__edge-path\s*\{[^}]*--lit-flow-edge-hover-stroke/,
+    );
+    expect(stylesText).toMatch(
+      /\.xyflow__edge:hover\s+\.xyflow__edge-path\s*\{[^}]*stroke-width:\s*3/,
+    );
+
+    // Theme tokens define --lit-flow-edge-hover-stroke in light, dark, and forced-colors
+    const hoverTokenMatches = stylesText.match(
+      /--lit-flow-edge-hover-stroke\s*:/g,
+    );
+    expect(hoverTokenMatches?.length).toBeGreaterThanOrEqual(3);
+    expect(stylesText).toMatch(
+      /@media\s*\(forced-colors:\s*active\)[\s\S]*--lit-flow-edge-hover-stroke:\s*Highlight/,
+    );
+
+    // Reduced motion disables handle transition and shake/pulse/toast animations
+    expect(stylesText).toMatch(
+      /@media\s*\(prefers-reduced-motion:\s*reduce\)[\s\S]*\.lit-flow__handle\.connect-error/,
+    );
+  });
 });
 
 describe('LitEdge', () => {

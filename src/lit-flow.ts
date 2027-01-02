@@ -613,6 +613,14 @@ export class LitFlow extends SignalLitElement {
         stroke-width: var(--lit-flow-highlight-edge-width, 3);
       }
 
+      .xyflow__edge:hover .xyflow__edge-path {
+        stroke: var(
+          --lit-flow-edge-hover-stroke,
+          var(--md-sys-color-primary, #005ac1)
+        );
+        stroke-width: 3;
+      }
+
       .xyflow__edge:focus-visible {
         opacity: 1;
         outline: none;
@@ -683,18 +691,16 @@ export class LitFlow extends SignalLitElement {
         border: none;
         padding: 0;
         box-sizing: border-box;
+        transition: scale var(--lit-flow-transition-fast, 0.1s) ease-in-out;
       }
 
       .lit-flow__handle:hover {
         z-index: 12;
+        scale: 1.2;
       }
 
       .lit-flow__handle-dot {
         transition: transform var(--lit-flow-transition-fast, 0.1s) ease-in-out;
-      }
-
-      .lit-flow__handle:hover .lit-flow__handle-dot {
-        transform: scale(1.2);
       }
 
       .lit-flow__handle:focus-visible {
@@ -706,6 +712,53 @@ export class LitFlow extends SignalLitElement {
         outline: 2px solid var(--md-sys-color-primary, #005ac1);
         outline-offset: 2px;
         box-shadow: 0 0 0 4px var(--lit-flow-bg, var(--md-sys-color-background));
+      }
+
+      .lit-flow__handle.connect-candidate {
+        z-index: 11;
+      }
+
+      .lit-flow__handle.connect-candidate .lit-flow__handle-dot {
+        outline: 2px solid var(--lit-flow-connection-valid, #146c2e);
+        outline-offset: 2px;
+        box-shadow: 0 0 0 4px var(--lit-flow-bg, var(--md-sys-color-background));
+        animation: lit-flow-candidate-pulse 1.2s ease-in-out infinite;
+      }
+
+      .lit-flow__handle.connect-error .lit-flow__handle-dot {
+        outline: 2px solid var(--md-sys-color-error, #ba1a1a);
+        outline-offset: 2px;
+        box-shadow: 0 0 0 4px var(--lit-flow-bg, var(--md-sys-color-background));
+        animation: lit-flow-handle-shake 0.35s ease-in-out;
+      }
+
+      @keyframes lit-flow-candidate-pulse {
+        0%,
+        100% {
+          transform: scale(1);
+        }
+        50% {
+          transform: scale(1.2);
+        }
+      }
+
+      @keyframes lit-flow-handle-shake {
+        0%,
+        100% {
+          transform: translateX(0);
+        }
+        20% {
+          transform: translateX(-3px);
+        }
+        40% {
+          transform: translateX(3px);
+        }
+        60% {
+          transform: translateX(-2px);
+        }
+        80% {
+          transform: translateX(2px);
+        }
       }
 
       .lit-flow__handle.source {
@@ -857,6 +910,15 @@ export class LitFlow extends SignalLitElement {
       .xyflow__connection-path {
         fill: none;
         pointer-events: none;
+        stroke: var(--md-sys-color-outline, #74777f);
+      }
+
+      .xyflow__connection-path.valid {
+        stroke: var(--lit-flow-connection-valid, #146c2e);
+      }
+
+      .xyflow__connection-path.invalid {
+        stroke: var(--md-sys-color-error, #ba1a1a);
       }
 
       .xyflow__connection-badge {
@@ -953,6 +1015,56 @@ export class LitFlow extends SignalLitElement {
         opacity: 0.4;
         pointer-events: none;
         z-index: 1000;
+      }
+
+      .lit-flow__connection-error-toast {
+        position: absolute;
+        top: 16px;
+        left: 50%;
+        transform: translateX(-50%);
+        z-index: 20;
+        padding: 6px 14px;
+        border-radius: var(--md-sys-shape-corner-small, 8px);
+        background: var(--md-sys-color-error, #ba1a1a);
+        color: var(--md-sys-color-on-error);
+        font-family: var(--md-sys-typescale-label-medium-font, inherit);
+        font-size: var(--md-sys-typescale-label-medium-size, 12px);
+        font-weight: 500;
+        box-shadow: var(--md-sys-elevation-2);
+        pointer-events: none;
+        animation: lit-flow-toast-in var(--lit-flow-transition-fast, 0.1s)
+          ease-out;
+      }
+
+      @keyframes lit-flow-toast-in {
+        from {
+          opacity: 0;
+          transform: translate(-50%, -6px);
+        }
+        to {
+          opacity: 1;
+          transform: translate(-50%, 0);
+        }
+      }
+
+      @media (forced-colors: active) {
+        .lit-flow__connection-error-toast {
+          background: Canvas;
+          color: CanvasText;
+          border: 1px solid Highlight;
+        }
+      }
+
+      @media (prefers-reduced-motion: reduce) {
+        .lit-flow__handle {
+          transition: none;
+        }
+
+        .lit-flow__handle.connect-candidate .lit-flow__handle-dot,
+        .lit-flow__handle.connect-error .lit-flow__handle-dot,
+        .lit-flow__connection-error-toast {
+          animation: none;
+        }
       }
     `,
   ];
@@ -1310,6 +1422,14 @@ export class LitFlow extends SignalLitElement {
 
   @state()
   private _liveAnnouncement = '';
+
+  @state()
+  private _connectionErrorMessage = '';
+
+  private _connectionErrorTimer: ReturnType<typeof setTimeout> | null = null;
+  private _connectionErrorShakeTimer: ReturnType<typeof setTimeout> | null =
+    null;
+  private _connectionErrorHandle: HTMLElement | null = null;
 
   @state()
   private _reconnectingEdgeId: string | null = null;
@@ -2091,6 +2211,8 @@ export class LitFlow extends SignalLitElement {
     this._activeResizeCleanup?.();
     this._teardownConnectionWatcher();
     this._cancelPendingLayout();
+    this._clearPendingConnect();
+    this._clearConnectionErrorFeedback();
     if (this._selectionStart || this._selectionRect) {
       if (this._selectionPointerId !== null && this._renderer) {
         try {
@@ -5966,19 +6088,143 @@ export class LitFlow extends SignalLitElement {
     });
   }
 
+  private _clearConnectCandidates() {
+    this.shadowRoot
+      ?.querySelectorAll('.lit-flow__handle.connect-candidate')
+      .forEach((el) => el.classList.remove('connect-candidate'));
+  }
+
+  private _markConnectCandidates(origin: {
+    nodeId: string;
+    handleId?: string | null;
+    type: 'source' | 'target';
+  }) {
+    this._clearConnectCandidates();
+    const oppositeType = origin.type === 'source' ? 'target' : 'source';
+    const handles = this.shadowRoot?.querySelectorAll<HTMLElement>(
+      `.lit-flow__handle.${oppositeType}`,
+    );
+    if (!handles) return;
+
+    handles.forEach((el) => {
+      const candidateNodeId =
+        el.getAttribute('data-nodeid') || (el as any).nodeId || null;
+      if (!candidateNodeId) return;
+      const candidateHandleId =
+        el.getAttribute('data-handleid') || (el as any).handleId || null;
+      const candidateConnection =
+        origin.type === 'source'
+          ? {
+              source: origin.nodeId,
+              sourceHandle: origin.handleId || null,
+              target: candidateNodeId,
+              targetHandle: candidateHandleId,
+            }
+          : {
+              source: candidateNodeId,
+              sourceHandle: candidateHandleId,
+              target: origin.nodeId,
+              targetHandle: origin.handleId || null,
+            };
+      if (
+        this.isValidConnection &&
+        !this.isValidConnection(candidateConnection as any)
+      ) {
+        return;
+      }
+      el.classList.add('connect-candidate');
+    });
+  }
+
+  private _findHandleElement(
+    nodeId: string,
+    handleId: string | null | undefined,
+    type: 'source' | 'target',
+  ): HTMLElement | null {
+    const handles = this.shadowRoot?.querySelectorAll<HTMLElement>(
+      `.lit-flow__handle.${type}`,
+    );
+    if (!handles) return null;
+    const normalizedHandleId = handleId || null;
+    for (const el of handles) {
+      const elNodeId = el.getAttribute('data-nodeid') || (el as any).nodeId;
+      const elHandleId =
+        el.getAttribute('data-handleid') || (el as any).handleId || null;
+      if (elNodeId === nodeId && elHandleId === normalizedHandleId) {
+        return el;
+      }
+    }
+    return null;
+  }
+
+  private _clearConnectionErrorFeedback() {
+    if (this._connectionErrorTimer !== null) {
+      clearTimeout(this._connectionErrorTimer);
+      this._connectionErrorTimer = null;
+    }
+    if (this._connectionErrorShakeTimer !== null) {
+      clearTimeout(this._connectionErrorShakeTimer);
+      this._connectionErrorShakeTimer = null;
+    }
+    if (this._connectionErrorHandle) {
+      this._connectionErrorHandle.classList.remove('connect-error');
+      this._connectionErrorHandle = null;
+    }
+    this._connectionErrorMessage = '';
+  }
+
+  private _showConnectionError(
+    message: string,
+    rejectedHandleEl?: HTMLElement | null,
+  ) {
+    if (this._connectionErrorTimer !== null) {
+      clearTimeout(this._connectionErrorTimer);
+      this._connectionErrorTimer = null;
+    }
+    this._connectionErrorMessage = message;
+    this._connectionErrorTimer = setTimeout(() => {
+      this._connectionErrorTimer = null;
+      this._connectionErrorMessage = '';
+    }, 2500);
+
+    if (this._connectionErrorShakeTimer !== null) {
+      clearTimeout(this._connectionErrorShakeTimer);
+      this._connectionErrorShakeTimer = null;
+    }
+    if (this._connectionErrorHandle) {
+      this._connectionErrorHandle.classList.remove('connect-error');
+      this._connectionErrorHandle = null;
+    }
+    if (rejectedHandleEl) {
+      rejectedHandleEl.classList.add('connect-error');
+      this._connectionErrorHandle = rejectedHandleEl;
+      this._connectionErrorShakeTimer = setTimeout(() => {
+        this._connectionErrorShakeTimer = null;
+        if (this._connectionErrorHandle) {
+          this._connectionErrorHandle.classList.remove('connect-error');
+          this._connectionErrorHandle = null;
+        }
+      }, 400);
+    }
+  }
+
   private _clearPendingConnect() {
     if (this._pendingConnectHandle) {
       this._pendingConnectHandle.el.classList.remove('pending-connect');
       this._pendingConnectHandle = null;
     }
+    this._clearConnectCandidates();
   }
 
-  private _emitConnectInvalid(connection: {
-    source: string;
-    sourceHandle?: string | null;
-    target: string;
-    targetHandle?: string | null;
-  }) {
+  private _emitConnectInvalid(
+    connection: {
+      source: string;
+      sourceHandle?: string | null;
+      target: string;
+      targetHandle?: string | null;
+    },
+    rejectedHandleEl?: HTMLElement | null,
+  ) {
     this.dispatchEvent(
       new CustomEvent('connect-invalid', {
         detail: connection,
@@ -5987,16 +6233,27 @@ export class LitFlow extends SignalLitElement {
       }),
     );
     this._announce('Invalid connection');
+    const handleEl =
+      rejectedHandleEl ??
+      this._findHandleElement(
+        connection.target,
+        connection.targetHandle,
+        'target',
+      );
+    this._showConnectionError('Invalid connection', handleEl);
   }
 
-  private _completeConnection(connection: {
-    source: string;
-    sourceHandle?: string | null;
-    target: string;
-    targetHandle?: string | null;
-  }) {
+  private _completeConnection(
+    connection: {
+      source: string;
+      sourceHandle?: string | null;
+      target: string;
+      targetHandle?: string | null;
+    },
+    rejectedHandleEl?: HTMLElement | null,
+  ) {
     if (this.isValidConnection && !this.isValidConnection(connection as any)) {
-      this._emitConnectInvalid(connection);
+      this._emitConnectInvalid(connection, rejectedHandleEl);
       return;
     }
     const baseId = `e-${connection.source}${connection.sourceHandle || ''}-${connection.target}${connection.targetHandle || ''}`;
@@ -6097,6 +6354,7 @@ export class LitFlow extends SignalLitElement {
     if (!current) {
       handleDomNode.classList.add('pending-connect');
       this._pendingConnectHandle = {nodeId, handleId, type, el: handleDomNode};
+      this._markConnectCandidates(this._pendingConnectHandle);
       this._announce(
         `Selected ${type} handle on node ${nodeId}. Activate an opposite handle to connect, or press Escape to cancel.`,
       );
@@ -6113,6 +6371,7 @@ export class LitFlow extends SignalLitElement {
       current.el.classList.remove('pending-connect');
       handleDomNode.classList.add('pending-connect');
       this._pendingConnectHandle = {nodeId, handleId, type, el: handleDomNode};
+      this._markConnectCandidates(this._pendingConnectHandle);
       return;
     }
 
@@ -6124,12 +6383,15 @@ export class LitFlow extends SignalLitElement {
       current.type === 'target' ? current.handleId : handleId;
 
     this._clearPendingConnect();
-    this._completeConnection({
-      source,
-      sourceHandle: sourceHandle || null,
-      target,
-      targetHandle: targetHandle || null,
-    });
+    this._completeConnection(
+      {
+        source,
+        sourceHandle: sourceHandle || null,
+        target,
+        targetHandle: targetHandle || null,
+      },
+      handleDomNode,
+    );
   }
 
   private _applyNodeResizeDimensions(
@@ -6980,7 +7242,7 @@ export class LitFlow extends SignalLitElement {
         layer.classList.remove('xyflow__connection');
         layer.removeAttribute('data-connection-state');
         layer.style.display = 'none';
-        pathEl.classList.remove('xyflow__connection-path');
+        pathEl.classList.remove('xyflow__connection-path', 'valid', 'invalid');
         pathEl.removeAttribute('d');
         if (this._connectionBadgeEl) {
           this._connectionBadgeEl.classList.remove('xyflow__connection-badge');
@@ -7054,6 +7316,8 @@ export class LitFlow extends SignalLitElement {
     }
 
     layer.setAttribute('data-connection-state', connectionState);
+    pathEl.classList.toggle('valid', isValid);
+    pathEl.classList.toggle('invalid', isInvalid);
     pathEl.setAttribute('d', path);
     pathEl.setAttribute('stroke', strokeColor);
     pathEl.setAttribute('stroke-width', strokeWidth);
@@ -8333,6 +8597,17 @@ export class LitFlow extends SignalLitElement {
                   .height="${this._height}"
                 ></lit-minimap>
               `
+            : ''
+        }
+        ${
+          this._connectionErrorMessage
+            ? html`<div
+                class="lit-flow__connection-error-toast"
+                role="status"
+                aria-live="assertive"
+              >
+                ${this._connectionErrorMessage}
+              </div>`
             : ''
         }
         <span id="lit-flow-state-selected" class="sr-only">Selected</span>
