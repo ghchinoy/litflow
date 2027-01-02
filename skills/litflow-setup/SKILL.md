@@ -1,6 +1,6 @@
 ---
 name: litflow-setup
-description: Use when installing @ghchinoy/litflow, scaffolding a <lit-flow> canvas, configuring boolean attributes, or wiring controlled/uncontrolled graph state and imperative viewport methods.
+description: Use when installing @ghchinoy/litflow, importing core or optional subpath exports, scaffolding a <lit-flow> canvas, configuring boolean attributes, or wiring controlled/uncontrolled graph state and imperative viewport methods.
 category: setup
 apis:
   - LitFlow
@@ -38,10 +38,25 @@ Use this skill when adding `<lit-flow>` to an application or managing nodes, edg
 pnpm add @ghchinoy/litflow
 ```
 
-Import the root entry point once to register `<lit-flow>` and built-in elements:
+Import the root entry point once to register the core custom elements (`<lit-flow>`, `<lit-node>`, `<lit-group-node>`, `<lit-node-resizer>`, `<lit-handle>`, `<lit-controls>`, `<lit-minimap>`, `<lit-background>`, `<lit-panel>`). Layout engines (`dagre`, `d3-force`, `d3-hierarchy`) are lazy-loaded on demand:
 
 ```ts
 import '@ghchinoy/litflow';
+```
+
+Optional UI panels and specialized nodes are published as dedicated subpath exports (not registered by the root entry) so core consumers only bundle what they render:
+
+```ts
+import '@ghchinoy/litflow/sidebar';       // <lit-sidebar>
+import '@ghchinoy/litflow/node-toolbar';  // <lit-node-toolbar>
+import '@ghchinoy/litflow/nodes/schema';  // <lit-schema-node> (+ <lit-handle>, <lit-chiclet>)
+import '@ghchinoy/litflow/nodes/gemini';  // <lit-gemini-prompt-node>, <lit-gemini-image-node>
+import '@ghchinoy/litflow/chiclet';       // <lit-chiclet>
+import '@ghchinoy/litflow/edge';          // <lit-edge> (deprecated; prefer renderBaseEdge)
+import '@ghchinoy/litflow/theme';         // m3Tokens
+
+// Or import the compatibility barrel for core + all optional components:
+import '@ghchinoy/litflow/all';
 ```
 
 ## 2. Explicit Container Dimensions (Required)

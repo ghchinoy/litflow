@@ -7,6 +7,18 @@ eleventyExcludeFromCollections: true
 > {{ llms.description }}.
 > Index: {{ llms.siteUrl }}/llms.txt
 
+## Subpath Exports
+
+- `@ghchinoy/litflow`: Core elements (`<lit-flow>`, `<lit-node>`, `<lit-group-node>`, `<lit-node-resizer>`, `<lit-handle>`, `<lit-controls>`, `<lit-minimap>`, `<lit-background>`, `<lit-panel>`), state/edge helpers, and lazy-loaded layout engines (`dagre`, `d3-force`, `d3-hierarchy`).
+- `@ghchinoy/litflow/sidebar`: `<lit-sidebar>` (`LitSidebar`).
+- `@ghchinoy/litflow/node-toolbar`: `<lit-node-toolbar>` (`LitNodeToolbar`).
+- `@ghchinoy/litflow/nodes/schema`: `<lit-schema-node>` (`LitSchemaNode`, `Schema`).
+- `@ghchinoy/litflow/nodes/gemini`: `<lit-gemini-prompt-node>`, `<lit-gemini-image-node>`.
+- `@ghchinoy/litflow/chiclet`: `<lit-chiclet>` (`LitChiclet`).
+- `@ghchinoy/litflow/edge`: `<lit-edge>` (`LitEdge`, deprecated; prefer `renderBaseEdge` / `BaseEdge` from `@ghchinoy/litflow`).
+- `@ghchinoy/litflow/theme`: `m3Tokens` Material 3 CSS tokens.
+- `@ghchinoy/litflow/all`: Compatibility barrel exporting core + all optional components.
+
 ## Agent Skills
 
 {% for skill in llms.skills -%}

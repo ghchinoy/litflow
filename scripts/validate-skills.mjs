@@ -419,12 +419,12 @@ export function validateSkillsAndManifests(options = {}) {
         errors.push(`${skillRel}: skill body is empty or too short`);
       }
 
-      // Verify every documented API symbol exists in src/index.ts exports
+      // Verify every documented API symbol exists in src/index.ts or src/all.ts exports
       if (Array.isArray(frontmatter.apis)) {
         for (const symbol of frontmatter.apis) {
           if (!exportedSymbols.has(symbol)) {
             errors.push(
-              `${skillRel}: API symbol "${symbol}" is not exported by src/index.ts`,
+              `${skillRel}: API symbol "${symbol}" is not exported by src/index.ts or src/all.ts`,
             );
           }
         }

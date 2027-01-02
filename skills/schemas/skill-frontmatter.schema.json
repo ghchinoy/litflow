@@ -38,7 +38,7 @@
         "type": "string",
         "minLength": 1
       },
-      "description": "Runtime symbols exported by src/index.ts referenced by this skill."
+      "description": "Runtime symbols exported by src/index.ts or src/all.ts referenced by this skill."
     },
     "attributes": {
       "type": "array",

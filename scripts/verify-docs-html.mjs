@@ -140,6 +140,7 @@ assert.ok(
 );
 
 for (const heading of [
+  '## Subpath Exports',
   '## Agent Skills',
   '## Tutorials',
   '## Guides',
@@ -150,6 +151,18 @@ for (const heading of [
   assert.ok(
     llmsTxt.includes(heading),
     `llms.txt must include section "${heading}"`,
+  );
+}
+for (const subpath of [
+  '@ghchinoy/litflow/sidebar',
+  '@ghchinoy/litflow/node-toolbar',
+  '@ghchinoy/litflow/nodes/schema',
+  '@ghchinoy/litflow/nodes/gemini',
+  '@ghchinoy/litflow/all',
+]) {
+  assert.ok(
+    llmsTxt.includes(subpath),
+    `llms.txt must reference subpath export "${subpath}"`,
   );
 }
 assert.ok(

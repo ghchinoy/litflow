@@ -41,7 +41,7 @@ Enable two-pass measure-then-layout positioning with `layout-enabled`:
 ></lit-flow>
 ```
 
-- `layout-strategy`: `'hierarchical'` (lazy-loaded Dagre), `'organic'` (rAF time-sliced D3-Force), or `'tree'` (D3-Hierarchy).
+- `layout-strategy`: `'hierarchical'` (lazy-loaded Dagre), `'organic'` (lazy-loaded, rAF time-sliced D3-Force), or `'tree'` (lazy-loaded D3-Hierarchy). All three layout engines are dynamically imported on demand so core consumers pay zero layout bundle overhead unless enabled.
 - `layout-direction`: `'LR'` (left-to-right) or `'TB'` (top-to-bottom).
 - Listen to `layout-complete` (`e.detail`: `{ strategy, direction? }`) to react after nodes settle.
 

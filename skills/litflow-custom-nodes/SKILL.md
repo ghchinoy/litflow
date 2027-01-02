@@ -84,7 +84,8 @@ flow.nodeTypes = {
 };
 ```
 
-- Built-in keys are `default` (`lit-node`), `input` (`lit-node`), `output` (`lit-node`), and `group` (`lit-group-node`).
+- Built-in core keys are `default` (`lit-node`), `input` (`lit-node`), `output` (`lit-node`), and `group` (`lit-group-node`).
+- Optional prebuilt nodes and accessories are published as dedicated subpath exports (not registered by `@ghchinoy/litflow`): import `@ghchinoy/litflow/nodes/schema` (`<lit-schema-node>`), `@ghchinoy/litflow/nodes/gemini` (`<lit-gemini-prompt-node>`, `<lit-gemini-image-node>`), `@ghchinoy/litflow/node-toolbar` (`<lit-node-toolbar>`), `@ghchinoy/litflow/chiclet` (`<lit-chiclet>`), or `@ghchinoy/litflow/all`, then register custom node tags in `flow.nodeTypes` as needed.
 - Unknown `node.type` values or invalid non-hyphenated tag names fall back to `lit-node` and emit diagnostic `'003'`.
 - `node.style` is sanitized to an explicit allowlist of safe CSS properties (`background`, `backgroundColor`, `border`, `borderColor`, `borderRadius`, `borderStyle`, `borderWidth`, `boxShadow`, `color`, `fontFamily`, `fontSize`, `fontWeight`, `height`, `maxHeight`, `maxWidth`, `minHeight`, `minWidth`, `opacity`, `padding`, `textAlign`, `width`, `zIndex`).
 
