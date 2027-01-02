@@ -1,0 +1,62 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://litflow.dev/schemas/skill-frontmatter.schema.json",
+  "title": "LitFlow Agent Skill Frontmatter",
+  "description": "Contract schema for YAML frontmatter in LitFlow modular SKILL.md files.",
+  "type": "object",
+  "required": ["name", "description", "category", "apis"],
+  "additionalProperties": false,
+  "properties": {
+    "name": {
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9-]*$",
+      "minLength": 3,
+      "maxLength": 64,
+      "description": "Kebab-case skill identifier matching the parent directory name under skills/."
+    },
+    "description": {
+      "type": "string",
+      "minLength": 20,
+      "maxLength": 280,
+      "description": "Concise task-scoped trigger description telling AI coding agents when to load this skill."
+    },
+    "category": {
+      "type": "string",
+      "enum": [
+        "setup",
+        "custom-nodes",
+        "layout-theming",
+        "diagnostics-validation"
+      ],
+      "description": "Functional module category for the skill."
+    },
+    "apis": {
+      "type": "array",
+      "minItems": 1,
+      "uniqueItems": true,
+      "items": {
+        "type": "string",
+        "minLength": 1
+      },
+      "description": "Runtime symbols exported by src/index.ts or src/all.ts referenced by this skill."
+    },
+    "attributes": {
+      "type": "array",
+      "uniqueItems": true,
+      "items": {
+        "type": "string",
+        "pattern": "^[a-z][a-z0-9-]*$"
+      },
+      "description": "HTML attributes on LitFlow custom elements referenced by this skill."
+    },
+    "diagnostics": {
+      "type": "array",
+      "uniqueItems": true,
+      "items": {
+        "type": "string",
+        "minLength": 1
+      },
+      "description": "FlowDiagnostics error codes from src/diagnostics.ts referenced by this skill."
+    }
+  }
+}

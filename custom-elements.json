@@ -741,30 +741,6 @@
       "path": "src/lit-edge.ts",
       "declarations": [
         {
-          "kind": "function",
-          "name": "renderBaseEdge",
-          "return": {
-            "type": {
-              "text": "SVGTemplateResult"
-            }
-          },
-          "parameters": [
-            {
-              "name": "options",
-              "type": {
-                "text": "BaseEdgeOptions"
-              }
-            }
-          ],
-          "description": "Reusable SVG primitive for built-in and custom edges.\nRenders the 14px `.xyflow__edge-interaction` hit target and visible `.xyflow__edge-path`\nwith selection styling, animation class, and SVG marker attributes."
-        },
-        {
-          "kind": "variable",
-          "name": "BaseEdge",
-          "default": "renderBaseEdge",
-          "description": "Alias for renderBaseEdge matching React Flow's `BaseEdge` naming."
-        },
-        {
           "kind": "class",
           "description": "Standalone Bezier edge helper element for rendering a single SVG connection path.",
           "name": "LitEdge",
@@ -937,18 +913,10 @@
       "exports": [
         {
           "kind": "js",
-          "name": "renderBaseEdge",
+          "name": "*",
           "declaration": {
-            "name": "renderBaseEdge",
-            "module": "src/lit-edge.ts"
-          }
-        },
-        {
-          "kind": "js",
-          "name": "BaseEdge",
-          "declaration": {
-            "name": "BaseEdge",
-            "module": "src/lit-edge.ts"
+            "name": "*",
+            "module": "src/base-edge"
           }
         },
         {

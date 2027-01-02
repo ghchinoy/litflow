@@ -14,10 +14,25 @@ pnpm add @ghchinoy/litflow
 ```
 
 ### 2. Basic Usage
-Import the library in your main entry point to register the custom elements:
+Import the library in your main entry point to register the core custom elements (`<lit-flow>`, `<lit-node>`, `<lit-group-node>`, `<lit-node-resizer>`, `<lit-handle>`, `<lit-controls>`, `<lit-minimap>`, `<lit-background>`, `<lit-panel>`):
 
 ```javascript
 import '@ghchinoy/litflow';
+```
+
+Optional UI panels and specialized nodes are published as dedicated subpath exports so core graph consumers do not pay for unused components (and layout engines `dagre`, `d3-force`, and `d3-hierarchy` are lazy-loaded on demand):
+
+```javascript
+// Optional subpath imports (import only what you render)
+import '@ghchinoy/litflow/sidebar';       // <lit-sidebar>
+import '@ghchinoy/litflow/node-toolbar';  // <lit-node-toolbar>
+import '@ghchinoy/litflow/nodes/schema';  // <lit-schema-node> (+ <lit-handle>, <lit-chiclet>)
+import '@ghchinoy/litflow/nodes/gemini';  // <lit-gemini-prompt-node>, <lit-gemini-image-node>
+import '@ghchinoy/litflow/chiclet';       // <lit-chiclet>
+import '@ghchinoy/litflow/edge';          // <lit-edge> (deprecated; prefer renderBaseEdge)
+
+// Or use the compatibility barrel for a one-line migration:
+import '@ghchinoy/litflow/all';
 ```
 
 Then render `<lit-flow>` inside a container with an explicit height (or style `<lit-flow>` directly, since `:host` defaults to `height: 100%`):
@@ -157,8 +172,10 @@ Explore our comprehensive documentation following the [Diataxis](https://diataxi
 - **[Reference](./docs/src/reference/index.md)**: Technical API documentation.
 - **[Usage & Interaction Conventions](./docs/USAGE_CONVENTIONS.md)**: Standardized selection, inline editing, undo/redo, and toolbar conventions.
 - **[Examples](./docs/src/examples/index.md)**: Live interactive showcases.
+- **[Agent Skills](./skills/)**: Modular consumer `SKILL.md` modules (setup, custom Light DOM nodes, layout/theming, diagnostics) with JSON Schemas and Claude/Cursor plugin manifests.
+- **[llms.txt](https://litflow.dev/llms.txt)** & **[llms-full.txt](https://litflow.dev/llms-full.txt)**: Machine-readable Diataxis index and full markdown reference for AI coding agents.
 
-- [AGENTS.md](./AGENTS.md): 🤖 Project conventions, architecture notes, and developer/agent workflows.
+- [AGENTS.md](./AGENTS.md): 🤖 Internal maintainer conventions, Beads/Lefthook setup, CI verification, and release workflows for repository contributors.
 
 ## 🔒 Privacy & Telemetry (Docs Site)
 
