@@ -4747,6 +4747,45 @@ export class LitFlow extends (
     });
   }
 
+  private _applyNodeResizeDimensions(
+    nodeId: string,
+    rawWidth: number,
+    rawHeight: number,
+  ): {width: number; height: number} | null {
+    const node = this._state.nodeLookup.get(nodeId);
+    if (!node) return null;
+
+    const userNode = this._userNodeMap.get(nodeId) as any;
+    const domEl = this._dragElements.get(nodeId);
+    const newWidth = Math.max(50, rawWidth);
+    const newHeight = Math.max(30, rawHeight);
+    const zoom = this._state.transform.get()[2] || 1;
+
+    node.measured = {width: newWidth, height: newHeight};
+
+    if (userNode) {
+      userNode.width = newWidth;
+      userNode.height = newHeight;
+      userNode.measured = node.measured;
+      if (!userNode.style) userNode.style = {};
+      userNode.style.width = `${newWidth}px`;
+      userNode.style.height = `${newHeight}px`;
+    }
+
+    if (domEl) {
+      domEl.style.width = `${newWidth}px`;
+      domEl.style.height = `${newHeight}px`;
+      this._measureNodeHandles(node, domEl, zoom);
+    }
+
+    const affectedIds = this._updateDescendantPositions([nodeId]);
+    this._updateIncidentEdges(affectedIds);
+    this._updateMinimapNodes(affectedIds);
+    this._notifyChange();
+
+    return {width: newWidth, height: newHeight};
+  }
+
   private _onNodeResizeStart(e: CustomEvent) {
     const {nodeId, event} = e.detail;
     const startX = event.clientX;
@@ -4766,35 +4805,11 @@ export class LitFlow extends (
     const onPointerMove = (moveEvent: PointerEvent) => {
       const deltaX = (moveEvent.clientX - startX) / zoom;
       const deltaY = (moveEvent.clientY - startY) / zoom;
-
-      const newWidth = Math.max(50, startWidth + deltaX);
-      const newHeight = Math.max(30, startHeight + deltaY);
-
-      // Update node dimensions
-      node.measured = {width: newWidth, height: newHeight};
-
-      // Sync back to user node in O(1)
-      if (userNode) {
-        userNode.width = newWidth;
-        userNode.height = newHeight;
-        userNode.measured = node.measured;
-        if (!userNode.style) userNode.style = {};
-        userNode.style.width = `${newWidth}px`;
-        userNode.style.height = `${newHeight}px`;
-      }
-
-      // Directly update DOM dimensions and handle bounds
-      if (domEl) {
-        domEl.style.width = `${newWidth}px`;
-        domEl.style.height = `${newHeight}px`;
-        this._measureNodeHandles(node, domEl, zoom);
-      }
-
-      // Update only parentLookup descendants if present and incident edges
-      const affectedIds = this._updateDescendantPositions([nodeId]);
-      this._updateIncidentEdges(affectedIds);
-      this._updateMinimapNodes(affectedIds);
-      this._notifyChange();
+      this._applyNodeResizeDimensions(
+        nodeId,
+        startWidth + deltaX,
+        startHeight + deltaY,
+      );
     };
 
     const onPointerUp = () => {
@@ -4806,6 +4821,9 @@ export class LitFlow extends (
         this._measureNodeHandles(node, domEl, zoom);
       }
 
+      const finalWidth = node.measured.width || startWidth;
+      const finalHeight = node.measured.height || startHeight;
+
       this._graphVersion++;
       this._state.nodes.set([...this.nodes]);
 
@@ -4813,10 +4831,15 @@ export class LitFlow extends (
         new CustomEvent('node-resize-end', {
           detail: {
             nodeId,
-            width: node.measured.width,
-            height: node.measured.height,
+            width: finalWidth,
+            height: finalHeight,
           },
         }),
+      );
+
+      const label = userNode?.data?.label || nodeId;
+      this._announce(
+        `Resized ${label} to ${Math.round(finalWidth)} by ${Math.round(finalHeight)}`,
       );
     };
 
@@ -4871,62 +4894,47 @@ export class LitFlow extends (
     if (!node) return;
 
     const userNode = this._userNodeMap.get(nodeId) as any;
-    const domEl = this._dragElements.get(nodeId);
     const currentWidth =
       node.measured.width ||
       (typeof userNode?.width === 'number' ? userNode.width : 150);
     const currentHeight =
       node.measured.height ||
       (typeof userNode?.height === 'number' ? userNode.height : 50);
-    const newWidth = Math.max(50, currentWidth + dw);
-    const newHeight = Math.max(30, currentHeight + dh);
-    const zoom = this._state.transform.get()[2] || 1;
 
     this._pushHistorySnapshot();
-    node.measured = {width: newWidth, height: newHeight};
+    const applied = this._applyNodeResizeDimensions(
+      nodeId,
+      currentWidth + dw,
+      currentHeight + dh,
+    );
+    if (!applied) return;
 
-    if (userNode) {
-      userNode.width = newWidth;
-      userNode.height = newHeight;
-      userNode.measured = node.measured;
-      if (!userNode.style) userNode.style = {};
-      userNode.style.width = `${newWidth}px`;
-      userNode.style.height = `${newHeight}px`;
-    }
-
-    if (domEl) {
-      domEl.style.width = `${newWidth}px`;
-      domEl.style.height = `${newHeight}px`;
-      this._measureNodeHandles(node, domEl, zoom);
-    }
-
-    const affectedIds = this._updateDescendantPositions([nodeId]);
-    this._updateIncidentEdges(affectedIds);
-    this._updateMinimapNodes(affectedIds);
     this._graphVersion++;
     this._state.nodes.set([...this.nodes]);
-    this._notifyChange();
 
     this.dispatchEvent(
       new CustomEvent('node-resize-end', {
         detail: {
           nodeId,
-          width: newWidth,
-          height: newHeight,
+          width: applied.width,
+          height: applied.height,
         },
       }),
     );
 
     const label = userNode?.data?.label || nodeId;
     this._announce(
-      `Resized ${label} to ${Math.round(newWidth)} by ${Math.round(newHeight)}`,
+      `Resized ${label} to ${Math.round(applied.width)} by ${Math.round(applied.height)}`,
     );
   }
 
   private _onNodeResizeStep(e: CustomEvent) {
-    const {nodeId, dw, dh} = e.detail || {};
+    const detail = e.detail || {};
+    const nodeId = detail.nodeId;
+    const dw = detail.deltaWidth ?? detail.dw ?? 0;
+    const dh = detail.deltaHeight ?? detail.dh ?? 0;
     if (nodeId && (dw || dh)) {
-      this._resizeNodeBy(nodeId, dw || 0, dh || 0);
+      this._resizeNodeBy(nodeId, dw, dh);
     }
   }
 
@@ -5176,7 +5184,12 @@ export class LitFlow extends (
       }
     }
 
-    if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.key)) {
+    if (
+      !e.metaKey &&
+      !e.ctrlKey &&
+      !e.altKey &&
+      ['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.key)
+    ) {
       const selectedNodes = this.nodes.filter((n) => n.selected);
       if (selectedNodes.length > 0) {
         e.preventDefault();
@@ -5188,6 +5201,34 @@ export class LitFlow extends (
           y: e.key === 'ArrowUp' ? -stepY : e.key === 'ArrowDown' ? stepY : 0,
         };
         this._moveSelectedNodesBy(delta.x, delta.y);
+      } else if (this._panZoom) {
+        e.preventDefault();
+        const step = e.shiftKey ? 120 : 40;
+        const dx =
+          e.key === 'ArrowLeft' ? step : e.key === 'ArrowRight' ? -step : 0;
+        const dy =
+          e.key === 'ArrowUp' ? step : e.key === 'ArrowDown' ? -step : 0;
+        const transform = this._state.transform.get();
+        const nextViewport = {
+          x: transform[0] + dx,
+          y: transform[1] + dy,
+          zoom: transform[2],
+        };
+        if (typeof this._panZoom.setViewportConstrained === 'function') {
+          void this._panZoom.setViewportConstrained(
+            nextViewport,
+            [
+              [0, 0],
+              [
+                this._width || this.offsetWidth || 0,
+                this._height || this.offsetHeight || 0,
+              ],
+            ],
+            this._state.nodeExtent,
+          );
+        } else {
+          void this._panZoom.setViewport(nextViewport);
+        }
       }
     }
   }
