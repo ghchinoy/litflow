@@ -34,6 +34,7 @@ import {
   type SetCenterOptions,
   type FitBoundsOptions,
   type FinalConnectionState,
+  type Align,
   type HandleType,
   type IsValidConnection,
   type XYResizerChange,
@@ -1218,6 +1219,12 @@ export class LitFlow extends SignalLitElement {
     getNextFocusableAfterNode: (nodeEl) =>
       this._getNextFocusableAfterNode(nodeEl),
   });
+  private _toolbarPortals = new Map<LitNodeToolbar, HTMLElement>();
+  private _portalDimensions = new Map<
+    HTMLElement,
+    {width: number; height: number}
+  >();
+  private _selectedNodeCount = 0;
   private _resizerSnapshot: {nodes: NodeBase[]; edges: EdgeBase[]} | null =
     null;
 
@@ -1808,12 +1815,17 @@ export class LitFlow extends SignalLitElement {
 
     this._graphVersion++;
     this._userNodeMap.clear();
+    let selectedCount = 0;
     for (const node of nodesWithPosition) {
       this._userNodeMap.set(node.id, node);
+      if (!node.hidden && node.selected) {
+        selectedCount++;
+      }
     }
     if (bundleTopologyChanged || this._userNodeMap.size !== prevUserNodeSize) {
       this._edgeBundlesDirty = true;
     }
+    this._selectedNodeCount = selectedCount;
     this._state.nodes.set(nodesWithPosition);
     adoptUserNodes(
       nodesWithPosition,
@@ -2401,15 +2413,29 @@ export class LitFlow extends SignalLitElement {
     this._discoverNodes();
     this._resizeObserver = new ResizeObserver((entries) => {
       const nodeTargets: Array<{id: string; el: HTMLElement}> = [];
+      let portalResized = false;
       for (const entry of entries) {
         if (entry.target === this) {
           this._width = entry.contentRect.width;
           this._height = entry.contentRect.height;
         } else {
           const el = entry.target as HTMLElement;
-          const id = el.dataset.id;
-          if (id) {
-            nodeTargets.push({id, el});
+          if (el.hasAttribute('data-portal')) {
+            const borderBox = entry.borderBoxSize?.[0];
+            const width = borderBox?.inlineSize ?? entry.contentRect.width;
+            const height = borderBox?.blockSize ?? entry.contentRect.height;
+            if (width > 0 || height > 0) {
+              const prev = this._portalDimensions.get(el);
+              if (!prev || prev.width !== width || prev.height !== height) {
+                this._portalDimensions.set(el, {width, height});
+                portalResized = true;
+              }
+            }
+          } else {
+            const id = el.dataset.id;
+            if (id) {
+              nodeTargets.push({id, el});
+            }
           }
         }
       }
@@ -2417,6 +2443,9 @@ export class LitFlow extends SignalLitElement {
         this._batchUpdateNodeDimensions(nodeTargets).catch((err) => {
           console.warn('Failed to update node dimensions:', err);
         });
+      }
+      if (portalResized) {
+        this._updateNodeToolbars();
       }
     });
     this._resizeObserver.observe(this);
@@ -2469,6 +2498,8 @@ export class LitFlow extends SignalLitElement {
     this._dragElements.clear();
     this._edgeElements.clear();
     this._nodeToolbars.clear();
+    this._toolbarPortals.clear();
+    this._portalDimensions.clear();
     this._minimapEl = null;
     this._diagnostics.clear();
   }
@@ -2477,11 +2508,12 @@ export class LitFlow extends SignalLitElement {
     node: InternalNodeBase,
     el: HTMLElement,
     zoom: number,
+    existingNodeRect?: DOMRect,
   ) {
     const handles = el.querySelectorAll('lit-handle');
     if (!handles || handles.length === 0) return;
 
-    const nodeRect = el.getBoundingClientRect();
+    const nodeRect = existingNodeRect ?? el.getBoundingClientRect();
     if (nodeRect.width === 0 && nodeRect.height === 0) return;
 
     const sourceBounds: any[] = [];
@@ -2549,10 +2581,10 @@ export class LitFlow extends SignalLitElement {
         });
       }
 
-      const {width, height} = el.getBoundingClientRect();
+      const nodeRect = el.getBoundingClientRect();
       node.measured = {
-        width: width / zoom,
-        height: height / zoom,
+        width: nodeRect.width / zoom,
+        height: nodeRect.height / zoom,
       };
 
       const userNode = this._userNodeMap.get(id);
@@ -2560,7 +2592,7 @@ export class LitFlow extends SignalLitElement {
         userNode.measured = node.measured;
       }
 
-      this._measureNodeHandles(node, el, zoom);
+      this._measureNodeHandles(node, el, zoom, nodeRect);
 
       updatedIds.push(id);
       anyUpdated = true;
@@ -6180,6 +6212,9 @@ export class LitFlow extends SignalLitElement {
         nextNodes[i] = updatedNode;
         this._userNodeMap.set(node.id, updatedNode);
         internalNode.selected = nextSelected;
+        if (!node.hidden) {
+          this._selectedNodeCount += nextSelected ? 1 : -1;
+        }
       }
     }
 
@@ -7040,10 +7075,72 @@ export class LitFlow extends SignalLitElement {
     );
   }
 
+  private _updateHandleBoundsForResize(
+    node: InternalNodeBase,
+    prevWidth: number,
+    prevHeight: number,
+    newWidth: number,
+    newHeight: number,
+    domEl?: HTMLElement,
+    zoom = 1,
+  ) {
+    const hb = node.internals.handleBounds;
+    if (!hb) {
+      if (domEl) {
+        this._measureNodeHandles(node, domEl, zoom);
+      }
+      return;
+    }
+
+    if (prevWidth === newWidth && prevHeight === newHeight) {
+      return;
+    }
+
+    const dw = newWidth - prevWidth;
+    const dh = newHeight - prevHeight;
+    const scaleX = prevWidth > 0 ? newWidth / prevWidth : 1;
+    const scaleY = prevHeight > 0 ? newHeight / prevHeight : 1;
+
+    type HandleBound = NonNullable<
+      NonNullable<InternalNodeBase['internals']['handleBounds']>['source']
+    >[number];
+    const projectHandle = (h: HandleBound): HandleBound => {
+      let x = h.x;
+      let y = h.y;
+      switch (h.position) {
+        case Position.Top:
+          x = (h.x + h.width / 2) * scaleX - h.width / 2;
+          break;
+        case Position.Bottom:
+          x = (h.x + h.width / 2) * scaleX - h.width / 2;
+          y = h.y + dh;
+          break;
+        case Position.Left:
+          y = (h.y + h.height / 2) * scaleY - h.height / 2;
+          break;
+        case Position.Right:
+          x = h.x + dw;
+          y = (h.y + h.height / 2) * scaleY - h.height / 2;
+          break;
+        default:
+          x = (h.x + h.width / 2) * scaleX - h.width / 2;
+          y = (h.y + h.height / 2) * scaleY - h.height / 2;
+          break;
+      }
+      return {...h, x, y};
+    };
+
+    node.internals.handleBounds = {
+      source: hb.source ? hb.source.map(projectHandle) : [],
+      target: hb.target ? hb.target.map(projectHandle) : [],
+    };
+  }
+
   private _applyNodeResizeDimensions(
     nodeId: string,
     rawWidth: number,
     rawHeight: number,
+    skipToolbarUpdate = false,
   ): {width: number; height: number} | null {
     const node = this._state.nodeLookup.get(nodeId);
     if (!node) return null;
@@ -7052,6 +7149,12 @@ export class LitFlow extends SignalLitElement {
     const domEl = this._dragElements.get(nodeId);
     const newWidth = Math.max(120, rawWidth);
     const newHeight = Math.max(30, rawHeight);
+    const prevWidth =
+      node.measured.width ??
+      (typeof userNode?.width === 'number' ? userNode.width : newWidth);
+    const prevHeight =
+      node.measured.height ??
+      (typeof userNode?.height === 'number' ? userNode.height : newHeight);
     const zoom = this._state.transform.get()[2] || 1;
 
     node.measured = {width: newWidth, height: newHeight};
@@ -7068,13 +7171,23 @@ export class LitFlow extends SignalLitElement {
     if (domEl) {
       domEl.style.width = `${newWidth}px`;
       domEl.style.height = `${newHeight}px`;
-      this._measureNodeHandles(node, domEl, zoom);
+      this._updateHandleBoundsForResize(
+        node,
+        prevWidth,
+        prevHeight,
+        newWidth,
+        newHeight,
+        domEl,
+        zoom,
+      );
     }
 
     const affectedIds = this._updateDescendantPositions([nodeId]);
     this._updateIncidentEdges(affectedIds);
     this._updateMinimapNodes(affectedIds);
-    this._updateNodeToolbars();
+    if (!skipToolbarUpdate) {
+      this._updateNodeToolbars();
+    }
     this._notifyChange();
 
     return {width: newWidth, height: newHeight};
@@ -7085,6 +7198,32 @@ export class LitFlow extends SignalLitElement {
     return this._nodeToolbarsContainer ?? null;
   }
 
+  private _observeToolbarPortal(toolbar: LitNodeToolbar, portal: HTMLElement) {
+    const prevPortal = this._toolbarPortals.get(toolbar);
+    if (prevPortal === portal) return;
+    if (prevPortal) {
+      this._resizeObserver?.unobserve(prevPortal);
+      this._portalDimensions.delete(prevPortal);
+    }
+    this._toolbarPortals.set(toolbar, portal);
+    this._resizeObserver?.observe(portal);
+  }
+
+  private _cleanupToolbarPortal(
+    toolbar: LitNodeToolbar,
+    portal?: HTMLElement | null,
+  ) {
+    const trackedPortal =
+      this._toolbarPortals.get(toolbar) ??
+      portal ??
+      toolbar._getPortalElement();
+    if (trackedPortal) {
+      this._resizeObserver?.unobserve(trackedPortal);
+      this._portalDimensions.delete(trackedPortal);
+    }
+    this._toolbarPortals.delete(toolbar);
+  }
+
   /** @internal */
   _registerNodeToolbar(toolbar: LitNodeToolbar) {
     this._nodeToolbars.add(toolbar);
@@ -7093,6 +7232,7 @@ export class LitFlow extends SignalLitElement {
   /** @internal */
   _unregisterNodeToolbar(toolbar: LitNodeToolbar) {
     this._nodeToolbars.delete(toolbar);
+    this._cleanupToolbarPortal(toolbar);
   }
 
   /** @internal */
@@ -7152,22 +7292,36 @@ export class LitFlow extends SignalLitElement {
   _updateNodeToolbars() {
     if (this._nodeToolbars.size === 0) return;
 
+    // Phase 1: Read geometry & compute layout without mutating portal styles.
     const [tx, ty, zoom] = this._state.transform.get();
     const viewport: Viewport = {x: tx, y: ty, zoom: zoom || 1};
-    const selectedCount = this.nodes.filter(
-      (n) => !n.hidden && n.selected,
-    ).length;
+    const selectedCount = this._selectedNodeCount;
+    const containerWidth =
+      this._width || this.offsetWidth || this._renderer?.clientWidth || 0;
+    const containerHeight =
+      this._height || this.offsetHeight || this._renderer?.clientHeight || 0;
+
+    const disconnected: Array<{
+      toolbar: LitNodeToolbar;
+      portal: HTMLElement | null;
+    }> = [];
+    const toHide: HTMLElement[] = [];
+    const toShow: Array<{
+      portal: HTMLElement;
+      position: Position;
+      align: Align;
+      transform: string;
+    }> = [];
 
     for (const toolbar of Array.from(this._nodeToolbars)) {
       if (!toolbar.isConnected) {
-        const portal = toolbar._getPortalElement();
-        portal?.remove();
-        this._nodeToolbars.delete(toolbar);
+        disconnected.push({toolbar, portal: toolbar._getPortalElement()});
         continue;
       }
 
       const portal = toolbar._ensurePortalMounted();
       if (!portal) continue;
+      this._observeToolbarPortal(toolbar, portal);
 
       const targetIds = toolbar._getResolvedNodeIds();
       const targetNodes = targetIds
@@ -7175,8 +7329,7 @@ export class LitFlow extends SignalLitElement {
         .filter((n): n is InternalNodeBase => !!n && !n.hidden);
 
       if (targetNodes.length === 0) {
-        portal.style.display = 'none';
-        portal.hidden = true;
+        toHide.push(portal);
         continue;
       }
 
@@ -7188,8 +7341,7 @@ export class LitFlow extends SignalLitElement {
             selectedCount === 1;
 
       if (!isActive) {
-        portal.style.display = 'none';
-        portal.hidden = true;
+        toHide.push(portal);
         continue;
       }
 
@@ -7198,22 +7350,19 @@ export class LitFlow extends SignalLitElement {
         nodeOrigin: this._state.nodeOrigin,
       });
 
-      portal.hidden = false;
-      portal.style.display = 'flex';
-
       const requestedPosition = toolbar.position || Position.Top;
-      const resolvedAlign = toolbar.align || 'center';
+      const resolvedAlign: Align = toolbar.align || 'center';
       const baseOffset =
         typeof toolbar.offset === 'number' ? toolbar.offset : 10;
 
       const hasHandleOnEdge = (pos: Position): boolean =>
         targetNodes.some((n) => {
           const hb = n.internals.handleBounds;
-          if (
-            hb?.source?.some((h) => h.position === pos) ||
-            hb?.target?.some((h) => h.position === pos)
-          ) {
-            return true;
+          if (hb) {
+            return Boolean(
+              hb.source?.some((h) => h.position === pos) ||
+              hb.target?.some((h) => h.position === pos),
+            );
           }
           const domEl = this._dragElements.get(n.id);
           return !!domEl?.querySelector(`lit-handle[data-handlepos="${pos}"]`);
@@ -7226,15 +7375,11 @@ export class LitFlow extends SignalLitElement {
         return Math.max(baseOffset, handleClearance);
       };
 
-      const containerWidth =
-        this._width || this.offsetWidth || this._renderer?.clientWidth || 0;
-      const containerHeight =
-        this._height || this.offsetHeight || this._renderer?.clientHeight || 0;
-
       let resolvedPosition = requestedPosition;
       if (containerWidth > 0 && containerHeight > 0) {
-        const toolbarWidth = portal.offsetWidth || 120;
-        const toolbarHeight = portal.offsetHeight || 36;
+        const cachedDims = this._portalDimensions.get(portal);
+        const toolbarWidth = cachedDims?.width || 120;
+        const toolbarHeight = cachedDims?.height || 36;
         const screenLeft = nodeRect.x * viewport.zoom + viewport.x;
         const screenTop = nodeRect.y * viewport.zoom + viewport.y;
         const screenRight =
@@ -7300,8 +7445,39 @@ export class LitFlow extends SignalLitElement {
         resolvedAlign,
       );
 
-      portal.dataset.position = resolvedPosition;
-      portal.dataset.align = resolvedAlign;
+      toShow.push({
+        portal,
+        position: resolvedPosition,
+        align: resolvedAlign,
+        transform,
+      });
+    }
+
+    // Phase 2: Apply all DOM mutations in a single write batch.
+    for (const {toolbar, portal} of disconnected) {
+      portal?.remove();
+      this._nodeToolbars.delete(toolbar);
+      this._cleanupToolbarPortal(toolbar, portal);
+    }
+
+    for (const portal of toHide) {
+      if (portal.style.display !== 'none') {
+        portal.style.display = 'none';
+      }
+      if (!portal.hidden) {
+        portal.hidden = true;
+      }
+    }
+
+    for (const {portal, position, align, transform} of toShow) {
+      if (portal.hidden) {
+        portal.hidden = false;
+      }
+      if (portal.style.display !== 'flex') {
+        portal.style.display = 'flex';
+      }
+      portal.dataset.position = position;
+      portal.dataset.align = align;
       portal.style.transform = transform;
     }
   }
@@ -7379,8 +7555,14 @@ export class LitFlow extends SignalLitElement {
     const zoom = this._state.transform.get()[2] || 1;
     const nodeChanges: NodeChange[] = [];
 
-    const nextWidth = change.width ?? node.measured.width ?? 150;
-    const nextHeight = change.height ?? node.measured.height ?? 50;
+    const prevWidth =
+      node.measured.width ??
+      (typeof userNode?.width === 'number' ? userNode.width : 150);
+    const prevHeight =
+      node.measured.height ??
+      (typeof userNode?.height === 'number' ? userNode.height : 50);
+    const nextWidth = change.width ?? prevWidth;
+    const nextHeight = change.height ?? prevHeight;
 
     if (change.x !== undefined || change.y !== undefined) {
       const nextPos = {
@@ -7452,7 +7634,15 @@ export class LitFlow extends SignalLitElement {
     }
 
     if (domEl) {
-      this._measureNodeHandles(node, domEl, zoom);
+      this._updateHandleBoundsForResize(
+        node,
+        prevWidth,
+        prevHeight,
+        nextWidth,
+        nextHeight,
+        domEl,
+        zoom,
+      );
     }
 
     const affectedIds = this._updateDescendantPositions([nodeId]);
@@ -7540,6 +7730,7 @@ export class LitFlow extends SignalLitElement {
         nodeId,
         startWidth + deltaX,
         startHeight + deltaY,
+        true,
       );
       const expandedParentIds = this._expandParentBounds([nodeId], {
         syncDom: true,
@@ -7700,6 +7891,7 @@ export class LitFlow extends SignalLitElement {
       nodeId,
       currentWidth + dw,
       currentHeight + dh,
+      true,
     );
     if (!applied) return;
 
