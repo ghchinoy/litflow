@@ -4,8 +4,6 @@ export {
   getConnectedEdges,
   getNodesBounds,
   getViewportForBounds,
-  addEdge,
-  reconnectEdge,
   type AddEdgeOptions,
   type ReconnectEdgeOptions,
   type GetNodesBoundsParams,

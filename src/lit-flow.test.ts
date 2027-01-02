@@ -14,7 +14,7 @@ import {LitNode} from './lit-node';
 import {LitControls} from './lit-controls';
 import {createInitialState} from './store';
 import type {EdgeBase, NodeBase} from '@xyflow/system';
-import {applyNodeChanges, applyEdgeChanges} from './changes';
+import {applyEdgeChanges, applyNodeChanges} from './index';
 
 beforeAll(() => {
   if (typeof globalThis.ResizeObserver === 'undefined') {
@@ -642,6 +642,12 @@ describe('applyNodeChanges, applyEdgeChanges, snapToGrid, and selection', () => 
         position: {x: 200, y: 0},
         data: {label: 'Beta'},
       },
+      {
+        id: 'n3',
+        type: 'output',
+        position: {x: 200, y: 120},
+        data: {label: 'Gamma'},
+      },
     ];
     flow.edges = [{id: 'e1-2', source: 'n1', target: 'n2', label: 'Flow'}];
     await flow.updateComplete;
@@ -673,12 +679,12 @@ describe('applyNodeChanges, applyEdgeChanges, snapToGrid, and selection', () => 
     await flow.updateComplete;
     expect(flow.edges[0].selected).toBe(true);
 
-    // Click-to-connect / keyboard-activate source then target handles
+    // Click-to-connect / keyboard-activate source on n1 then target handle on n3
     const sourceHandle = flow.shadowRoot?.querySelector(
       '.xyflow__node[data-id="n1"] lit-handle[type="source"]',
     ) as HTMLElement;
     const targetHandle = flow.shadowRoot?.querySelector(
-      '.xyflow__node[data-id="n2"] lit-handle[type="target"]',
+      '.xyflow__node[data-id="n3"] lit-handle[type="target"]',
     ) as HTMLElement;
     expect(sourceHandle.getAttribute('tabindex')).toBe('0');
     expect(sourceHandle.getAttribute('role')).toBe('button');
@@ -1858,5 +1864,715 @@ describe('applyNodeChanges, applyEdgeChanges, snapToGrid, and selection', () => 
       }),
     );
     expect(invalidEvents).toHaveLength(3);
+  });
+
+  test('renders SVG reconnect anchors according to edges-reconnectable, reconnect-radius, and per-edge reconnectable', async () => {
+    const flow = await fixture<LitFlow>(html`
+      <lit-flow edges-reconnectable="false" reconnect-radius="14"></lit-flow>
+    `);
+    expect(flow.edgesReconnectable).toBe(false);
+    expect(flow.reconnectRadius).toBe(14);
+
+    flow.nodes = [
+      {
+        id: '1',
+        position: {x: 0, y: 0},
+        measured: {width: 100, height: 40},
+        data: {label: 'One'},
+      },
+      {
+        id: '2',
+        position: {x: 200, y: 0},
+        measured: {width: 100, height: 40},
+        data: {label: 'Two'},
+      },
+    ];
+    flow.edges = [
+      {id: 'e-default', source: '1', target: '2'},
+      {
+        id: 'e-source-only',
+        source: '1',
+        target: '2',
+        reconnectable: 'source',
+      } as any,
+      {
+        id: 'e-target-only',
+        source: '1',
+        target: '2',
+        reconnectable: 'target',
+      } as any,
+      {id: 'e-both', source: '1', target: '2', reconnectable: true} as any,
+    ];
+    await flow.updateComplete;
+
+    const q = (id: string, sel: string) =>
+      flow.shadowRoot?.querySelector(
+        `.xyflow__edge[data-edge-id="${id}"] ${sel}`,
+      );
+
+    expect(q('e-default', '.xyflow__edgeupdater-source')).toBeNull();
+    expect(q('e-default', '.xyflow__edgeupdater-target')).toBeNull();
+
+    expect(q('e-source-only', '.xyflow__edgeupdater-source')).not.toBeNull();
+    expect(q('e-source-only', '.xyflow__edgeupdater-target')).toBeNull();
+
+    expect(q('e-target-only', '.xyflow__edgeupdater-source')).toBeNull();
+    expect(q('e-target-only', '.xyflow__edgeupdater-target')).not.toBeNull();
+
+    const bothSource = q('e-both', '.xyflow__edgeupdater-source');
+    const bothTarget = q('e-both', '.xyflow__edgeupdater-target');
+    expect(bothSource).not.toBeNull();
+    expect(bothTarget).not.toBeNull();
+    expect(bothSource?.getAttribute('r')).toBe('14');
+    expect(bothTarget?.getAttribute('r')).toBe('14');
+
+    // Re-enabling globally renders anchors unless edge.reconnectable === false
+    flow.edgesReconnectable = true;
+    flow.edges = [
+      {id: 'e-enabled', source: '1', target: '2'},
+      {id: 'e-locked', source: '1', target: '2', reconnectable: false} as any,
+    ];
+    await flow.updateComplete;
+
+    expect(q('e-enabled', '.xyflow__edgeupdater-source')).not.toBeNull();
+    expect(q('e-enabled', '.xyflow__edgeupdater-target')).not.toBeNull();
+    expect(q('e-locked', '.xyflow__edgeupdater-source')).toBeNull();
+    expect(q('e-locked', '.xyflow__edgeupdater-target')).toBeNull();
+  });
+
+  test('reconnects target and source anchors via pointer drag, preserves metadata, and emits full lifecycle events', async () => {
+    const flow = await fixture<LitFlow>(html`<lit-flow></lit-flow>`);
+    flow.nodes = [
+      {
+        id: '1',
+        type: 'input',
+        position: {x: 0, y: 0},
+        measured: {width: 100, height: 40},
+        data: {label: 'One'},
+      },
+      {
+        id: '2',
+        type: 'output',
+        position: {x: 200, y: 0},
+        measured: {width: 100, height: 40},
+        data: {label: 'Two'},
+      },
+      {
+        id: '3',
+        type: 'output',
+        position: {x: 200, y: 150},
+        measured: {width: 100, height: 40},
+        data: {label: 'Three'},
+      },
+      {
+        id: '4',
+        type: 'input',
+        position: {x: 0, y: 150},
+        measured: {width: 100, height: 40},
+        data: {label: 'Four'},
+      },
+    ];
+    flow.edges = [
+      {
+        id: 'e1-2',
+        source: '1',
+        target: '2',
+        label: 'Keep Me',
+        type: 'smoothstep',
+      } as any,
+    ];
+    await flow.updateComplete;
+
+    const renderer = flow.shadowRoot!.querySelector(
+      '.xyflow__renderer',
+    ) as HTMLElement;
+    vi.spyOn(renderer, 'getBoundingClientRect').mockReturnValue({
+      left: 0,
+      top: 0,
+      right: 800,
+      bottom: 600,
+      width: 800,
+      height: 600,
+      x: 0,
+      y: 0,
+      toJSON: () => ({}),
+    });
+
+    const nodeLookup = (flow as any)._state.nodeLookup;
+    const setHandleBound = (
+      nodeId: string,
+      type: 'source' | 'target',
+      x: number,
+      y: number,
+    ) => {
+      const node = nodeLookup.get(nodeId);
+      node.internals.handleBounds = {
+        ...(node.internals.handleBounds || {}),
+        [type]: [
+          {
+            id: null,
+            type,
+            nodeId,
+            position: type === 'source' ? 'bottom' : 'top',
+            x,
+            y,
+            width: 10,
+            height: 10,
+          },
+        ],
+      };
+    };
+    setHandleBound('1', 'source', 50, 40);
+    setHandleBound('2', 'target', 50, 0);
+    setHandleBound('3', 'target', 50, 0);
+    setHandleBound('4', 'source', 50, 40);
+
+    const targetHandle3 = flow.shadowRoot!.querySelector(
+      '.xyflow__node[data-id="3"] .lit-flow__handle.target',
+    ) as HTMLElement;
+    const sourceHandle4 = flow.shadowRoot!.querySelector(
+      '.xyflow__node[data-id="4"] .lit-flow__handle.source',
+    ) as HTMLElement;
+    expect(targetHandle3).not.toBeNull();
+    expect(sourceHandle4).not.toBeNull();
+
+    let hitEl: Element | null = targetHandle3;
+    (flow.shadowRoot as any).elementFromPoint = vi.fn(() => hitEl);
+
+    const connectStartEvents: CustomEvent[] = [];
+    const connectEndEvents: CustomEvent[] = [];
+    const reconnectStartEvents: CustomEvent[] = [];
+    const reconnectEvents: CustomEvent[] = [];
+    const reconnectEndEvents: CustomEvent[] = [];
+    const edgesChangeEvents: CustomEvent[] = [];
+
+    flow.addEventListener('connect-start', (e) =>
+      connectStartEvents.push(e as CustomEvent),
+    );
+    flow.addEventListener('connect-end', (e) =>
+      connectEndEvents.push(e as CustomEvent),
+    );
+    flow.addEventListener('reconnect-start', (e) =>
+      reconnectStartEvents.push(e as CustomEvent),
+    );
+    flow.addEventListener('reconnect', (e) =>
+      reconnectEvents.push(e as CustomEvent),
+    );
+    flow.addEventListener('reconnect-end', (e) =>
+      reconnectEndEvents.push(e as CustomEvent),
+    );
+    flow.addEventListener('edges-change', (e) =>
+      edgesChangeEvents.push(e as CustomEvent),
+    );
+
+    const targetAnchor = flow.shadowRoot!.querySelector(
+      '.xyflow__edge[data-edge-id="e1-2"] .xyflow__edgeupdater-target',
+    ) as SVGCircleElement;
+    expect(targetAnchor).not.toBeNull();
+
+    // 1. Rewire target from node 2 to node 3
+    targetAnchor.dispatchEvent(
+      new MouseEvent('mousedown', {
+        bubbles: true,
+        cancelable: true,
+        clientX: 250,
+        clientY: 0,
+      }),
+    );
+    await flow.updateComplete;
+
+    const edgeGroup = flow.shadowRoot!.querySelector(
+      '.xyflow__edge[data-edge-id="e1-2"]',
+    );
+    expect(edgeGroup?.classList.contains('reconnecting')).toBe(true);
+    expect(
+      flow.shadowRoot!.querySelector('.xyflow__connection-path'),
+    ).not.toBeNull();
+    expect(connectStartEvents).toHaveLength(1);
+    expect(reconnectStartEvents).toHaveLength(1);
+    expect(reconnectStartEvents[0].bubbles).toBe(true);
+    expect(reconnectStartEvents[0].composed).toBe(true);
+    expect(reconnectStartEvents[0].detail.edge.id).toBe('e1-2');
+    expect(reconnectStartEvents[0].detail.handleType).toBe('target');
+
+    flow.shadowRoot!.dispatchEvent(
+      new MouseEvent('mousemove', {
+        bubbles: true,
+        cancelable: true,
+        clientX: 250,
+        clientY: 150,
+      }),
+    );
+    flow.shadowRoot!.dispatchEvent(
+      new MouseEvent('mouseup', {
+        bubbles: true,
+        cancelable: true,
+        clientX: 250,
+        clientY: 150,
+      }),
+    );
+    await flow.updateComplete;
+
+    expect(flow.edges).toHaveLength(1);
+    expect(flow.edges[0]).toMatchObject({
+      id: 'e1-2',
+      source: '1',
+      target: '3',
+      label: 'Keep Me',
+      type: 'smoothstep',
+    });
+    expect(reconnectEvents).toHaveLength(1);
+    expect(reconnectEvents[0].detail.edge.target).toBe('2');
+    expect(reconnectEvents[0].detail.connection.target).toBe('3');
+    expect(reconnectEvents[0].detail.handleType).toBe('target');
+    expect(edgesChangeEvents).toHaveLength(1);
+    expect(edgesChangeEvents[0].detail.changes).toEqual([
+      {
+        id: 'e1-2',
+        type: 'replace',
+        item: expect.objectContaining({
+          id: 'e1-2',
+          source: '1',
+          target: '3',
+          label: 'Keep Me',
+          type: 'smoothstep',
+        }),
+      },
+    ]);
+    expect(connectEndEvents).toHaveLength(1);
+    expect(reconnectEndEvents).toHaveLength(1);
+    expect(reconnectEndEvents[0].detail.edge.id).toBe('e1-2');
+    expect(reconnectEndEvents[0].detail.handleType).toBe('target');
+    expect(reconnectEndEvents[0].detail.connectionState.isValid).toBe(true);
+    expect(
+      flow
+        .shadowRoot!.querySelector('.xyflow__edge[data-edge-id="e1-2"]')
+        ?.classList.contains('reconnecting'),
+    ).toBe(false);
+    expect(flow.shadowRoot!.querySelector('.sr-only')?.textContent).toContain(
+      'Reconnected edge e1-2',
+    );
+
+    // 2. Rewire source from node 1 to node 4
+    hitEl = sourceHandle4;
+    const sourceAnchor = flow.shadowRoot!.querySelector(
+      '.xyflow__edge[data-edge-id="e1-2"] .xyflow__edgeupdater-source',
+    ) as SVGCircleElement;
+    sourceAnchor.dispatchEvent(
+      new MouseEvent('mousedown', {
+        bubbles: true,
+        cancelable: true,
+        clientX: 50,
+        clientY: 40,
+      }),
+    );
+    flow.shadowRoot!.dispatchEvent(
+      new MouseEvent('mousemove', {
+        bubbles: true,
+        cancelable: true,
+        clientX: 50,
+        clientY: 190,
+      }),
+    );
+    flow.shadowRoot!.dispatchEvent(
+      new MouseEvent('mouseup', {
+        bubbles: true,
+        cancelable: true,
+        clientX: 50,
+        clientY: 190,
+      }),
+    );
+    await flow.updateComplete;
+
+    expect(flow.edges).toHaveLength(1);
+    expect(flow.edges[0]).toMatchObject({
+      id: 'e1-2',
+      source: '4',
+      target: '3',
+      label: 'Keep Me',
+      type: 'smoothstep',
+    });
+    expect(reconnectEvents).toHaveLength(2);
+    expect(reconnectEvents[1].detail.handleType).toBe('source');
+  });
+
+  test('dropping reconnect anchor on empty pane cancels without modifying edges and dispatches reconnect-end', async () => {
+    const flow = await fixture<LitFlow>(html`<lit-flow></lit-flow>`);
+    flow.nodes = [
+      {
+        id: '1',
+        type: 'input',
+        position: {x: 0, y: 0},
+        measured: {width: 100, height: 40},
+        data: {label: 'One'},
+      },
+      {
+        id: '2',
+        type: 'output',
+        position: {x: 200, y: 0},
+        measured: {width: 100, height: 40},
+        data: {label: 'Two'},
+      },
+    ];
+    flow.edges = [{id: 'e1-2', source: '1', target: '2'}];
+    await flow.updateComplete;
+
+    const renderer = flow.shadowRoot!.querySelector(
+      '.xyflow__renderer',
+    ) as HTMLElement;
+    vi.spyOn(renderer, 'getBoundingClientRect').mockReturnValue({
+      left: 0,
+      top: 0,
+      right: 800,
+      bottom: 600,
+      width: 800,
+      height: 600,
+      x: 0,
+      y: 0,
+      toJSON: () => ({}),
+    });
+    (flow.shadowRoot as any).elementFromPoint = vi.fn(() => renderer);
+
+    const onReconnect = vi.fn();
+    const onReconnectEnd = vi.fn();
+    flow.addEventListener('reconnect', onReconnect);
+    flow.addEventListener('reconnect-end', onReconnectEnd);
+
+    const targetAnchor = flow.shadowRoot!.querySelector(
+      '.xyflow__edge[data-edge-id="e1-2"] .xyflow__edgeupdater-target',
+    ) as SVGCircleElement;
+
+    targetAnchor.dispatchEvent(
+      new MouseEvent('mousedown', {
+        bubbles: true,
+        cancelable: true,
+        clientX: 250,
+        clientY: 0,
+      }),
+    );
+    flow.shadowRoot!.dispatchEvent(
+      new MouseEvent('mousemove', {
+        bubbles: true,
+        cancelable: true,
+        clientX: 500,
+        clientY: 500,
+      }),
+    );
+    flow.shadowRoot!.dispatchEvent(
+      new MouseEvent('mouseup', {
+        bubbles: true,
+        cancelable: true,
+        clientX: 500,
+        clientY: 500,
+      }),
+    );
+    await flow.updateComplete;
+
+    expect(onReconnect).not.toHaveBeenCalled();
+    expect(flow.edges).toEqual([{id: 'e1-2', source: '1', target: '2'}]);
+    expect(onReconnectEnd).toHaveBeenCalledTimes(1);
+    const detail = (onReconnectEnd.mock.calls[0][0] as CustomEvent).detail;
+    expect(detail.edge.id).toBe('e1-2');
+    expect(detail.handleType).toBe('target');
+    expect(detail.connectionState.isValid).toBeNull();
+    expect(
+      flow.shadowRoot!.querySelector('.xyflow__connection-path'),
+    ).toBeNull();
+    expect(flow.shadowRoot!.querySelector('.sr-only')?.textContent).toContain(
+      'Reconnection cancelled',
+    );
+  });
+
+  test('respects isValidConnection during reconnection and emits connect-invalid when validation fails', async () => {
+    const flow = await fixture<LitFlow>(html`<lit-flow></lit-flow>`);
+    flow.isValidConnection = () => false;
+    flow.nodes = [
+      {
+        id: '1',
+        type: 'input',
+        position: {x: 0, y: 0},
+        measured: {width: 100, height: 40},
+        data: {label: 'One'},
+      },
+      {
+        id: '2',
+        type: 'output',
+        position: {x: 200, y: 0},
+        measured: {width: 100, height: 40},
+        data: {label: 'Two'},
+      },
+      {
+        id: '3',
+        type: 'output',
+        position: {x: 200, y: 150},
+        measured: {width: 100, height: 40},
+        data: {label: 'Three'},
+      },
+    ];
+    flow.edges = [{id: 'e1-2', source: '1', target: '2'}];
+    await flow.updateComplete;
+
+    const renderer = flow.shadowRoot!.querySelector(
+      '.xyflow__renderer',
+    ) as HTMLElement;
+    vi.spyOn(renderer, 'getBoundingClientRect').mockReturnValue({
+      left: 0,
+      top: 0,
+      right: 800,
+      bottom: 600,
+      width: 800,
+      height: 600,
+      x: 0,
+      y: 0,
+      toJSON: () => ({}),
+    });
+
+    const nodeLookup = (flow as any)._state.nodeLookup;
+    nodeLookup.get('1').internals.handleBounds = {
+      source: [
+        {
+          id: null,
+          type: 'source',
+          nodeId: '1',
+          position: 'bottom',
+          x: 50,
+          y: 40,
+          width: 10,
+          height: 10,
+        },
+      ],
+      target: [],
+    };
+    nodeLookup.get('3').internals.handleBounds = {
+      source: [],
+      target: [
+        {
+          id: null,
+          type: 'target',
+          nodeId: '3',
+          position: 'top',
+          x: 50,
+          y: 0,
+          width: 10,
+          height: 10,
+        },
+      ],
+    };
+
+    const targetHandle3 = flow.shadowRoot!.querySelector(
+      '.xyflow__node[data-id="3"] .lit-flow__handle.target',
+    ) as HTMLElement;
+    (flow.shadowRoot as any).elementFromPoint = vi.fn(() => targetHandle3);
+
+    const onInvalid = vi.fn();
+    const onReconnect = vi.fn();
+    const onReconnectEnd = vi.fn();
+    flow.addEventListener('connect-invalid', onInvalid);
+    flow.addEventListener('reconnect', onReconnect);
+    flow.addEventListener('reconnect-end', onReconnectEnd);
+
+    const targetAnchor = flow.shadowRoot!.querySelector(
+      '.xyflow__edge[data-edge-id="e1-2"] .xyflow__edgeupdater-target',
+    ) as SVGCircleElement;
+
+    targetAnchor.dispatchEvent(
+      new MouseEvent('mousedown', {
+        bubbles: true,
+        cancelable: true,
+        clientX: 250,
+        clientY: 0,
+      }),
+    );
+    flow.shadowRoot!.dispatchEvent(
+      new MouseEvent('mousemove', {
+        bubbles: true,
+        cancelable: true,
+        clientX: 250,
+        clientY: 150,
+      }),
+    );
+    flow.shadowRoot!.dispatchEvent(
+      new MouseEvent('mouseup', {
+        bubbles: true,
+        cancelable: true,
+        clientX: 250,
+        clientY: 150,
+      }),
+    );
+    await flow.updateComplete;
+
+    expect(onReconnect).not.toHaveBeenCalled();
+    expect(onInvalid).toHaveBeenCalledTimes(1);
+    expect(onReconnectEnd).toHaveBeenCalledTimes(1);
+    expect(flow.edges).toEqual([{id: 'e1-2', source: '1', target: '2'}]);
+  });
+
+  test('dispatches connect-start and connect-end on handle pointer connections', async () => {
+    const flow = await fixture<LitFlow>(html`<lit-flow></lit-flow>`);
+    flow.nodes = [
+      {
+        id: '1',
+        type: 'input',
+        position: {x: 0, y: 0},
+        measured: {width: 100, height: 40},
+        data: {label: 'One'},
+      },
+      {
+        id: '2',
+        type: 'output',
+        position: {x: 200, y: 0},
+        measured: {width: 100, height: 40},
+        data: {label: 'Two'},
+      },
+    ];
+    await flow.updateComplete;
+
+    const renderer = flow.shadowRoot!.querySelector(
+      '.xyflow__renderer',
+    ) as HTMLElement;
+    vi.spyOn(renderer, 'getBoundingClientRect').mockReturnValue({
+      left: 0,
+      top: 0,
+      right: 800,
+      bottom: 600,
+      width: 800,
+      height: 600,
+      x: 0,
+      y: 0,
+      toJSON: () => ({}),
+    });
+    const nodeLookup = (flow as any)._state.nodeLookup;
+    nodeLookup.get('1').internals.handleBounds = {
+      source: [
+        {
+          id: null,
+          type: 'source',
+          nodeId: '1',
+          position: 'bottom',
+          x: 50,
+          y: 40,
+          width: 10,
+          height: 10,
+        },
+      ],
+      target: [],
+    };
+    (flow.shadowRoot as any).elementFromPoint = vi.fn(() => renderer);
+
+    const onStart = vi.fn();
+    const onEnd = vi.fn();
+    flow.addEventListener('connect-start', onStart);
+    flow.addEventListener('connect-end', onEnd);
+
+    const sourceHandle = flow.shadowRoot!.querySelector(
+      '.xyflow__node[data-id="1"] .lit-flow__handle.source',
+    ) as HTMLElement;
+    sourceHandle.dispatchEvent(
+      new MouseEvent('mousedown', {
+        bubbles: true,
+        cancelable: true,
+        clientX: 50,
+        clientY: 40,
+      }),
+    );
+    flow.shadowRoot!.dispatchEvent(
+      new MouseEvent('mouseup', {
+        bubbles: true,
+        cancelable: true,
+        clientX: 120,
+        clientY: 120,
+      }),
+    );
+    await flow.updateComplete;
+
+    expect(onStart).toHaveBeenCalledTimes(1);
+    expect((onStart.mock.calls[0][0] as CustomEvent).detail.nodeId).toBe('1');
+    expect(onEnd).toHaveBeenCalledTimes(1);
+    expect(
+      (onEnd.mock.calls[0][0] as CustomEvent).detail.connectionState,
+    ).toBeDefined();
+  });
+
+  test('prevents duplicate edges on connect and reconnect', async () => {
+    const flow = await fixture<LitFlow>(html`<lit-flow></lit-flow>`);
+    flow.nodes = [
+      {id: '1', position: {x: 0, y: 0}, data: {label: 'One'}},
+      {id: '2', position: {x: 150, y: 0}, data: {label: 'Two'}},
+      {id: '3', position: {x: 300, y: 0}, data: {label: 'Three'}},
+    ];
+    flow.edges = [
+      {id: 'e-1-2', source: '1', target: '2'},
+      {id: 'e-1-3', source: '1', target: '3'},
+    ];
+    await flow.updateComplete;
+
+    const onConnect = vi.fn();
+    const onReconnect = vi.fn();
+    flow.addEventListener('connect', onConnect);
+    flow.addEventListener('reconnect', onReconnect);
+
+    // Attempt to connect 1 -> 2 again
+    (flow as any)._completeConnection({
+      source: '1',
+      sourceHandle: null,
+      target: '2',
+      targetHandle: null,
+    });
+    expect(flow.edges).toHaveLength(2);
+    expect(onConnect).not.toHaveBeenCalled();
+
+    // Attempt to reconnect e-1-3 onto 1 -> 2 (already exists)
+    const result = (flow as any)._completeReconnection(
+      flow.edges[1],
+      {source: '1', sourceHandle: null, target: '2', targetHandle: null},
+      'target',
+    );
+    expect(result).toBe(false);
+    expect(flow.edges).toHaveLength(2);
+    expect(onReconnect).not.toHaveBeenCalled();
+  });
+
+  test('exports addEdge and reconnectEdge helpers from index', () => {
+    const initial: EdgeBase[] = [{id: 'e1-2', source: '1', target: '2'}];
+
+    // addEdge prevents duplicates
+    const afterDup = addEdge(
+      {source: '1', target: '2', sourceHandle: null, targetHandle: null},
+      initial,
+    );
+    expect(afterDup).toHaveLength(1);
+
+    // addEdge appends new unique connections
+    const afterAdd = addEdge(
+      {source: '1', target: '3', sourceHandle: null, targetHandle: null},
+      initial,
+    );
+    expect(afterAdd).toHaveLength(2);
+    expect(afterAdd[1]).toMatchObject({source: '1', target: '3'});
+
+    // reconnectEdge replaces endpoints and preserves metadata
+    const withMeta: Array<EdgeBase & {label?: string}> = [
+      {
+        id: 'custom-1',
+        source: '1',
+        target: '2',
+        type: 'smoothstep',
+        label: 'Primary',
+      },
+    ];
+    const reconnected = reconnectEdge(
+      withMeta[0],
+      {source: '1', target: '3', sourceHandle: null, targetHandle: null},
+      withMeta,
+      {shouldReplaceId: false},
+    );
+    expect(reconnected).toHaveLength(1);
+    expect(reconnected[0]).toMatchObject({
+      id: 'custom-1',
+      source: '1',
+      target: '3',
+      type: 'smoothstep',
+      label: 'Primary',
+    });
   });
 });

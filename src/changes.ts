@@ -1,4 +1,16 @@
-import type {EdgeBase, NodeBase, XYPosition, Dimensions} from '@xyflow/system';
+import {
+  addEdge as addEdgeSystem,
+  reconnectEdge as reconnectEdgeSystem,
+  type AddEdgeOptions,
+  type Connection,
+  type Dimensions,
+  type EdgeBase,
+  type NodeBase,
+  type ReconnectEdgeOptions,
+  type XYPosition,
+} from '@xyflow/system';
+
+export type {AddEdgeOptions, ReconnectEdgeOptions};
 
 export type NodePositionChange = {
   id: string;
@@ -239,4 +251,28 @@ export function applyEdgeChanges<EdgeType extends EdgeBase = EdgeBase>(
   }
 
   return updatedEdges;
+}
+
+/**
+ * Adds a new edge to an array of edges if an identical connection does not already exist.
+ */
+export function addEdge<EdgeType extends EdgeBase = EdgeBase>(
+  edgeParams: EdgeType | Connection,
+  edges: EdgeType[],
+  options?: AddEdgeOptions,
+): EdgeType[] {
+  return addEdgeSystem(edgeParams, edges, options);
+}
+
+/**
+ * Updates an existing edge in an edges array with a new connection while preserving
+ * non-endpoint edge properties.
+ */
+export function reconnectEdge<EdgeType extends EdgeBase = EdgeBase>(
+  oldEdge: EdgeType,
+  newConnection: Connection,
+  edges: EdgeType[],
+  options: ReconnectEdgeOptions = {shouldReplaceId: true},
+): EdgeType[] {
+  return reconnectEdgeSystem(oldEdge, newConnection, edges, options);
 }
