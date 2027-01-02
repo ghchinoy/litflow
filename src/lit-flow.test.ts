@@ -654,11 +654,28 @@ describe('applyNodeChanges, applyEdgeChanges, snapToGrid, and selection', () => 
     ];
     await flow.updateComplete;
 
-    const schemaStyle = flow.shadowRoot?.querySelector(
-      'lit-schema-node style',
-    )?.textContent;
-    expect(schemaStyle).toBeTruthy();
-    expect(schemaStyle).not.toContain(':host');
+    expect(
+      flow.shadowRoot?.querySelectorAll('lit-schema-node style').length,
+    ).toBe(0);
+
+    const shadowRoot = flow.shadowRoot!;
+    const adoptedSchemaCss = Array.isArray(shadowRoot.adoptedStyleSheets)
+      ? shadowRoot.adoptedStyleSheets
+          .map((sheet) =>
+            Array.from(sheet.cssRules ?? [])
+              .map((rule) => rule.cssText)
+              .join('\n'),
+          )
+          .filter((css) => css.includes('lit-schema-node'))
+      : [];
+    const fallbackSchemaCss = Array.from(
+      shadowRoot.querySelectorAll('style[data-lit-schema-node-styles]'),
+    ).map((el) => el.textContent || '');
+    const sharedSchemaStyles = [...adoptedSchemaCss, ...fallbackSchemaCss];
+
+    expect(sharedSchemaStyles).toHaveLength(1);
+    expect(sharedSchemaStyles[0]).toContain('lit-schema-node .node-container');
+    expect(sharedSchemaStyles[0]).not.toContain(':host');
   });
 
   test('fitView respects configurable minZoom, maxZoom, fitViewPadding, fitViewDuration, and options object', async () => {
