@@ -43,6 +43,7 @@ jobs:
     permissions:
       contents: write
       id-token: write
+      attestations: write
     steps:
       - uses: actions/checkout@v7
         with:
@@ -67,6 +68,14 @@ jobs:
 
       - name: Pack release tarball
         run: pnpm pack
+
+      - name: Generate SHA-256 checksums
+        run: sha256sum *.tgz > SHA256SUMS
+
+      - name: Attest build provenance
+        uses: actions/attest-build-provenance@v4
+        with:
+          subject-path: '*.tgz'
 
       - name: Publish to public npm with provenance (OIDC Trusted Publishing)
         env:
@@ -116,7 +125,7 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          gh release create "$GITHUB_REF_NAME" *.tgz \
+          gh release create "$GITHUB_REF_NAME" *.tgz SHA256SUMS \
             --title "$GITHUB_REF_NAME" \
             --notes-file release-notes.md
-          rm -f release-notes.md *.tgz
+          rm -f release-notes.md *.tgz SHA256SUMS
