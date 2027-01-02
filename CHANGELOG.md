@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.18.0] - 2027-01-02
+
+### Added
+- **Opt-In Viewport Culling with Spatial Grid Indexing (`#80`, `litflow-yg4.1`)**: Added `src/spatial-grid.ts` and opt-in viewport culling properties on `<lit-flow>` so large graphs can mount only visible nodes/edges inside the viewport without altering default `fitView` or auto-layout behavior.
+- **Isolated Schema Generator & Opt-In Validation Injection (`#86`, `litflow-yg4.2`)**: Moved JSON Schema generation into `dist/internal/schema-generator.js`, narrowed `package.json` `sideEffects`, and added `fromObjectValidated()`, `registerFlowValidator()`, and `FromObjectOptions.validator`—while keeping the root `validateFlow` export and synchronous `flow.fromObject(snapshot, { validate: true })` backwards-compatible for `v0.18.x`.
+
 ## [0.17.0] - 2027-01-02
 
 ### Changed
