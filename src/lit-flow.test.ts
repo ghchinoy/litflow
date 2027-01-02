@@ -32,12 +32,14 @@ import {
   FlowDiagnostics,
   FLOW_ERROR_MESSAGES,
   type FlowErrorDetail,
+  PanOnScrollMode,
+  type CoordinateExtent,
 } from './index';
 import {LitFlow} from './lit-flow';
 import {LitNode} from './lit-node';
 import {LitControls} from './lit-controls';
 import {createInitialState} from './store';
-import type {EdgeBase, NodeBase} from '@xyflow/system';
+import {infiniteExtent, type EdgeBase, type NodeBase} from '@xyflow/system';
 import {applyEdgeChanges, applyNodeChanges} from './index';
 
 beforeAll(() => {
@@ -72,6 +74,8 @@ describe('store', () => {
     expect(state.edges.get()).toEqual([]);
     expect(state.transform.get()).toEqual([0, 0, 1]);
     expect(state.nodesDraggable).toBe(true);
+    expect(state.nodeExtent).toEqual(infiniteExtent);
+    expect(state.translateExtent).toEqual(infiniteExtent);
     expect(state.connectionInProgress.get()).toBeNull();
   });
 });
@@ -5588,5 +5592,251 @@ describe('runtime diagnostics and flow-error event', () => {
     await flow1.updateComplete;
     expect(parentEvents).toHaveLength(4);
     expect(parentEvents[3].detail.id).toBe('006');
+  });
+});
+
+describe('pan-on-scroll, prevent-scrolling, and extent properties', () => {
+  afterEach(() => {
+    document.body.innerHTML = '';
+  });
+
+  test('exposes default pan-on-scroll, prevent-scrolling, and extent properties', async () => {
+    const flow = await fixture<LitFlow>(html`<lit-flow></lit-flow>`);
+
+    expect(flow.panOnScroll).toBe(false);
+    expect(flow.panOnScrollMode).toBe(PanOnScrollMode.Free);
+    expect(flow.panOnScrollSpeed).toBe(0.5);
+    expect(flow.preventScrolling).toBe(true);
+    expect(flow.translateExtent).toEqual(infiniteExtent);
+    expect(flow.nodeExtent).toEqual(infiniteExtent);
+  });
+
+  test('parses pan-on-scroll, pan-on-scroll-mode, pan-on-scroll-speed, and prevent-scrolling attributes', async () => {
+    const flow = await fixture<LitFlow>(html`
+      <lit-flow
+        pan-on-scroll="true"
+        pan-on-scroll-mode="vertical"
+        pan-on-scroll-speed="1.25"
+        prevent-scrolling="false"
+      ></lit-flow>
+    `);
+
+    expect(flow.panOnScroll).toBe(true);
+    expect(flow.panOnScrollMode).toBe(PanOnScrollMode.Vertical);
+    expect(flow.panOnScrollSpeed).toBe(1.25);
+    expect(flow.preventScrolling).toBe(false);
+
+    const flowFalse = await fixture<LitFlow>(html`
+      <lit-flow pan-on-scroll="false" prevent-scrolling="true"></lit-flow>
+    `);
+    expect(flowFalse.panOnScroll).toBe(false);
+    expect(flowFalse.preventScrolling).toBe(true);
+  });
+
+  test('forwards pan-on-scroll and preventScrolling options to XYPanZoom and guards invalid panOnScrollSpeed', async () => {
+    const flow = await fixture<LitFlow>(html`<lit-flow></lit-flow>`);
+    const panZoom = (flow as any)._panZoom;
+    expect(panZoom).toBeDefined();
+    const updateSpy = vi.spyOn(panZoom, 'update');
+
+    flow.panOnScroll = true;
+    flow.panOnScrollMode = PanOnScrollMode.Horizontal;
+    flow.panOnScrollSpeed = 1.5;
+    flow.preventScrolling = false;
+    await flow.updateComplete;
+
+    expect(updateSpy).toHaveBeenCalledTimes(1);
+    expect(updateSpy).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        panOnScroll: true,
+        panOnScrollMode: PanOnScrollMode.Horizontal,
+        panOnScrollSpeed: 1.5,
+        preventScrolling: false,
+      }),
+    );
+
+    // Invalid or non-positive speeds fall back to 0.5
+    for (const invalidSpeed of [Number.NaN, 0, -2, Infinity, -Infinity]) {
+      updateSpy.mockClear();
+      flow.panOnScrollSpeed = invalidSpeed;
+      await flow.updateComplete;
+      expect(updateSpy).toHaveBeenCalledWith(
+        expect.objectContaining({
+          panOnScrollSpeed: 0.5,
+        }),
+      );
+    }
+  });
+
+  test('syncs translateExtent to XYPanZoom and LitMinimap safely before and after firstUpdated', async () => {
+    const preConnectExtent: CoordinateExtent = [
+      [-100, -100],
+      [600, 600],
+    ];
+    // Setting translateExtent before firstUpdated should not throw
+    const detached = document.createElement('lit-flow') as LitFlow;
+    detached.showMinimap = true;
+    expect(() => {
+      detached.translateExtent = preConnectExtent;
+    }).not.toThrow();
+
+    document.body.appendChild(detached);
+    await detached.updateComplete;
+
+    expect((detached as any)._state.translateExtent).toEqual(preConnectExtent);
+    expect((detached as any)._state.nodeExtent).toEqual(infiniteExtent);
+
+    const minimap = detached.shadowRoot?.querySelector('lit-minimap') as any;
+    expect(minimap).not.toBeNull();
+    expect(minimap.translateExtent).toEqual(preConnectExtent);
+
+    const panZoom = (detached as any)._panZoom;
+    const setTranslateExtentSpy = vi.spyOn(panZoom, 'setTranslateExtent');
+
+    const nextExtent: CoordinateExtent = [
+      [0, 0],
+      [400, 300],
+    ];
+    detached.translateExtent = nextExtent;
+    await detached.updateComplete;
+
+    expect(setTranslateExtentSpy).toHaveBeenCalledWith(nextExtent);
+    expect((detached as any)._state.translateExtent).toEqual(nextExtent);
+    expect((detached as any)._state.nodeExtent).toEqual(infiniteExtent);
+    expect(minimap.translateExtent).toEqual(nextExtent);
+  });
+
+  test('clamps node positions with nodeExtent on adoption and when updated independently of translateExtent', async () => {
+    const extent: CoordinateExtent = [
+      [0, 0],
+      [200, 150],
+    ];
+
+    // Case 1: nodeExtent set before nodes in the same render cycle
+    const flowBefore = await fixture<LitFlow>(html`<lit-flow></lit-flow>`);
+    flowBefore.nodeExtent = extent;
+    flowBefore.nodes = [
+      {
+        id: 'n1',
+        position: {x: 500, y: 400},
+        data: {label: 'Clamped'},
+        measured: {width: 50, height: 30},
+      },
+    ];
+    await flowBefore.updateComplete;
+
+    const internalBefore = (flowBefore as any)._state.nodeLookup.get('n1');
+    expect(internalBefore.internals.positionAbsolute).toEqual({
+      x: 150,
+      y: 120,
+    });
+    const elBefore = flowBefore.shadowRoot?.querySelector(
+      '.xyflow__node[data-id="n1"]',
+    ) as HTMLElement | null;
+    expect(elBefore?.style.transform).toBe('translate(150px, 120px)');
+    expect(flowBefore.translateExtent).toEqual(infiniteExtent);
+
+    // Case 2: nodes set first, then nodeExtent updated later
+    const flowAfter = await fixture<LitFlow>(html`<lit-flow></lit-flow>`);
+    flowAfter.nodes = [
+      {
+        id: 'n2',
+        position: {x: -80, y: 300},
+        data: {label: 'Moved'},
+        measured: {width: 40, height: 20},
+      },
+    ];
+    await flowAfter.updateComplete;
+    expect(
+      (flowAfter as any)._state.nodeLookup.get('n2').internals.positionAbsolute,
+    ).toEqual({x: -80, y: 300});
+
+    flowAfter.nodeExtent = extent;
+    await flowAfter.updateComplete;
+
+    expect(
+      (flowAfter as any)._state.nodeLookup.get('n2').internals.positionAbsolute,
+    ).toEqual({x: 0, y: 130});
+    const elAfter = flowAfter.shadowRoot?.querySelector(
+      '.xyflow__node[data-id="n2"]',
+    ) as HTMLElement | null;
+    expect(elAfter?.style.transform).toBe('translate(0px, 130px)');
+    expect((flowAfter as any)._state.nodeExtent).toEqual(extent);
+    expect((flowAfter as any)._state.translateExtent).toEqual(infiniteExtent);
+
+    // Case 3: nodes and nodeExtent bound in the same Lit render cycle (nodes before nodeExtent)
+    const flowTemplate = await fixture<LitFlow>(html`
+      <lit-flow
+        .nodes="${[
+          {
+            id: 'n3',
+            position: {x: 400, y: 300},
+            data: {label: 'SameCycle'},
+            measured: {width: 50, height: 30},
+          },
+        ]}"
+        .nodeExtent="${extent}"
+      ></lit-flow>
+    `);
+    expect(
+      (flowTemplate as any)._state.nodeLookup.get('n3').internals
+        .positionAbsolute,
+    ).toEqual({x: 150, y: 120});
+    const elTemplate = flowTemplate.shadowRoot?.querySelector(
+      '.xyflow__node[data-id="n3"]',
+    ) as HTMLElement | null;
+    expect(elTemplate?.style.transform).toBe('translate(150px, 120px)');
+  });
+
+  test('clamps node drag to nodeExtent and constrains auto-pan to translateExtent', async () => {
+    const nodeExtent: CoordinateExtent = [
+      [0, 0],
+      [200, 150],
+    ];
+    const translateExtent: CoordinateExtent = [
+      [-500, -500],
+      [500, 500],
+    ];
+    const flow = await fixture<LitFlow>(html`
+      <lit-flow
+        .nodeExtent="${nodeExtent}"
+        .translateExtent="${translateExtent}"
+        .nodes="${[
+          {
+            id: 'drag-node',
+            position: {x: 20, y: 20},
+            data: {label: 'Draggable'},
+            measured: {width: 50, height: 30},
+          },
+        ]}"
+      ></lit-flow>
+    `);
+
+    const nodeEl = flow.shadowRoot?.querySelector(
+      '.xyflow__node[data-id="drag-node"]',
+    ) as HTMLElement | null;
+    expect(nodeEl).not.toBeNull();
+
+    const makeMouseEvent = (type: string, clientX: number, clientY: number) => {
+      const ev = new MouseEvent(type, {
+        bubbles: true,
+        cancelable: true,
+        clientX,
+        clientY,
+        button: 0,
+      });
+      Object.defineProperty(ev, 'view', {value: window});
+      return ev;
+    };
+
+    // Simulate dragging far outside nodeExtent (to x=600, y=500)
+    nodeEl!.dispatchEvent(makeMouseEvent('mousedown', 20, 20));
+    window.dispatchEvent(makeMouseEvent('mousemove', 600, 500));
+    window.dispatchEvent(makeMouseEvent('mouseup', 600, 500));
+    await flow.updateComplete;
+
+    const draggedNode = (flow as any)._state.nodeLookup.get('drag-node');
+    expect(draggedNode.internals.positionAbsolute).toEqual({x: 150, y: 120});
+    expect((flow as any)._state.translateExtent).toEqual(translateExtent);
   });
 });

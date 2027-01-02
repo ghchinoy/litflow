@@ -2,6 +2,7 @@
 
 [![npm version](https://img.shields.io/npm/v/@ghchinoy/litflow.svg)](https://www.npmjs.com/package/@ghchinoy/litflow)
 [![license](https://img.shields.io/npm/l/@ghchinoy/litflow.svg)](https://github.com/ghchinoy/litflow/blob/main/LICENSE)
+[![Buy Me a Coffee](https://img.shields.io/badge/Buy%20Me%20a%20Coffee-ghchinoy-FFDD00?logo=buymeacoffee&logoColor=black)](https://buymeacoffee.com/ghchinoy)
 
 LitFlow is a demonstration and starter kit for using the [xyflow](https://xyflow.com/) core system with [Lit](https://lit.dev/) WebComponents. It provides a lightweight, framework-agnostic way to build node-based UIs.
 
@@ -147,6 +148,10 @@ Explore our comprehensive documentation following the [Diataxis](https://diataxi
 - **[Examples](./docs/src/examples/index.md)**: Live interactive showcases.
 
 - [AGENTS.md](./AGENTS.md): 🤖 Project conventions, architecture notes, and developer/agent workflows.
+
+## ☕ Support
+
+If you find LitFlow useful, you can support its development on [Buy Me a Coffee](https://buymeacoffee.com/ghchinoy).
 
 ## License
 

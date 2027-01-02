@@ -18,6 +18,7 @@ export interface FlowState {
   nodeLookup: Map<string, InternalNodeBase>;
   parentLookup: Map<string, Map<string, InternalNodeBase>>;
   nodeExtent: CoordinateExtent;
+  translateExtent: CoordinateExtent;
   snapGrid: SnapGrid;
   snapToGrid: boolean;
   nodeOrigin: NodeOrigin;
@@ -39,6 +40,7 @@ export function createInitialState(): FlowState {
     nodeLookup: new Map(),
     parentLookup: new Map(),
     nodeExtent: infiniteExtent,
+    translateExtent: infiniteExtent,
     snapGrid: [15, 15],
     snapToGrid: false,
     nodeOrigin: [0, 0],
