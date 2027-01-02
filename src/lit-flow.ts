@@ -79,6 +79,7 @@ import {
 import {m3Tokens} from './theme';
 import {FlowDiagnostics} from './diagnostics';
 import './lit-node';
+import type {NodeDataChangeEventDetail} from './lit-custom-node';
 import './lit-group-node';
 import {
   renderBaseEdge,
@@ -3712,6 +3713,22 @@ export class LitFlow extends SignalLitElement {
     }
 
     return modifiedParentIds;
+  }
+
+  private _onNodeDataChange(e: Event) {
+    const detail = (e as CustomEvent<NodeDataChangeEventDetail>).detail;
+    if (
+      !detail ||
+      typeof detail !== 'object' ||
+      typeof detail.id !== 'string' ||
+      detail.id.length === 0 ||
+      !detail.data ||
+      typeof detail.data !== 'object' ||
+      Array.isArray(detail.data)
+    ) {
+      return;
+    }
+    this.updateNodeData(detail.id, detail.data);
   }
 
   private _onGroupCollapseEvent(e: Event) {
@@ -7877,6 +7894,7 @@ export class LitFlow extends SignalLitElement {
               @node-edit-start="${this._onNodeEditStart}"
               @node-label-commit="${this._onNodeLabelCommit}"
               @node-label-cancel="${this._onNodeLabelCancel}"
+              @node-data-change="${this._onNodeDataChange}"
               @group-collapse="${this._onGroupCollapseEvent}"
             >
               ${repeat(

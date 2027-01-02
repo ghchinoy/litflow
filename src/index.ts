@@ -1,6 +1,7 @@
 export * from './lit-flow';
 export * from './layout';
 export * from './lit-node';
+export * from './lit-custom-node';
 export * from './lit-group-node';
 export * from './lit-node-resizer';
 export * from './base-edge';
@@ -16,7 +17,12 @@ export * from './diagnostics';
 export * from './utils';
 export * from './theme';
 export {
+  Position,
+  ConnectionMode,
   getBezierPath,
   getSmoothStepPath,
   getStraightPath,
+  type Align,
+  type Dimensions,
+  type InternalNodeBase,
 } from '@xyflow/system';

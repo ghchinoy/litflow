@@ -64,17 +64,11 @@
         { id: 'e3-4', source: '3', target: '4', markerEnd: 'arrowclosed' },
       ];
 
-      // Handle data changes from custom nodes
+      // <lit-flow> handles `node-data-change` automatically via updateNodeData()
+      // while letting the event bubble so host apps can still observe updates.
       flow.addEventListener('node-data-change', (e) => {
         const { id, data } = e.detail;
         console.log(`Node ${id} data changed:`, data);
-        
-        flow.nodes = flow.nodes.map(node => {
-          if (node.id === id) {
-            return { ...node, data: { ...node.data, ...data } };
-          }
-          return node;
-        });
       });
     </script>
   </body>
