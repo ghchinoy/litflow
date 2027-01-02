@@ -5294,4 +5294,165 @@ describe('WCAG 2.2 target size and single-pointer controls', () => {
     ) as HTMLElement;
     expect(liveRegion.textContent).toContain('Added Input Node to canvas');
   });
+
+  test('gates marquee selection to primary button and supports Spacebar temporary pan in select mode', async () => {
+    const flow = await fixture<LitFlow>(
+      html`<lit-flow pan-on-drag selection-mode="select"></lit-flow>`,
+    );
+    await flow.updateComplete;
+
+    const renderer = flow.shadowRoot?.querySelector(
+      '.xyflow__renderer',
+    ) as HTMLElement;
+    renderer.setPointerCapture = vi.fn();
+    renderer.releasePointerCapture = vi.fn();
+    renderer.getBoundingClientRect = () =>
+      ({
+        left: 0,
+        top: 0,
+        width: 800,
+        height: 600,
+        right: 800,
+        bottom: 600,
+        x: 0,
+        y: 0,
+        toJSON: () => ({}),
+      }) as DOMRect;
+
+    const panZoomUpdateSpy = vi.spyOn((flow as any)._panZoom, 'update');
+
+    const mkPointer = (
+      type: string,
+      x: number,
+      y: number,
+      button = 0,
+      shiftKey = false,
+    ) => {
+      const ev = new MouseEvent(type, {
+        bubbles: true,
+        cancelable: true,
+        clientX: x,
+        clientY: y,
+        button,
+        shiftKey,
+      });
+      Object.defineProperty(ev, 'pointerId', {value: 1});
+      return ev;
+    };
+
+    // 1. Middle-button pointerdown in 'select' mode must NOT start marquee selection
+    let bubbleSawMiddleDown = false;
+    renderer.addEventListener(
+      'pointerdown',
+      () => {
+        bubbleSawMiddleDown = true;
+      },
+      {once: true},
+    );
+    renderer.dispatchEvent(mkPointer('pointerdown', 50, 50, 1));
+    expect((flow as any)._selectionStart).toBeNull();
+    expect(bubbleSawMiddleDown).toBe(true);
+
+    // 2. Right-button pointerdown in 'select' mode must NOT start marquee selection
+    renderer.dispatchEvent(mkPointer('pointerdown', 50, 50, 2));
+    expect((flow as any)._selectionStart).toBeNull();
+
+    // 3. Holding Spacebar activates temporary panning and suppresses marquee selection
+    const spaceDown = new KeyboardEvent('keydown', {
+      key: ' ',
+      code: 'Space',
+      bubbles: true,
+      cancelable: true,
+    });
+    window.dispatchEvent(spaceDown);
+    await flow.updateComplete;
+
+    expect(spaceDown.defaultPrevented).toBe(true);
+    expect(renderer.classList.contains('space-panning')).toBe(true);
+    expect(panZoomUpdateSpy).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        panActivationKeyPressed: true,
+        userSelectionActive: false,
+      }),
+    );
+
+    renderer.dispatchEvent(mkPointer('pointerdown', 80, 80, 0));
+    expect((flow as any)._selectionStart).toBeNull();
+
+    // 4. Releasing Spacebar restores marquee selection on left-button pointerdown
+    window.dispatchEvent(
+      new KeyboardEvent('keyup', {
+        key: ' ',
+        code: 'Space',
+        bubbles: true,
+      }),
+    );
+    await flow.updateComplete;
+
+    expect(renderer.classList.contains('space-panning')).toBe(false);
+    expect(panZoomUpdateSpy).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        panActivationKeyPressed: false,
+      }),
+    );
+
+    renderer.dispatchEvent(mkPointer('pointerdown', 80, 80, 0));
+    expect((flow as any)._selectionStart).toEqual({x: 80, y: 80});
+    renderer.dispatchEvent(mkPointer('pointerup', 120, 120, 0));
+    expect((flow as any)._selectionStart).toBeNull();
+
+    // 5. Window blur resets Spacebar panning so it never gets stuck
+    window.dispatchEvent(
+      new KeyboardEvent('keydown', {
+        key: ' ',
+        code: 'Space',
+        bubbles: true,
+        cancelable: true,
+      }),
+    );
+    await flow.updateComplete;
+    expect(renderer.classList.contains('space-panning')).toBe(true);
+
+    window.dispatchEvent(new Event('blur'));
+    await flow.updateComplete;
+    expect(renderer.classList.contains('space-panning')).toBe(false);
+    expect(panZoomUpdateSpy).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        panActivationKeyPressed: false,
+      }),
+    );
+
+    // 6. Spacebar inside editable inputs (Light DOM and Shadow DOM) must NOT activate panning
+    const input = document.createElement('input');
+    document.body.appendChild(input);
+    const inputSpaceDown = new KeyboardEvent('keydown', {
+      key: ' ',
+      code: 'Space',
+      bubbles: true,
+      cancelable: true,
+    });
+    input.dispatchEvent(inputSpaceDown);
+    await flow.updateComplete;
+    expect(inputSpaceDown.defaultPrevented).toBe(false);
+    expect(renderer.classList.contains('space-panning')).toBe(false);
+    input.remove();
+
+    const host = document.createElement('div');
+    const shadow = host.attachShadow({mode: 'open'});
+    const shadowInput = document.createElement('textarea');
+    shadow.appendChild(shadowInput);
+    document.body.appendChild(host);
+    const shadowSpaceDown = new KeyboardEvent('keydown', {
+      key: ' ',
+      code: 'Space',
+      bubbles: true,
+      composed: true,
+      cancelable: true,
+    });
+    shadowInput.dispatchEvent(shadowSpaceDown);
+    await flow.updateComplete;
+    expect(shadowSpaceDown.defaultPrevented).toBe(false);
+    expect(renderer.classList.contains('space-panning')).toBe(false);
+    host.remove();
+  });
 });

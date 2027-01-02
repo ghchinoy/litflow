@@ -1616,4 +1616,146 @@ test.describe('Deep behavioral & regression tests', () => {
 
     assertClean();
   });
+
+  test('designer supports middle-button pan, Space+Drag pan, and Pan/Select toolbar toggle', async ({
+    page,
+  }) => {
+    const assertClean = attachInvariants(page);
+    await page.goto('/examples/designer/index.html');
+    // Wait for Designer's initial fitView() transition to settle
+    await page.waitForFunction(
+      () => {
+        const flow = document.getElementById('flow') as any;
+        return Boolean(flow && flow.viewport && flow.viewport.x > 0);
+      },
+      {timeout: 5000},
+    );
+    await page.waitForTimeout(450);
+
+    const getViewport = () =>
+      page.evaluate(() => {
+        const flow = document.getElementById('flow') as any;
+        return {...flow.viewport};
+      });
+
+    const getEmptyPaneStart = () =>
+      page.evaluate(() => {
+        const flow = document.getElementById('flow')!;
+        const rect = flow
+          .shadowRoot!.querySelector('.xyflow__renderer')!
+          .getBoundingClientRect();
+        // Top-left quadrant of the canvas is empty pane area
+        return {x: rect.left + 40, y: rect.top + 40};
+      });
+
+    const hasMarqueeBox = () =>
+      page.evaluate(() => {
+        const flow = document.getElementById('flow')!;
+        return !!flow.shadowRoot!.querySelector('.xyflow__selection');
+      });
+
+    // Initial toolbar state: Select active, Pan inactive
+    await expect(page.locator('#mode-select')).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    );
+    await expect(page.locator('#mode-pan')).toHaveAttribute(
+      'aria-pressed',
+      'false',
+    );
+
+    const start = await getEmptyPaneStart();
+
+    // 1. Default Select mode: left-drag draws marquee selection and keeps viewport fixed
+    const vpBeforeSelectDrag = await getViewport();
+    await page.mouse.move(start.x, start.y);
+    await page.mouse.down({button: 'left'});
+    await page.mouse.move(start.x + 80, start.y + 60, {steps: 6});
+    expect(await hasMarqueeBox()).toBe(true);
+    await page.mouse.up({button: 'left'});
+    await page.waitForTimeout(100);
+    const vpAfterSelectDrag = await getViewport();
+    expect(Math.abs(vpAfterSelectDrag.x - vpBeforeSelectDrag.x)).toBeLessThan(
+      1,
+    );
+    expect(Math.abs(vpAfterSelectDrag.y - vpBeforeSelectDrag.y)).toBeLessThan(
+      1,
+    );
+
+    // 2. Middle-button drag in Select mode pans the viewport without marquee selection
+    await page.mouse.move(start.x, start.y);
+    await page.mouse.down({button: 'middle'});
+    await page.mouse.move(start.x + 90, start.y + 50, {steps: 8});
+    expect(await hasMarqueeBox()).toBe(false);
+    await page.mouse.up({button: 'middle'});
+    await page.waitForTimeout(100);
+    const vpAfterMiddlePan = await getViewport();
+    expect(vpAfterMiddlePan.x - vpAfterSelectDrag.x).toBeGreaterThan(40);
+    expect(vpAfterMiddlePan.y - vpAfterSelectDrag.y).toBeGreaterThan(20);
+
+    // 3. Space + left-drag in Select mode pans the viewport without marquee selection
+    await page.keyboard.down('Space');
+    await page.mouse.move(start.x + 120, start.y + 80);
+    await page.mouse.down({button: 'left'});
+    await page.mouse.move(start.x + 40, start.y + 30, {steps: 8});
+    expect(await hasMarqueeBox()).toBe(false);
+    await page.mouse.up({button: 'left'});
+    await page.keyboard.up('Space');
+    await page.waitForTimeout(100);
+    const vpAfterSpacePan = await getViewport();
+    expect(vpAfterMiddlePan.x - vpAfterSpacePan.x).toBeGreaterThan(40);
+    expect(vpAfterMiddlePan.y - vpAfterSpacePan.y).toBeGreaterThan(20);
+
+    // 4. Pan/Select toolbar toggle switches flow.selectionMode and enables left-drag pan
+    await page.click('#mode-pan');
+    await expect(page.locator('#mode-pan')).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    );
+    await expect(page.locator('#mode-select')).toHaveAttribute(
+      'aria-pressed',
+      'false',
+    );
+    const modeAfterPanClick = await page.evaluate(
+      () => (document.getElementById('flow') as any).selectionMode,
+    );
+    expect(modeAfterPanClick).toBe('pan');
+
+    await page.mouse.move(start.x, start.y);
+    await page.mouse.down({button: 'left'});
+    await page.mouse.move(start.x + 70, start.y + 40, {steps: 8});
+    expect(await hasMarqueeBox()).toBe(false);
+    await page.mouse.up({button: 'left'});
+    await page.waitForTimeout(100);
+    const vpAfterToolbarPan = await getViewport();
+    expect(vpAfterToolbarPan.x - vpAfterSpacePan.x).toBeGreaterThan(30);
+    expect(vpAfterToolbarPan.y - vpAfterSpacePan.y).toBeGreaterThan(15);
+
+    // Toggle back to Select mode and verify marquee selection works again
+    await page.click('#mode-select');
+    await expect(page.locator('#mode-select')).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    );
+    await expect(page.locator('#mode-pan')).toHaveAttribute(
+      'aria-pressed',
+      'false',
+    );
+
+    await page.mouse.move(start.x, start.y);
+    await page.mouse.down({button: 'left'});
+    await page.mouse.move(start.x + 60, start.y + 50, {steps: 6});
+    expect(await hasMarqueeBox()).toBe(true);
+    await page.mouse.up({button: 'left'});
+
+    // 5. Help modal documents Pan/Select mode, Space + Drag, and Middle-Drag
+    await page.click('#action-help');
+    const helpText = await page.locator('#help-modal').textContent();
+    expect(helpText).toContain('Space + Drag');
+    expect(helpText).toContain('Middle-Drag');
+    expect(helpText).toContain('Select / Pan Toggle');
+    await page.click('#close-help');
+
+    assertClean();
+  });
 });

@@ -233,7 +233,8 @@
       transition: background 0.15s, border-color 0.15s;
     }
 
-    .canvas-toolbar button[aria-expanded="true"].drawer-toggle {
+    .canvas-toolbar button[aria-expanded="true"].drawer-toggle,
+    .canvas-toolbar button[aria-pressed="true"].mode-toggle {
       background: #e0f2fe;
       border-color: #7dd3fc;
       color: #0c4a6e;
@@ -243,8 +244,29 @@
       background: #e4e4e7;
     }
 
-    .canvas-toolbar button[aria-expanded="true"].drawer-toggle:hover:not(:disabled) {
+    .canvas-toolbar button[aria-expanded="true"].drawer-toggle:hover:not(:disabled),
+    .canvas-toolbar button[aria-pressed="true"].mode-toggle:hover:not(:disabled) {
       background: #bae6fd;
+    }
+
+    .mode-toggle-group {
+      display: inline-flex;
+      align-items: center;
+      gap: 2px;
+      background: #e4e4e7;
+      padding: 2px;
+      border-radius: 7px;
+    }
+
+    .mode-toggle-group button.mode-toggle {
+      border-color: transparent;
+      background: transparent;
+      padding: 4px 9px;
+      border-radius: 5px;
+    }
+
+    .mode-toggle-group button.mode-toggle[aria-pressed="true"] {
+      border-color: #7dd3fc;
     }
 
     .canvas-toolbar button:disabled {
@@ -762,6 +784,23 @@
           aria-controls="inspector-pane"
         >Inspector</button>
         <span class="toolbar-divider" aria-hidden="true"></span>
+        <div class="mode-toggle-group" role="group" aria-label="Canvas Drag Mode">
+          <button
+            type="button"
+            id="mode-select"
+            class="mode-toggle"
+            aria-pressed="true"
+            title="Select mode: drag canvas to marquee-select nodes"
+          >Select</button>
+          <button
+            type="button"
+            id="mode-pan"
+            class="mode-toggle"
+            aria-pressed="false"
+            title="Pan mode: drag canvas to pan viewport"
+          >Pan</button>
+        </div>
+        <span class="toolbar-divider" aria-hidden="true"></span>
         <button type="button" id="action-delete" class="danger" disabled>Delete Selected</button>
         <button type="button" id="action-help" aria-label="Keyboard Shortcuts">Help / Shortcuts</button>
         <span class="toolbar-divider" aria-hidden="true"></span>
@@ -892,7 +931,10 @@
       <ul class="shortcut-list">
         <li><span>Select node or edge</span> <kbd>Click</kbd></li>
         <li><span>Multi-select</span> <kbd>Shift / Cmd + Click</kbd></li>
-        <li><span>Marquee box select</span> <kbd>Drag Canvas</kbd></li>
+        <li><span>Marquee box select (Select mode)</span> <kbd>Drag Canvas</kbd></li>
+        <li><span>Pan viewport (Pan mode)</span> <kbd>Select / Pan Toggle</kbd></li>
+        <li><span>Temporary pan (any mode)</span> <kbd>Space + Drag</kbd></li>
+        <li><span>Middle-button pan</span> <kbd>Middle-Drag</kbd></li>
         <li><span>Nudge selected nodes</span> <kbd>Arrow Keys</kbd></li>
         <li><span>Fast nudge (10px)</span> <kbd>Shift + Arrows</kbd></li>
         <li><span>Delete selection</span> <kbd>Delete / Backspace</kbd></li>
@@ -933,6 +975,8 @@
     const collapseInspectorBtn = document.getElementById('collapse-inspector');
 
     // Canvas Actions Toolbar
+    const modeSelectBtn = document.getElementById('mode-select');
+    const modePanBtn = document.getElementById('mode-pan');
     const deleteBtn = document.getElementById('action-delete');
     const clearBtn = document.getElementById('action-clear');
     const helpBtn = document.getElementById('action-help');
@@ -1078,6 +1122,27 @@
     });
 
     // Canvas Actions Toolbar handlers
+    function syncSelectionModeUI(mode) {
+      const isSelect = mode === 'select';
+      modeSelectBtn.setAttribute('aria-pressed', String(isSelect));
+      modePanBtn.setAttribute('aria-pressed', String(!isSelect));
+    }
+
+    function setCanvasMode(mode) {
+      flow.selectionMode = mode;
+      syncSelectionModeUI(mode);
+    }
+
+    modeSelectBtn.addEventListener('click', () => setCanvasMode('select'));
+    modePanBtn.addEventListener('click', () => setCanvasMode('pan'));
+    flow.addEventListener('selection-mode-change', (e) => {
+      const nextMode = e.detail?.selectionMode;
+      if (nextMode === 'pan' || nextMode === 'select') {
+        syncSelectionModeUI(nextMode);
+      }
+    });
+    syncSelectionModeUI(flow.selectionMode || 'select');
+
     deleteBtn.addEventListener('click', () => {
       const selectedNodes = flow.nodes.filter((n) => n.selected);
       const selectedEdges = flow.edges.filter((e) => e.selected);

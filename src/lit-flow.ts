@@ -278,6 +278,14 @@ export class LitFlow extends (
         cursor: crosshair;
       }
 
+      .xyflow__renderer.space-panning {
+        cursor: grab;
+      }
+
+      .xyflow__renderer.space-panning.dragging {
+        cursor: grabbing;
+      }
+
       .xyflow__renderer:focus-visible {
         box-shadow: inset 0 0 0 2px var(--md-sys-color-primary);
       }
@@ -979,6 +987,9 @@ export class LitFlow extends (
   @state()
   private _editingNodeId: string | null = null;
 
+  @state()
+  private _panActivationKeyPressed = false;
+
   private _undoStack: Array<{nodes: NodeBase[]; edges: EdgeBase[]}> = [];
   private _redoStack: Array<{nodes: NodeBase[]; edges: EdgeBase[]}> = [];
   private _dragSnapshot: {nodes: NodeBase[]; edges: EdgeBase[]} | null = null;
@@ -1616,6 +1627,9 @@ export class LitFlow extends (
   connectedCallback() {
     super.connectedCallback();
     this.addEventListener('palette-add-node', this._boundOnPaletteAddNode);
+    window.addEventListener('keydown', this._boundOnWindowKeyDown);
+    window.addEventListener('keyup', this._boundOnWindowKeyUp);
+    window.addEventListener('blur', this._boundOnWindowBlur);
     this._discoverNodes();
     this._resizeObserver = new ResizeObserver((entries) => {
       const nodeTargets: Array<{id: string; el: HTMLElement}> = [];
@@ -1641,11 +1655,19 @@ export class LitFlow extends (
   }
 
   private _boundOnPointerDown = (e: PointerEvent) => this._onPointerDown(e);
+  private _boundOnWindowKeyDown = (e: KeyboardEvent) =>
+    this._onWindowKeyDown(e);
+  private _boundOnWindowKeyUp = (e: KeyboardEvent) => this._onWindowKeyUp(e);
+  private _boundOnWindowBlur = () => this._resetPanActivationKey();
 
   disconnectedCallback() {
     super.disconnectedCallback();
     this._cancelPendingLayout();
     this.removeEventListener('palette-add-node', this._boundOnPaletteAddNode);
+    window.removeEventListener('keydown', this._boundOnWindowKeyDown);
+    window.removeEventListener('keyup', this._boundOnWindowKeyUp);
+    window.removeEventListener('blur', this._boundOnWindowBlur);
+    this._panActivationKeyPressed = false;
     this._resizeObserver?.disconnect();
     this._renderer?.removeEventListener(
       'pointerdown',
@@ -2713,7 +2735,7 @@ export class LitFlow extends (
     setTimeout(() => this.fitView(), 100);
   }
 
-  private _updatePanZoom(userSelectionActive = false) {
+  private _updatePanZoom(userSelectionActive = Boolean(this._selectionStart)) {
     if (!this._panZoom) return;
 
     this._panZoom.update({
@@ -2728,6 +2750,7 @@ export class LitFlow extends (
       zoomOnPinch: this.zoomOnPinch,
       zoomOnScroll: this.zoomOnScroll,
       zoomOnDoubleClick: this.zoomOnDoubleClick,
+      panActivationKeyPressed: this._panActivationKeyPressed,
       zoomActivationKeyPressed: false,
       lib: 'lit',
       onTransformChange: () => {},
@@ -4117,9 +4140,15 @@ export class LitFlow extends (
 
   private _onPointerDown(e: PointerEvent) {
     const isPaneClick = this._isPaneClick(e.target);
+    const isPrimaryButton = e.button === 0;
     const isSelectionAction = e.shiftKey || this.selectionMode === 'select';
 
-    if (isPaneClick && isSelectionAction) {
+    if (
+      isPaneClick &&
+      isPrimaryButton &&
+      isSelectionAction &&
+      !this._panActivationKeyPressed
+    ) {
       const rect = this._renderer!.getBoundingClientRect();
       this._selectionStart = {
         x: e.clientX - rect.left,
@@ -5110,19 +5139,61 @@ export class LitFlow extends (
     `;
   }
 
-  private _onKeyDown(e: KeyboardEvent) {
+  private _isEditableEventTarget(e: Event): boolean {
     // Use composedPath so inputs inside nested Shadow DOM custom nodes are detected.
     const activeEl =
       (e.composedPath?.()[0] as HTMLElement | undefined) ||
       (e.target as HTMLElement | null);
-    if (
+    return (
       activeEl instanceof HTMLInputElement ||
       activeEl instanceof HTMLTextAreaElement ||
       activeEl instanceof HTMLSelectElement ||
-      activeEl?.isContentEditable ||
+      !!activeEl?.isContentEditable ||
       activeEl?.getAttribute?.('contenteditable') === 'true' ||
       activeEl?.getAttribute?.('contenteditable') === ''
+    );
+  }
+
+  private _isSpaceKey(e: KeyboardEvent): boolean {
+    return e.code === 'Space' || e.key === ' ';
+  }
+
+  private _onWindowKeyDown(e: KeyboardEvent) {
+    if (!this._isSpaceKey(e) || e.ctrlKey || e.metaKey || e.altKey) return;
+    if (this._isEditableEventTarget(e)) return;
+
+    const activeEl =
+      (e.composedPath?.()[0] as HTMLElement | undefined) ||
+      (e.target as HTMLElement | null);
+    if (
+      activeEl instanceof HTMLButtonElement ||
+      activeEl instanceof HTMLAnchorElement ||
+      activeEl?.closest?.('button, a, [role="button"]')
     ) {
+      return;
+    }
+
+    e.preventDefault();
+    if (!this._panActivationKeyPressed) {
+      this._panActivationKeyPressed = true;
+      this._updatePanZoom();
+    }
+  }
+
+  private _onWindowKeyUp(e: KeyboardEvent) {
+    if (!this._isSpaceKey(e)) return;
+    this._resetPanActivationKey();
+  }
+
+  private _resetPanActivationKey() {
+    if (this._panActivationKeyPressed) {
+      this._panActivationKeyPressed = false;
+      this._updatePanZoom();
+    }
+  }
+
+  private _onKeyDown(e: KeyboardEvent) {
+    if (this._isEditableEventTarget(e)) {
       return;
     }
 
@@ -5268,7 +5339,7 @@ export class LitFlow extends (
       <div
         class="xyflow__renderer ${this.showGrid ? 'has-grid' : ''} mode-${
           this.selectionMode
-        }"
+        } ${this._panActivationKeyPressed ? 'space-panning' : ''}"
         role="region"
         aria-label="Flow graph canvas"
         tabindex="0"
