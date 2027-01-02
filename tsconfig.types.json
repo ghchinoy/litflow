@@ -11,6 +11,11 @@
     "allowImportingTsExtensions": false,
     "noEmitOnError": true
   },
-  "include": ["src/**/*.ts"],
-  "exclude": ["src/**/*.test.ts"]
+  "files": [
+    "src/index.ts",
+    "src/theme.ts",
+    "src/breadboard/runner.ts",
+    "src/breadboard/lit-flow-runner.ts"
+  ],
+  "include": []
 }

@@ -30,8 +30,6 @@ export default defineConfig({
         /^@xyflow\/system/,
         /^@breadboard-ai\//,
         /^d3-/,
-        /^idb/,
-        /^littlezipper/,
         /^signal-polyfill/,
         /^signal-utils/,
       ],
