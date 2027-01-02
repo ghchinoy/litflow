@@ -1616,4 +1616,186 @@ test.describe('Deep behavioral & regression tests', () => {
 
     assertClean();
   });
+
+  test('designer toolbar, help modal, inspector tablist, toast, and node ID meet accessibility contracts', async ({
+    page,
+  }) => {
+    const assertClean = attachInvariants(page);
+    await page.setViewportSize({width: 1280, height: 800});
+    await page.goto('/examples/designer/index.html');
+    await page.waitForTimeout(400);
+
+    // 1. #action-help accessible name matches visible text (WCAG 2.5.3)
+    const helpBtn = page.locator('#action-help');
+    await expect(helpBtn).toHaveText('Help / Shortcuts');
+    expect(await helpBtn.getAttribute('aria-label')).toBeNull();
+    await expect(
+      page.getByRole('button', {name: 'Help / Shortcuts'}),
+    ).toBeVisible();
+
+    // 2. #help-modal focus entry, inert background, Tab/Shift+Tab trapping, and Escape restoration (WCAG 2.4.3)
+    await helpBtn.focus();
+    await helpBtn.click();
+    await expect(page.locator('#help-modal')).toHaveClass(/open/);
+    await expect(page.locator('#close-help')).toBeFocused();
+    const inertWhileOpen = await page.evaluate(() => ({
+      containerInert: Boolean(
+        (document.getElementById('designer-container') as HTMLElement)?.inert,
+      ),
+      statusBarInert: Boolean(
+        (document.querySelector('.status-bar') as HTMLElement)?.inert,
+      ),
+    }));
+    expect(inertWhileOpen).toEqual({
+      containerInert: true,
+      statusBarInert: true,
+    });
+
+    await page.keyboard.press('Tab');
+    await expect(page.locator('#close-help')).toBeFocused();
+    await page.keyboard.press('Shift+Tab');
+    await expect(page.locator('#close-help')).toBeFocused();
+
+    await page.keyboard.press('Escape');
+    await expect(page.locator('#help-modal')).not.toHaveClass(/open/);
+    await expect(helpBtn).toBeFocused();
+    const inertAfterClose = await page.evaluate(() => ({
+      containerInert: Boolean(
+        (document.getElementById('designer-container') as HTMLElement)?.inert,
+      ),
+      statusBarInert: Boolean(
+        (document.querySelector('.status-bar') as HTMLElement)?.inert,
+      ),
+    }));
+    expect(inertAfterClose).toEqual({
+      containerInert: false,
+      statusBarInert: false,
+    });
+
+    // Pressing Escape when closed should not hijack focus back to #action-help
+    await page.locator('#tab-properties').focus();
+    await page.keyboard.press('Escape');
+    await expect(page.locator('#tab-properties')).toBeFocused();
+
+    // 3. .inspector-tabs ARIA semantics and roving tabindex keyboard navigation (WCAG 4.1.2)
+    const tablist = page.locator('.inspector-tabs');
+    const tabProperties = page.locator('#tab-properties');
+    const tabJson = page.locator('#tab-json');
+    const panelProperties = page.locator('#panel-properties');
+    const panelJson = page.locator('#panel-json');
+
+    await expect(tablist).toHaveAttribute('role', 'tablist');
+    await expect(tablist).toHaveAttribute('aria-label', 'Inspector Views');
+    await expect(tabProperties).toHaveAttribute(
+      'aria-controls',
+      'panel-properties',
+    );
+    await expect(tabProperties).toHaveAttribute('aria-selected', 'true');
+    await expect(tabProperties).toHaveAttribute('tabindex', '0');
+    await expect(tabJson).toHaveAttribute('aria-controls', 'panel-json');
+    await expect(tabJson).toHaveAttribute('aria-selected', 'false');
+    await expect(tabJson).toHaveAttribute('tabindex', '-1');
+    await expect(panelProperties).toHaveAttribute(
+      'aria-labelledby',
+      'tab-properties',
+    );
+    await expect(panelJson).toHaveAttribute('aria-labelledby', 'tab-json');
+
+    await tabProperties.focus();
+    await page.keyboard.press('ArrowRight');
+    await expect(tabJson).toBeFocused();
+    await expect(tabJson).toHaveAttribute('aria-selected', 'true');
+    await expect(tabJson).toHaveAttribute('tabindex', '0');
+    await expect(tabProperties).toHaveAttribute('aria-selected', 'false');
+    await expect(tabProperties).toHaveAttribute('tabindex', '-1');
+    await expect(panelJson).toHaveClass(/active/);
+
+    await page.keyboard.press('Home');
+    await expect(tabProperties).toBeFocused();
+    await expect(tabProperties).toHaveAttribute('aria-selected', 'true');
+    await expect(tabProperties).toHaveAttribute('tabindex', '0');
+    await expect(tabJson).toHaveAttribute('tabindex', '-1');
+
+    await page.keyboard.press('End');
+    await expect(tabJson).toBeFocused();
+    await expect(tabJson).toHaveAttribute('aria-selected', 'true');
+
+    await page.keyboard.press('ArrowLeft');
+    await expect(tabProperties).toBeFocused();
+    await expect(tabProperties).toHaveAttribute('aria-selected', 'true');
+
+    // 4. #toast live-region attributes, empty initial text, and copy announcements (WCAG 4.1.3)
+    const toast = page.locator('#toast');
+    const toastMessage = page.locator('#toast-message');
+    await expect(toast).toHaveAttribute('role', 'status');
+    await expect(toast).toHaveAttribute('aria-live', 'polite');
+    await expect(toast).toHaveAttribute('aria-atomic', 'true');
+    await expect(toastMessage).toHaveText('');
+
+    await page.evaluate(() => {
+      Object.defineProperty(navigator, 'clipboard', {
+        configurable: true,
+        value: {
+          writeText: () => Promise.resolve(),
+        },
+      });
+    });
+    await tabJson.click();
+    await page.click('#copy-btn');
+    await expect(toast).toHaveClass(/show/);
+    await expect(toastMessage).toHaveText('Copied to clipboard!');
+    // Rapid second copy clears and re-assigns text for repeat announcements
+    await page.click('#copy-btn');
+    await expect(toastMessage).toHaveText('Copied to clipboard!');
+
+    // 5. #prop-node-id inline error identification and clearing (WCAG 3.3.1)
+    await tabProperties.click();
+    const box1 = (await getNodeBoxes(page)).find((n) => n.id === '1')!;
+    await page.mouse.click(box1.x + box1.width / 2, box1.y + box1.height / 2);
+    await expect(page.locator('#node-props-form')).toBeVisible();
+
+    const propNodeId = page.locator('#prop-node-id');
+    const propNodeIdError = page.locator('#prop-node-id-error');
+    await expect(propNodeId).toHaveAttribute(
+      'aria-describedby',
+      'prop-node-id-error',
+    );
+    await expect(propNodeIdError).toHaveAttribute('role', 'alert');
+    expect(await propNodeId.getAttribute('aria-invalid')).toBeNull();
+
+    // Duplicate ID sets aria-invalid, displays alert, and restores value
+    await propNodeId.fill('2');
+    await propNodeId.dispatchEvent('change');
+    await expect(propNodeId).toHaveAttribute('aria-invalid', 'true');
+    await expect(propNodeIdError).toBeVisible();
+    await expect(propNodeIdError).toContainText('already exists');
+    await expect(propNodeId).toHaveValue('1');
+
+    // Empty ID also reports an error
+    await propNodeId.fill('   ');
+    await propNodeId.dispatchEvent('change');
+    await expect(propNodeId).toHaveAttribute('aria-invalid', 'true');
+    await expect(propNodeIdError).toContainText('cannot be empty');
+    await expect(propNodeId).toHaveValue('1');
+
+    // Selecting a different node clears aria-invalid and error message
+    const box2 = (await getNodeBoxes(page)).find((n) => n.id === '2')!;
+    await page.mouse.click(box2.x + box2.width / 2, box2.y + box2.height / 2);
+    await expect(propNodeId).toHaveValue('2');
+    expect(await propNodeId.getAttribute('aria-invalid')).toBeNull();
+    await expect(propNodeIdError).toBeHidden();
+    await expect(propNodeIdError).toHaveText('');
+
+    // Trigger error again and verify a valid rename clears it
+    await propNodeId.fill('1');
+    await propNodeId.dispatchEvent('change');
+    await expect(propNodeId).toHaveAttribute('aria-invalid', 'true');
+    await propNodeId.fill('node-2');
+    await propNodeId.dispatchEvent('change');
+    expect(await propNodeId.getAttribute('aria-invalid')).toBeNull();
+    await expect(propNodeIdError).toBeHidden();
+    await expect(propNodeId).toHaveValue('node-2');
+
+    assertClean();
+  });
 });
