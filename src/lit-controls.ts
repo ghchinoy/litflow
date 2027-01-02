@@ -325,7 +325,7 @@ export class LitControls extends SignalLitElement {
           class="zoom-readout"
           @click="${this._resetZoom}"
           title="Reset zoom to 100%"
-          aria-label="Reset zoom to 100% (currently ${zoomPercent}%)"
+          aria-label="${zoomPercent}%, reset zoom to 100%"
         >
           ${zoomPercent}%
         </button>
@@ -404,16 +404,8 @@ export class LitControls extends SignalLitElement {
           class="multi-select-toggle"
           @click="${this._toggleMultiSelect}"
           aria-pressed="${this.multiSelectMode ? 'true' : 'false'}"
-          title="${
-            this.multiSelectMode
-              ? 'Disable Multi-Select Mode'
-              : 'Enable Multi-Select Mode'
-          }"
-          aria-label="${
-            this.multiSelectMode
-              ? 'Disable Multi-Select Mode'
-              : 'Enable Multi-Select Mode'
-          }"
+          title="Multi-select mode"
+          aria-label="Multi-select mode"
         >
           <svg
             viewBox="0 0 24 24"
@@ -430,12 +422,8 @@ export class LitControls extends SignalLitElement {
           class="mode-toggle"
           @click="${this._toggleSelectionMode}"
           aria-pressed="${isSelectMode ? 'true' : 'false'}"
-          title="${
-            isSelectMode ? 'Switch to Pan Mode' : 'Switch to Select Mode'
-          }"
-          aria-label="${
-            isSelectMode ? 'Switch to Pan Mode' : 'Switch to Select Mode'
-          }"
+          title="Select mode"
+          aria-label="Select mode"
         >
           ${
             isSelectMode
@@ -470,10 +458,8 @@ export class LitControls extends SignalLitElement {
           class="lock-toggle"
           @click="${this._toggleLock}"
           aria-pressed="${this.locked ? 'true' : 'false'}"
-          title="${this.locked ? 'Unlock Interactivity' : 'Lock Interactivity'}"
-          aria-label="${
-            this.locked ? 'Unlock Interactivity' : 'Lock Interactivity'
-          }"
+          title="Lock interactivity"
+          aria-label="Lock interactivity"
         >
           ${
             this.locked
@@ -503,16 +489,8 @@ export class LitControls extends SignalLitElement {
                   class="animations-toggle"
                   @click="${this._toggleAnimations}"
                   aria-pressed="${this.animationsPaused ? 'true' : 'false'}"
-                  title="${
-                    this.animationsPaused
-                      ? 'Resume Edge Animations'
-                      : 'Pause Edge Animations'
-                  }"
-                  aria-label="${
-                    this.animationsPaused
-                      ? 'Resume Edge Animations'
-                      : 'Pause Edge Animations'
-                  }"
+                  title="Pause edge animations"
+                  aria-label="Pause edge animations"
                 >
                   ${
                     this.animationsPaused

@@ -1,6 +1,7 @@
 import {LitElement, html, css} from 'lit';
 import {customElement, property} from 'lit/decorators.js';
 import {Position, type Align} from '@xyflow/system';
+import {handleToolbarRovingKeyDown} from './controllers/node-toolbar-focus-controller';
 
 const triStateBoolConverter = {
   fromAttribute(value: string | null): boolean | undefined {
@@ -14,6 +15,7 @@ export interface LitFlowToolbarHost extends HTMLElement {
   _registerNodeToolbar(toolbar: LitNodeToolbar): void;
   _unregisterNodeToolbar(toolbar: LitNodeToolbar): void;
   _updateNodeToolbars(): void;
+  _handleNodeToolbarKeyDown?(portal: LitNodeToolbar, e: KeyboardEvent): boolean;
 }
 
 function findHostFlow(startEl: Element): LitFlowToolbarHost | null {
@@ -177,6 +179,20 @@ export class LitNodeToolbar extends LitElement {
     e.stopPropagation();
   };
 
+  private _boundOnKeyDown = (e: KeyboardEvent) => {
+    if (this._isPortal) {
+      if (this._flowHost?._handleNodeToolbarKeyDown) {
+        this._flowHost._handleNodeToolbarKeyDown(this, e);
+        return;
+      }
+      handleToolbarRovingKeyDown(this, e);
+      return;
+    }
+    if (!this._flowHost) {
+      handleToolbarRovingKeyDown(this, e);
+    }
+  };
+
   connectedCallback() {
     super.connectedCallback();
     if (this._isPortal) {
@@ -184,6 +200,7 @@ export class LitNodeToolbar extends LitElement {
       this.addEventListener('mousedown', this._boundStopEvent);
       this.addEventListener('touchstart', this._boundStopEvent);
       this.addEventListener('click', this._boundStopEvent);
+      this.addEventListener('keydown', this._boundOnKeyDown);
       return;
     }
 
@@ -198,6 +215,8 @@ export class LitNodeToolbar extends LitElement {
       flow._registerNodeToolbar(this);
       this._ensurePortalMounted();
       flow._updateNodeToolbars();
+    } else {
+      this.addEventListener('keydown', this._boundOnKeyDown);
     }
   }
 
@@ -208,9 +227,11 @@ export class LitNodeToolbar extends LitElement {
       this.removeEventListener('mousedown', this._boundStopEvent);
       this.removeEventListener('touchstart', this._boundStopEvent);
       this.removeEventListener('click', this._boundStopEvent);
+      this.removeEventListener('keydown', this._boundOnKeyDown);
       return;
     }
 
+    this.removeEventListener('keydown', this._boundOnKeyDown);
     this._childObserver?.disconnect();
     this._childObserver = null;
 
@@ -268,7 +289,10 @@ export class LitNodeToolbar extends LitElement {
       portal.className = 'xyflow__node-toolbar nopan nodrag';
       portal.label = this.label;
       portal.style.display = 'none';
+      portal._flowHost = this._flowHost;
       this._portalEl = portal;
+    } else if (!this._portalEl._flowHost) {
+      this._portalEl._flowHost = this._flowHost;
     }
 
     if (this._portalEl.parentElement !== container) {

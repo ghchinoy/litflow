@@ -2912,9 +2912,7 @@ describe('applyNodeChanges, applyEdgeChanges, snapToGrid, and selection', () => 
     await flow.updateComplete;
 
     const q = (id: string, sel: string) =>
-      flow.shadowRoot?.querySelector(
-        `.xyflow__edge[data-edge-id="${id}"] ${sel}`,
-      );
+      flow.shadowRoot?.querySelector(`${sel}[data-edge-id="${id}"]`);
 
     expect(q('e-default', '.xyflow__edgeupdater-source')).toBeNull();
     expect(q('e-default', '.xyflow__edgeupdater-target')).toBeNull();
@@ -3072,7 +3070,7 @@ describe('applyNodeChanges, applyEdgeChanges, snapToGrid, and selection', () => 
     );
 
     const targetAnchor = flow.shadowRoot!.querySelector(
-      '.xyflow__edge[data-edge-id="e1-2"] .xyflow__edgeupdater-target',
+      '.xyflow__edgeupdater-target[data-edge-id="e1-2"]',
     ) as SVGCircleElement;
     expect(targetAnchor).not.toBeNull();
 
@@ -3162,7 +3160,7 @@ describe('applyNodeChanges, applyEdgeChanges, snapToGrid, and selection', () => 
     // 2. Rewire source from node 1 to node 4
     hitEl = sourceHandle4;
     const sourceAnchor = flow.shadowRoot!.querySelector(
-      '.xyflow__edge[data-edge-id="e1-2"] .xyflow__edgeupdater-source',
+      '.xyflow__edgeupdater-source[data-edge-id="e1-2"]',
     ) as SVGCircleElement;
     sourceAnchor.dispatchEvent(
       new MouseEvent('mousedown', {
@@ -3245,7 +3243,7 @@ describe('applyNodeChanges, applyEdgeChanges, snapToGrid, and selection', () => 
     flow.addEventListener('reconnect-end', onReconnectEnd);
 
     const targetAnchor = flow.shadowRoot!.querySelector(
-      '.xyflow__edge[data-edge-id="e1-2"] .xyflow__edgeupdater-target',
+      '.xyflow__edgeupdater-target[data-edge-id="e1-2"]',
     ) as SVGCircleElement;
 
     targetAnchor.dispatchEvent(
@@ -3378,7 +3376,7 @@ describe('applyNodeChanges, applyEdgeChanges, snapToGrid, and selection', () => 
     flow.addEventListener('reconnect-end', onReconnectEnd);
 
     const targetAnchor = flow.shadowRoot!.querySelector(
-      '.xyflow__edge[data-edge-id="e1-2"] .xyflow__edgeupdater-target',
+      '.xyflow__edgeupdater-target[data-edge-id="e1-2"]',
     ) as SVGCircleElement;
 
     targetAnchor.dispatchEvent(
@@ -3411,6 +3409,322 @@ describe('applyNodeChanges, applyEdgeChanges, snapToGrid, and selection', () => 
     expect(onInvalid).toHaveBeenCalledTimes(1);
     expect(onReconnectEnd).toHaveBeenCalledTimes(1);
     expect(flow.edges).toEqual([{id: 'e1-2', source: '1', target: '2'}]);
+  });
+
+  test('exposes accessible non-nested reconnect anchors with zoom-compensated 24px minimum target size', async () => {
+    const flow = await fixture<LitFlow>(html`<lit-flow></lit-flow>`);
+    expect(flow.reconnectRadius).toBe(12);
+
+    flow.nodes = [
+      {
+        id: 'A',
+        type: 'input',
+        position: {x: 0, y: 0},
+        measured: {width: 100, height: 40},
+        data: {label: 'Alpha'},
+      },
+      {
+        id: 'B',
+        type: 'output',
+        position: {x: 200, y: 0},
+        measured: {width: 100, height: 40},
+        data: {label: 'Beta'},
+      },
+    ];
+    flow.edges = [
+      {id: 'e-ab', source: 'A', target: 'B', label: 'Primary'},
+      {id: 'e-ab-2', source: 'A', target: 'B'},
+    ];
+    await flow.updateComplete;
+
+    const edgeGroup = flow.shadowRoot!.querySelector(
+      'g.xyflow__edge[data-edge-id="e-ab"]',
+    ) as SVGGElement;
+    const sourceAnchor = flow.shadowRoot!.querySelector(
+      '.xyflow__edgeupdater-source[data-edge-id="e-ab"]',
+    ) as SVGCircleElement;
+    const targetAnchor = flow.shadowRoot!.querySelector(
+      '.xyflow__edgeupdater-target[data-edge-id="e-ab"]',
+    ) as SVGCircleElement;
+    const secondTargetAnchor = flow.shadowRoot!.querySelector(
+      '.xyflow__edgeupdater-target[data-edge-id="e-ab-2"]',
+    ) as SVGCircleElement;
+
+    expect(edgeGroup).not.toBeNull();
+    expect(sourceAnchor).not.toBeNull();
+    expect(targetAnchor).not.toBeNull();
+
+    // Anchors are sibling SVG elements outside <g role="button"> (no nested interactive roles)
+    expect(edgeGroup.contains(sourceAnchor)).toBe(false);
+    expect(edgeGroup.contains(targetAnchor)).toBe(false);
+    expect(sourceAnchor.closest('g[role="button"]')).toBeNull();
+    expect(targetAnchor.closest('g[role="button"]')).toBeNull();
+    expect(sourceAnchor.parentElement).toBe(edgeGroup.parentElement);
+
+    // Accessible semantics
+    for (const anchor of [sourceAnchor, targetAnchor]) {
+      expect(anchor.getAttribute('role')).toBe('button');
+      expect(anchor.getAttribute('tabindex')).toBe('0');
+      expect(anchor.getAttribute('aria-pressed')).toBe('false');
+    }
+    expect(sourceAnchor.getAttribute('aria-label')).toBe(
+      'Reconnect source of edge Primary (e-ab)',
+    );
+    expect(targetAnchor.getAttribute('aria-label')).toBe(
+      'Reconnect target of edge Primary (e-ab)',
+    );
+    expect(secondTargetAnchor.getAttribute('aria-label')).toBe(
+      'Reconnect target of edge A to B (e-ab-2)',
+    );
+    expect(sourceAnchor.getAttribute('aria-label')).not.toBe(
+      targetAnchor.getAttribute('aria-label'),
+    );
+    expect(targetAnchor.getAttribute('aria-label')).not.toBe(
+      secondTargetAnchor.getAttribute('aria-label'),
+    );
+
+    // 1.0x zoom -> r = 12 (24px diameter)
+    expect(Number(sourceAnchor.getAttribute('r'))).toBe(12);
+    expect(Number(targetAnchor.getAttribute('r'))).toBe(12);
+
+    // 0.5x zoom -> r = 24 (48 * 0.5 = 24 CSS px diameter)
+    flow.viewport = {x: 0, y: 0, zoom: 0.5};
+    expect(Number(sourceAnchor.getAttribute('r'))).toBe(24);
+    expect(Number(targetAnchor.getAttribute('r'))).toBe(24);
+
+    // 2.0x zoom -> r = 12 (24 * 2.0 = 48 CSS px diameter)
+    flow.viewport = {x: 0, y: 0, zoom: 2};
+    expect(Number(sourceAnchor.getAttribute('r'))).toBe(12);
+    expect(Number(targetAnchor.getAttribute('r'))).toBe(12);
+  });
+
+  test('reconnects target and source endpoints via keyboard and single-pointer click with undo and live announcements', async () => {
+    const flow = await fixture<LitFlow>(html`<lit-flow></lit-flow>`);
+    flow.nodes = [
+      {
+        id: '1',
+        type: 'input',
+        position: {x: 0, y: 0},
+        measured: {width: 100, height: 40},
+        data: {label: 'One'},
+      },
+      {
+        id: '2',
+        type: 'output',
+        position: {x: 200, y: 0},
+        measured: {width: 100, height: 40},
+        data: {label: 'Two'},
+      },
+      {
+        id: '3',
+        type: 'output',
+        position: {x: 200, y: 150},
+        measured: {width: 100, height: 40},
+        data: {label: 'Three'},
+      },
+      {
+        id: '4',
+        type: 'input',
+        position: {x: 0, y: 150},
+        measured: {width: 100, height: 40},
+        data: {label: 'Four'},
+      },
+    ];
+    flow.edges = [{id: 'e1-2', source: '1', target: '2', label: 'Flow'}];
+    await flow.updateComplete;
+
+    const reconnectStarts: CustomEvent[] = [];
+    const reconnects: CustomEvent[] = [];
+    const reconnectEnds: CustomEvent[] = [];
+    const edgeChanges: CustomEvent[] = [];
+    flow.addEventListener('reconnect-start', (e) =>
+      reconnectStarts.push(e as CustomEvent),
+    );
+    flow.addEventListener('reconnect', (e) =>
+      reconnects.push(e as CustomEvent),
+    );
+    flow.addEventListener('reconnect-end', (e) =>
+      reconnectEnds.push(e as CustomEvent),
+    );
+    flow.addEventListener('edges-change', (e) =>
+      edgeChanges.push(e as CustomEvent),
+    );
+
+    // 1. Keyboard reconnect target from node 2 to node 3
+    const targetAnchor = flow.shadowRoot!.querySelector(
+      '.xyflow__edgeupdater-target[data-edge-id="e1-2"]',
+    ) as SVGCircleElement;
+    targetAnchor.dispatchEvent(
+      new KeyboardEvent('keydown', {key: 'Enter', bubbles: true}),
+    );
+    await flow.updateComplete;
+
+    expect(targetAnchor.getAttribute('aria-pressed')).toBe('true');
+    expect(targetAnchor.classList.contains('pending-reconnect')).toBe(true);
+    expect(reconnectStarts).toHaveLength(1);
+    expect(reconnectStarts[0].detail.handleType).toBe('target');
+    expect(
+      flow.shadowRoot!.querySelector('[aria-live="polite"]')?.textContent,
+    ).toContain('Reconnecting target of edge e1-2');
+
+    // Valid target handles are marked as .connect-candidate, source handles are not
+    const targetHandle3 = flow.shadowRoot!.querySelector(
+      '.xyflow__node[data-id="3"] .lit-flow__handle.target',
+    ) as HTMLElement;
+    const sourceHandle4 = flow.shadowRoot!.querySelector(
+      '.xyflow__node[data-id="4"] .lit-flow__handle.source',
+    ) as HTMLElement;
+    expect(targetHandle3.classList.contains('connect-candidate')).toBe(true);
+    expect(sourceHandle4.classList.contains('connect-candidate')).toBe(false);
+
+    // Activate destination target handle via Space
+    targetHandle3.dispatchEvent(
+      new KeyboardEvent('keydown', {key: ' ', bubbles: true}),
+    );
+    await flow.updateComplete;
+
+    expect(flow.edges).toEqual([
+      {
+        id: 'e1-2',
+        source: '1',
+        sourceHandle: null,
+        target: '3',
+        targetHandle: null,
+        label: 'Flow',
+      },
+    ]);
+    expect(reconnects).toHaveLength(1);
+    expect(reconnects[0].detail.handleType).toBe('target');
+    expect(reconnectEnds).toHaveLength(1);
+    expect(edgeChanges).toHaveLength(1);
+    expect(targetAnchor.getAttribute('aria-pressed')).toBe('false');
+    expect(targetHandle3.classList.contains('connect-candidate')).toBe(false);
+    expect(
+      flow.shadowRoot!.querySelector('[aria-live="polite"]')?.textContent,
+    ).toContain('Reconnected edge e1-2 from 1 to 3');
+
+    // Undo restores previous target
+    flow.undo();
+    await flow.updateComplete;
+    expect(flow.edges[0].target).toBe('2');
+
+    // 2. Single-pointer click reconnect source from node 1 to node 4
+    const sourceAnchor = flow.shadowRoot!.querySelector(
+      '.xyflow__edgeupdater-source[data-edge-id="e1-2"]',
+    ) as SVGCircleElement;
+    sourceAnchor.dispatchEvent(
+      new MouseEvent('click', {bubbles: true, clientX: 50, clientY: 40}),
+    );
+    await flow.updateComplete;
+
+    expect(sourceAnchor.getAttribute('aria-pressed')).toBe('true');
+    expect(sourceHandle4.classList.contains('connect-candidate')).toBe(true);
+    expect(targetHandle3.classList.contains('connect-candidate')).toBe(false);
+
+    sourceHandle4.dispatchEvent(
+      new MouseEvent('click', {bubbles: true, clientX: 50, clientY: 190}),
+    );
+    await flow.updateComplete;
+
+    expect(flow.edges[0].source).toBe('4');
+    expect(flow.edges[0].target).toBe('2');
+    expect(reconnects).toHaveLength(2);
+    expect(reconnects[1].detail.handleType).toBe('source');
+    expect(sourceAnchor.getAttribute('aria-pressed')).toBe('false');
+  });
+
+  test('cancels pending reconnection on Escape or toggle activation and suppresses click after >5px drag', async () => {
+    const flow = await fixture<LitFlow>(html`<lit-flow></lit-flow>`);
+    flow.nodes = [
+      {
+        id: '1',
+        type: 'input',
+        position: {x: 0, y: 0},
+        measured: {width: 100, height: 40},
+        data: {label: 'One'},
+      },
+      {
+        id: '2',
+        type: 'output',
+        position: {x: 200, y: 0},
+        measured: {width: 100, height: 40},
+        data: {label: 'Two'},
+      },
+    ];
+    flow.edges = [{id: 'e1-2', source: '1', target: '2'}];
+    await flow.updateComplete;
+
+    const onReconnectEnd = vi.fn();
+    flow.addEventListener('reconnect-end', onReconnectEnd);
+
+    const targetAnchor = flow.shadowRoot!.querySelector(
+      '.xyflow__edgeupdater-target[data-edge-id="e1-2"]',
+    ) as SVGCircleElement;
+    const renderer = flow.shadowRoot!.querySelector(
+      '.xyflow__renderer',
+    ) as HTMLElement;
+
+    // 1. Activate with Space then cancel with Escape
+    targetAnchor.dispatchEvent(
+      new KeyboardEvent('keydown', {key: ' ', bubbles: true}),
+    );
+    await flow.updateComplete;
+    expect(targetAnchor.getAttribute('aria-pressed')).toBe('true');
+
+    renderer.dispatchEvent(
+      new KeyboardEvent('keydown', {key: 'Escape', bubbles: true}),
+    );
+    await flow.updateComplete;
+
+    expect(targetAnchor.getAttribute('aria-pressed')).toBe('false');
+    expect(flow.edges).toEqual([{id: 'e1-2', source: '1', target: '2'}]);
+    expect(onReconnectEnd).toHaveBeenCalledTimes(1);
+    expect(
+      flow
+        .shadowRoot!.querySelector('[aria-live="polite"]')
+        ?.textContent?.trim(),
+    ).toBe('Reconnection cancelled');
+    expect(
+      flow.shadowRoot!.querySelectorAll('.lit-flow__handle.connect-candidate')
+        .length,
+    ).toBe(0);
+
+    // 2. Activate with click then cancel with toggle click on same anchor
+    targetAnchor.dispatchEvent(
+      new MouseEvent('click', {bubbles: true, clientX: 250, clientY: 0}),
+    );
+    await flow.updateComplete;
+    expect(targetAnchor.getAttribute('aria-pressed')).toBe('true');
+
+    targetAnchor.dispatchEvent(
+      new MouseEvent('click', {bubbles: true, clientX: 250, clientY: 0}),
+    );
+    await flow.updateComplete;
+    expect(targetAnchor.getAttribute('aria-pressed')).toBe('false');
+    expect(flow.edges).toEqual([{id: 'e1-2', source: '1', target: '2'}]);
+    expect(onReconnectEnd).toHaveBeenCalledTimes(2);
+    expect(
+      flow
+        .shadowRoot!.querySelector('[aria-live="polite"]')
+        ?.textContent?.trim(),
+    ).toBe('Reconnection cancelled');
+
+    // 3. Dragging >5px suppresses click-to-connect and leaves no stale pending state
+    targetAnchor.dispatchEvent(
+      new MouseEvent('mousedown', {bubbles: true, clientX: 250, clientY: 0}),
+    );
+    flow.shadowRoot!.dispatchEvent(
+      new MouseEvent('mouseup', {bubbles: true, clientX: 270, clientY: 0}),
+    );
+    targetAnchor.dispatchEvent(
+      new MouseEvent('click', {bubbles: true, clientX: 270, clientY: 0}),
+    );
+    await flow.updateComplete;
+    expect(targetAnchor.getAttribute('aria-pressed')).toBe('false');
+    expect(
+      flow.shadowRoot!.querySelectorAll('.lit-flow__handle.connect-candidate')
+        .length,
+    ).toBe(0);
   });
 
   test('dispatches connect-start and connect-end on handle pointer connections', async () => {
@@ -6541,7 +6855,8 @@ describe('pan-on-scroll, prevent-scrolling, and extent properties', () => {
     expect(toggleBtn).not.toBeNull();
     expect(toggleBtn.getAttribute('type')).toBe('button');
     expect(toggleBtn.getAttribute('aria-pressed')).toBe('false');
-    expect(toggleBtn.getAttribute('aria-label')).toBe('Pause Edge Animations');
+    expect(toggleBtn.getAttribute('aria-label')).toBe('Pause edge animations');
+    expect(toggleBtn.getAttribute('title')).toBe('Pause edge animations');
 
     const onToggle = vi.fn();
     flow.addEventListener('toggle-animations', onToggle);
@@ -6558,7 +6873,8 @@ describe('pan-on-scroll, prevent-scrolling, and extent properties', () => {
     expect(flow.animationsPaused).toBe(true);
     expect(flow.hasAttribute('animations-paused')).toBe(true);
     expect(toggleBtn.getAttribute('aria-pressed')).toBe('true');
-    expect(toggleBtn.getAttribute('aria-label')).toBe('Resume Edge Animations');
+    expect(toggleBtn.getAttribute('aria-label')).toBe('Pause edge animations');
+    expect(toggleBtn.getAttribute('title')).toBe('Pause edge animations');
 
     const liveRegion = flow.shadowRoot?.querySelector(
       '[aria-live="polite"]',
@@ -6573,8 +6889,207 @@ describe('pan-on-scroll, prevent-scrolling, and extent properties', () => {
     expect(flow.animationsPaused).toBe(false);
     expect(flow.hasAttribute('animations-paused')).toBe(false);
     expect(toggleBtn.getAttribute('aria-pressed')).toBe('false');
-    expect(toggleBtn.getAttribute('aria-label')).toBe('Pause Edge Animations');
+    expect(toggleBtn.getAttribute('aria-label')).toBe('Pause edge animations');
+    expect(toggleBtn.getAttribute('title')).toBe('Pause edge animations');
     expect(liveRegion.textContent).toContain('Edge animations resumed');
+  });
+
+  test('aligns zoom readout, resize buttons, and toggle labels with WCAG 2.2', async () => {
+    const flow = await fixture<LitFlow>(
+      html`<lit-flow show-controls></lit-flow>`,
+    );
+    flow.nodes = [
+      {
+        id: 'n1',
+        position: {x: 100, y: 100},
+        width: 150,
+        height: 60,
+        selected: true,
+        resizable: true,
+        data: {label: 'Node 1'},
+      },
+      {
+        id: 'n2',
+        position: {x: 350, y: 100},
+        width: 150,
+        height: 60,
+        data: {label: 'Node 2'},
+      },
+    ];
+    flow.edges = [{id: 'e1', source: 'n1', target: 'n2', animated: true}];
+    await flow.updateComplete;
+
+    const controls = flow.shadowRoot!.querySelector(
+      'lit-controls',
+    ) as LitControls;
+    await controls.updateComplete;
+
+    // 1. Zoom readout Label in Name across zoom levels
+    const zoomBtn = controls.shadowRoot!.querySelector(
+      'button.zoom-readout',
+    ) as HTMLButtonElement;
+    expect(zoomBtn.textContent?.trim()).toBe('100%');
+    expect(zoomBtn.getAttribute('aria-label')).toBe('100%, reset zoom to 100%');
+
+    (flow as any)._state.transform.set([0, 0, 0.91]);
+    await controls.updateComplete;
+    expect(zoomBtn.textContent?.trim()).toBe('91%');
+    expect(zoomBtn.getAttribute('aria-label')).toBe('91%, reset zoom to 100%');
+    expect(
+      zoomBtn
+        .getAttribute('aria-label')!
+        .startsWith(zoomBtn.textContent!.trim()),
+    ).toBe(true);
+
+    // 2. Stable toggle labels in lit-controls across pressed/unpressed states
+    const controlToggles: Array<{selector: string; label: string}> = [
+      {selector: 'button.multi-select-toggle', label: 'Multi-select mode'},
+      {selector: 'button.mode-toggle', label: 'Select mode'},
+      {selector: 'button.lock-toggle', label: 'Lock interactivity'},
+      {selector: 'button.animations-toggle', label: 'Pause edge animations'},
+    ];
+
+    for (const {selector, label} of controlToggles) {
+      const btn = controls.shadowRoot!.querySelector(
+        selector,
+      ) as HTMLButtonElement;
+      expect(btn).not.toBeNull();
+      expect(btn.getAttribute('aria-pressed')).toBe('false');
+      expect(btn.getAttribute('aria-label')).toBe(label);
+      expect(btn.getAttribute('title')).toBe(label);
+
+      btn.click();
+      await flow.updateComplete;
+      await controls.updateComplete;
+      expect(btn.getAttribute('aria-pressed')).toBe('true');
+      expect(btn.getAttribute('aria-label')).toBe(label);
+      expect(btn.getAttribute('title')).toBe(label);
+
+      btn.click();
+      await flow.updateComplete;
+      await controls.updateComplete;
+      expect(btn.getAttribute('aria-pressed')).toBe('false');
+      expect(btn.getAttribute('aria-label')).toBe(label);
+      expect(btn.getAttribute('title')).toBe(label);
+    }
+
+    // 3. Selection toolbar move toggle stability & resize buttons Label in Name
+    const toolbar = flow.shadowRoot!.querySelector(
+      '.lit-flow__selection-toolbar',
+    ) as HTMLElement;
+    expect(toolbar).not.toBeNull();
+
+    const moveBtn = toolbar.querySelector(
+      'button.move-mode-toggle',
+    ) as HTMLButtonElement;
+    expect(moveBtn.textContent?.trim()).toBe('Move');
+    expect(moveBtn.getAttribute('aria-pressed')).toBe('false');
+    expect(moveBtn.getAttribute('aria-label')).toBe('Move node');
+
+    moveBtn.click();
+    await flow.updateComplete;
+    expect(moveBtn.getAttribute('aria-pressed')).toBe('true');
+    expect(moveBtn.getAttribute('aria-label')).toBe('Move node');
+
+    moveBtn.click();
+    await flow.updateComplete;
+    expect(moveBtn.getAttribute('aria-pressed')).toBe('false');
+    expect(moveBtn.getAttribute('aria-label')).toBe('Move node');
+
+    const resizeExpectations: Array<{
+      selector: string;
+      text: string;
+      label: string;
+    }> = [
+      {
+        selector: 'button.resize-w-minus',
+        text: 'W-',
+        label: 'W-, decrease width',
+      },
+      {
+        selector: 'button.resize-w-plus',
+        text: 'W+',
+        label: 'W+, increase width',
+      },
+      {
+        selector: 'button.resize-h-minus',
+        text: 'H-',
+        label: 'H-, decrease height',
+      },
+      {
+        selector: 'button.resize-h-plus',
+        text: 'H+',
+        label: 'H+, increase height',
+      },
+    ];
+
+    for (const {selector, text, label} of resizeExpectations) {
+      const btn = toolbar.querySelector(selector) as HTMLButtonElement;
+      expect(btn).not.toBeNull();
+      expect(btn.textContent?.trim()).toBe(text);
+      expect(btn.getAttribute('aria-label')).toBe(label);
+      expect(btn.getAttribute('aria-label')!.startsWith(text)).toBe(true);
+    }
+  });
+
+  test('keeps a persistent alert region for connection errors and re-announces repeated identical errors', async () => {
+    vi.useFakeTimers();
+    try {
+      const flow = await fixture<LitFlow>(html`<lit-flow></lit-flow>`);
+      await flow.updateComplete;
+
+      // Persistent alert region mounted when empty, no conflicting role="status" + aria-live="assertive"
+      const alertRegions = flow.shadowRoot!.querySelectorAll('[role="alert"]');
+      expect(alertRegions.length).toBe(1);
+      const alertRegion = alertRegions[0] as HTMLElement;
+      expect(alertRegion.getAttribute('aria-atomic')).toBe('true');
+      expect(
+        alertRegion.querySelector('.lit-flow__connection-error-toast'),
+      ).toBeNull();
+      expect(
+        flow.shadowRoot!.querySelector(
+          '[role="status"][aria-live="assertive"]',
+        ),
+      ).toBeNull();
+
+      // First error mounts toast inside persistent alert region without conflicting attributes
+      (flow as any)._showConnectionError('Invalid connection');
+      await flow.updateComplete;
+      const firstToast = alertRegion.querySelector(
+        '.lit-flow__connection-error-toast',
+      ) as HTMLElement;
+      expect(firstToast).not.toBeNull();
+      expect(firstToast.textContent?.trim()).toBe('Invalid connection');
+      expect(firstToast.getAttribute('role')).toBeNull();
+      expect(firstToast.getAttribute('aria-live')).toBeNull();
+
+      // Repeated identical error clears first, then re-applies on next tick for AT re-announcement
+      (flow as any)._showConnectionError('Invalid connection');
+      await flow.updateComplete;
+      expect(
+        alertRegion.querySelector('.lit-flow__connection-error-toast'),
+      ).toBeNull();
+
+      vi.advanceTimersByTime(0);
+      await flow.updateComplete;
+      const repeatedToast = alertRegion.querySelector(
+        '.lit-flow__connection-error-toast',
+      ) as HTMLElement;
+      expect(repeatedToast).not.toBeNull();
+      expect(repeatedToast.textContent?.trim()).toBe('Invalid connection');
+
+      // Auto-dismisses after 2500ms while persistent alert region remains mounted
+      vi.advanceTimersByTime(2500);
+      await flow.updateComplete;
+      expect(
+        alertRegion.querySelector('.lit-flow__connection-error-toast'),
+      ).toBeNull();
+      expect(flow.shadowRoot!.querySelectorAll('[role="alert"]').length).toBe(
+        1,
+      );
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   test('gates marquee selection to primary button and supports Spacebar temporary pan in select mode', async () => {
@@ -10243,6 +10758,7 @@ describe('Imperative overlay updates and zero-allocation marquee selection', () 
       flow.remove();
       expect(n2Target.classList.contains('connect-error')).toBe(false);
       expect((flow as any)._connectionErrorTimer).toBeNull();
+      expect((flow as any)._connectionErrorReannounceTimer).toBeNull();
       expect((flow as any)._connectionErrorShakeTimer).toBeNull();
     } finally {
       vi.useRealTimers();
@@ -10624,6 +11140,407 @@ describe('LitFlow node-data-change handling', () => {
     expect(nodesChangeSpy).not.toHaveBeenCalled();
     expect(flow.nodes).toBe(initialNodesRef);
     expect(flow.nodes[0].data).toEqual({label: 'Original'});
+  });
+
+  test('restores focus to lit-node on Enter commit and Escape cancel, preserves blur target, and styles .node-label-input:focus-visible without inline outline: none', async () => {
+    const flow = await fixture<LitFlow>(
+      html`<lit-flow show-controls="false" show-minimap="false"></lit-flow>`,
+    );
+    flow.nodes = [
+      {
+        id: 'n1',
+        type: 'default',
+        position: {x: 40, y: 40},
+        data: {label: 'Alpha'},
+      },
+      {
+        id: 'n2',
+        type: 'default',
+        position: {x: 240, y: 40},
+        data: {label: 'Beta'},
+      },
+    ];
+    await flow.updateComplete;
+
+    const stylesText = Array.isArray(LitFlow.styles)
+      ? LitFlow.styles
+          .map((s) => (typeof s === 'string' ? s : s.cssText))
+          .join('\n')
+      : String(LitFlow.styles);
+    expect(stylesText).toMatch(
+      /\.node-label-input:focus-visible\s*\{[^}]*outline:\s*2px solid var\(--md-sys-color-primary,\s*#005ac1\)/,
+    );
+
+    const node1 = flow.shadowRoot?.querySelector(
+      '.xyflow__node[data-id="n1"]',
+    ) as LitNode;
+    const node2 = flow.shadowRoot?.querySelector(
+      '.xyflow__node[data-id="n2"]',
+    ) as LitNode;
+    expect(node1).not.toBeNull();
+    expect(node2).not.toBeNull();
+
+    // F2 opens inline editor with visible focus styling (no inline outline: none)
+    node1.focus();
+    node1.dispatchEvent(
+      new KeyboardEvent('keydown', {key: 'F2', bubbles: true, composed: true}),
+    );
+    await flow.updateComplete;
+    await node1.updateComplete;
+
+    const input1 = node1.querySelector<HTMLInputElement>(
+      'input.node-label-input',
+    );
+    expect(input1).not.toBeNull();
+    expect(input1!.getAttribute('style') || '').not.toMatch(
+      /outline\s*:\s*none/i,
+    );
+    expect(flow.shadowRoot?.activeElement).toBe(input1);
+
+    // Enter commits changed label and restores focus to <lit-node>
+    input1!.value = 'Alpha Renamed';
+    input1!.dispatchEvent(new Event('input', {bubbles: true}));
+    input1!.dispatchEvent(
+      new KeyboardEvent('keydown', {
+        key: 'Enter',
+        bubbles: true,
+        cancelable: true,
+      }),
+    );
+    await flow.updateComplete;
+    await node1.updateComplete;
+
+    expect((flow.nodes[0].data as any).label).toBe('Alpha Renamed');
+    expect(node1.querySelector('input.node-label-input')).toBeNull();
+    expect(flow.shadowRoot?.activeElement).toBe(node1);
+
+    // Enter with unchanged label still restores focus to <lit-node>
+    node1.dispatchEvent(
+      new KeyboardEvent('keydown', {key: 'F2', bubbles: true, composed: true}),
+    );
+    await flow.updateComplete;
+    await node1.updateComplete;
+    const inputUnchanged = node1.querySelector<HTMLInputElement>(
+      'input.node-label-input',
+    );
+    expect(inputUnchanged).not.toBeNull();
+    inputUnchanged!.dispatchEvent(
+      new KeyboardEvent('keydown', {
+        key: 'Enter',
+        bubbles: true,
+        cancelable: true,
+      }),
+    );
+    await flow.updateComplete;
+    await node1.updateComplete;
+    expect(flow.shadowRoot?.activeElement).toBe(node1);
+
+    // Escape cancels edit and restores focus to <lit-node>
+    node1.dispatchEvent(
+      new KeyboardEvent('keydown', {key: 'F2', bubbles: true, composed: true}),
+    );
+    await flow.updateComplete;
+    await node1.updateComplete;
+    const inputCancel = node1.querySelector<HTMLInputElement>(
+      'input.node-label-input',
+    );
+    expect(inputCancel).not.toBeNull();
+    inputCancel!.value = 'Discard Me';
+    inputCancel!.dispatchEvent(new Event('input', {bubbles: true}));
+    inputCancel!.dispatchEvent(
+      new KeyboardEvent('keydown', {
+        key: 'Escape',
+        bubbles: true,
+        cancelable: true,
+      }),
+    );
+    await flow.updateComplete;
+    await node1.updateComplete;
+    expect((flow.nodes[0].data as any).label).toBe('Alpha Renamed');
+    expect(flow.shadowRoot?.activeElement).toBe(node1);
+
+    // Blur to another interactive element commits without hijacking focus back to node1
+    node1.dispatchEvent(
+      new KeyboardEvent('keydown', {key: 'F2', bubbles: true, composed: true}),
+    );
+    await flow.updateComplete;
+    await node1.updateComplete;
+    const inputBlur = node1.querySelector<HTMLInputElement>(
+      'input.node-label-input',
+    );
+    expect(inputBlur).not.toBeNull();
+    inputBlur!.value = 'Blurred Label';
+    inputBlur!.dispatchEvent(new Event('input', {bubbles: true}));
+    node2.focus();
+    inputBlur!.dispatchEvent(
+      new FocusEvent('blur', {relatedTarget: node2, bubbles: false}),
+    );
+    await flow.updateComplete;
+    await node1.updateComplete;
+
+    expect((flow.nodes[0].data as any).label).toBe('Blurred Label');
+    expect(flow.shadowRoot?.activeElement).toBe(node2);
+  });
+
+  test('hands off keyboard focus between focused nodes and portaled lit-node-toolbar across Tab, Shift+Tab, Arrow keys, Escape, multi-node toolbars, and dynamic buttons', async () => {
+    const tagName = 'test-kbd-handoff-toolbar-node';
+    if (!customElements.get(tagName)) {
+      class TestKbdHandoffToolbarNode extends LitElement {
+        createRenderRoot() {
+          return this;
+        }
+        nodeId = '';
+        selected = false;
+        data: any = {};
+        render() {
+          return html`
+            <lit-node
+              .nodeId="${this.nodeId}"
+              ?selected="${this.selected}"
+              label="${this.data?.label || ''}"
+            ></lit-node>
+            <lit-node-toolbar
+              position="top"
+              .isVisible="${this.data?.toolbarVisible}"
+            >
+              <button type="button" class="tb-btn-1">Duplicate</button>
+              <button type="button" class="tb-btn-2">Rename</button>
+              <button type="button" class="tb-btn-3">Delete</button>
+            </lit-node-toolbar>
+          `;
+        }
+      }
+      customElements.define(tagName, TestKbdHandoffToolbarNode);
+    }
+
+    const flow = await fixture<LitFlow>(
+      html`<lit-flow show-controls="false" show-minimap="false"></lit-flow>`,
+    );
+    flow.nodeTypes = {custom: tagName};
+    flow.nodes = [
+      {
+        id: 'n1',
+        type: 'custom',
+        position: {x: 100, y: 120},
+        width: 150,
+        height: 60,
+        measured: {width: 150, height: 60},
+        selected: true,
+        data: {label: 'Node 1'},
+      },
+      {
+        id: 'n2',
+        type: 'custom',
+        position: {x: 360, y: 120},
+        width: 150,
+        height: 60,
+        measured: {width: 150, height: 60},
+        selected: false,
+        data: {label: 'Node 2'},
+      },
+    ];
+    flow.edges = [{id: 'e1-2', source: 'n1', target: 'n2'}];
+    await flow.updateComplete;
+
+    const node1 = flow.shadowRoot?.querySelector(
+      '.xyflow__node[data-id="n1"]',
+    ) as HTMLElement;
+    const node2 = flow.shadowRoot?.querySelector(
+      '.xyflow__node[data-id="n2"]',
+    ) as HTMLElement;
+    const toolbarsLayer = flow.shadowRoot?.querySelector(
+      '.xyflow__node-toolbars',
+    ) as HTMLElement;
+    const portals = Array.from(
+      toolbarsLayer.querySelectorAll<LitNodeToolbar>(
+        'lit-node-toolbar[data-portal]',
+      ),
+    );
+    expect(portals).toHaveLength(2);
+    const portal1 = portals[0];
+    await portal1.updateComplete;
+    const btn1 = portal1.querySelector<HTMLButtonElement>('.tb-btn-1')!;
+    const btn2 = portal1.querySelector<HTMLButtonElement>('.tb-btn-2')!;
+    const btn3 = portal1.querySelector<HTMLButtonElement>('.tb-btn-3')!;
+    expect(btn1).not.toBeNull();
+    expect(btn2).not.toBeNull();
+    expect(btn3).not.toBeNull();
+
+    // 1. Tab on focused selected node1 moves focus directly to first portaled toolbar button
+    node1.focus();
+    expect(flow.shadowRoot?.activeElement).toBe(node1);
+    const tabIntoToolbar = new KeyboardEvent('keydown', {
+      key: 'Tab',
+      bubbles: true,
+      cancelable: true,
+      composed: true,
+    });
+    node1.dispatchEvent(tabIntoToolbar);
+    expect(tabIntoToolbar.defaultPrevented).toBe(true);
+    expect(flow.shadowRoot?.activeElement).toBe(btn1);
+
+    // 2. Roving ArrowRight / ArrowLeft wrap across toolbar buttons without moving the node
+    const initialX = flow.nodes[0].position.x;
+    btn1.dispatchEvent(
+      new KeyboardEvent('keydown', {
+        key: 'ArrowRight',
+        bubbles: true,
+        cancelable: true,
+        composed: true,
+      }),
+    );
+    expect(flow.shadowRoot?.activeElement).toBe(btn2);
+    expect(flow.nodes[0].position.x).toBe(initialX);
+
+    btn2.dispatchEvent(
+      new KeyboardEvent('keydown', {
+        key: 'ArrowRight',
+        bubbles: true,
+        cancelable: true,
+        composed: true,
+      }),
+    );
+    expect(flow.shadowRoot?.activeElement).toBe(btn3);
+
+    btn3.dispatchEvent(
+      new KeyboardEvent('keydown', {
+        key: 'ArrowRight',
+        bubbles: true,
+        cancelable: true,
+        composed: true,
+      }),
+    );
+    expect(flow.shadowRoot?.activeElement).toBe(btn1);
+
+    btn1.dispatchEvent(
+      new KeyboardEvent('keydown', {
+        key: 'ArrowLeft',
+        bubbles: true,
+        cancelable: true,
+        composed: true,
+      }),
+    );
+    expect(flow.shadowRoot?.activeElement).toBe(btn3);
+
+    // 3. Escape returns focus to owning node1 without clearing selection
+    btn3.dispatchEvent(
+      new KeyboardEvent('keydown', {
+        key: 'Escape',
+        bubbles: true,
+        cancelable: true,
+        composed: true,
+      }),
+    );
+    expect(flow.shadowRoot?.activeElement).toBe(node1);
+    expect(flow.nodes[0].selected).toBe(true);
+
+    // 4. Shift+Tab from first toolbar button returns focus to owning node1
+    node1.dispatchEvent(
+      new KeyboardEvent('keydown', {
+        key: 'Tab',
+        bubbles: true,
+        cancelable: true,
+        composed: true,
+      }),
+    );
+    expect(flow.shadowRoot?.activeElement).toBe(btn1);
+    btn1.dispatchEvent(
+      new KeyboardEvent('keydown', {
+        key: 'Tab',
+        shiftKey: true,
+        bubbles: true,
+        cancelable: true,
+        composed: true,
+      }),
+    );
+    expect(flow.shadowRoot?.activeElement).toBe(node1);
+
+    // 5. Tab across toolbar buttons and past the last button advances to node2 in .xyflow__nodes
+    node1.dispatchEvent(
+      new KeyboardEvent('keydown', {
+        key: 'Tab',
+        bubbles: true,
+        cancelable: true,
+        composed: true,
+      }),
+    );
+    expect(flow.shadowRoot?.activeElement).toBe(btn1);
+    btn1.dispatchEvent(
+      new KeyboardEvent('keydown', {
+        key: 'Tab',
+        bubbles: true,
+        cancelable: true,
+        composed: true,
+      }),
+    );
+    expect(flow.shadowRoot?.activeElement).toBe(btn2);
+
+    // Dynamically remove btn3 while navigating to verify no focus trap
+    btn3.remove();
+    btn2.dispatchEvent(
+      new KeyboardEvent('keydown', {
+        key: 'Tab',
+        bubbles: true,
+        cancelable: true,
+        composed: true,
+      }),
+    );
+    expect(flow.shadowRoot?.activeElement).toBe(node2);
+
+    // 6. Multi-node toolbar (nodeId array) returns focus to the specific node the user tabbed from
+    const sourceToolbar1 = node1.querySelector(
+      'lit-node-toolbar',
+    ) as LitNodeToolbar;
+    sourceToolbar1.nodeId = ['n1', 'n2'];
+    sourceToolbar1.isVisible = true;
+    await sourceToolbar1.updateComplete;
+    await flow.updateComplete;
+
+    node2.focus();
+    node2.dispatchEvent(
+      new KeyboardEvent('keydown', {
+        key: 'Tab',
+        bubbles: true,
+        cancelable: true,
+        composed: true,
+      }),
+    );
+    expect(flow.shadowRoot?.activeElement).toBe(btn1);
+
+    btn1.dispatchEvent(
+      new KeyboardEvent('keydown', {
+        key: 'Escape',
+        bubbles: true,
+        cancelable: true,
+        composed: true,
+      }),
+    );
+    expect(flow.shadowRoot?.activeElement).toBe(node2);
+
+    // Tabbing past last toolbar button when owned by the last node (node2) advances to the next focusable graph element (edge)
+    node2.dispatchEvent(
+      new KeyboardEvent('keydown', {
+        key: 'Tab',
+        bubbles: true,
+        cancelable: true,
+        composed: true,
+      }),
+    );
+    expect(flow.shadowRoot?.activeElement).toBe(btn1);
+    btn2.focus();
+    btn2.dispatchEvent(
+      new KeyboardEvent('keydown', {
+        key: 'Tab',
+        bubbles: true,
+        cancelable: true,
+        composed: true,
+      }),
+    );
+    const edgeEl = flow.shadowRoot?.querySelector(
+      '.xyflow__edge[tabindex="0"]',
+    );
+    expect(edgeEl).not.toBeNull();
+    expect(flow.shadowRoot?.activeElement).toBe(edgeEl);
   });
 });
 

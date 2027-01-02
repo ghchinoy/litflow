@@ -1607,6 +1607,12 @@
             },
             {
               "kind": "field",
+              "name": "_nodeToolbarFocusController",
+              "privacy": "private",
+              "default": "new NodeToolbarFocusController({ getToolbars: () => this._nodeToolbars, getNodeElement: (nodeId) => this._getNodeElementById(nodeId), getNextFocusableAfterNode: (nodeEl) => this._getNextFocusableAfterNode(nodeEl), })"
+            },
+            {
+              "kind": "field",
               "name": "_resizerSnapshot",
               "type": {
                 "text": "{nodes: NodeBase[]; edges: EdgeBase[]} | null"
@@ -1756,7 +1762,7 @@
               "type": {
                 "text": "number"
               },
-              "default": "10",
+              "default": "12",
               "description": "Hit-target radius in pixels around edge endpoints for initiating edge reconnection.",
               "attribute": "reconnect-radius"
             },
@@ -2255,6 +2261,15 @@
             },
             {
               "kind": "field",
+              "name": "_connectionErrorReannounceTimer",
+              "type": {
+                "text": "ReturnType<\n    typeof setTimeout\n  > | null"
+              },
+              "privacy": "private",
+              "default": "null"
+            },
+            {
+              "kind": "field",
               "name": "_connectionErrorShakeTimer",
               "type": {
                 "text": "ReturnType<typeof setTimeout> | null"
@@ -2423,6 +2438,33 @@
               },
               "privacy": "private",
               "default": "null"
+            },
+            {
+              "kind": "field",
+              "name": "_pendingReconnect",
+              "type": {
+                "text": "{\n    edgeId: string;\n    edge: EdgeBase;\n    handleType: HandleType;\n    fixedNodeId: string;\n    fixedHandleId: string | null;\n    fixedHandleType: HandleType;\n  } | null"
+              },
+              "privacy": "private",
+              "default": "null"
+            },
+            {
+              "kind": "field",
+              "name": "_edgeUpdaterDownPos",
+              "type": {
+                "text": "{x: number; y: number} | null"
+              },
+              "privacy": "private",
+              "default": "null"
+            },
+            {
+              "kind": "field",
+              "name": "_edgeUpdaterDragged",
+              "type": {
+                "text": "boolean"
+              },
+              "privacy": "private",
+              "default": "false"
             },
             {
               "kind": "field",
@@ -4018,6 +4060,62 @@
             },
             {
               "kind": "method",
+              "name": "_getEdgeUpdaterRadius",
+              "privacy": "private",
+              "return": {
+                "type": {
+                  "text": "number"
+                }
+              },
+              "parameters": [
+                {
+                  "name": "zoom",
+                  "optional": true,
+                  "type": {
+                    "text": "number"
+                  }
+                }
+              ]
+            },
+            {
+              "kind": "method",
+              "name": "_syncEdgeUpdaterRadii",
+              "privacy": "private",
+              "parameters": [
+                {
+                  "name": "zoom",
+                  "type": {
+                    "text": "number"
+                  }
+                }
+              ]
+            },
+            {
+              "kind": "method",
+              "name": "_getReconnectAnchorLabel",
+              "privacy": "private",
+              "return": {
+                "type": {
+                  "text": "string"
+                }
+              },
+              "parameters": [
+                {
+                  "name": "edge",
+                  "type": {
+                    "text": "EdgeBase"
+                  }
+                },
+                {
+                  "name": "handleType",
+                  "type": {
+                    "text": "HandleType"
+                  }
+                }
+              ]
+            },
+            {
+              "kind": "method",
               "name": "_syncEdgeElementCache",
               "privacy": "private"
             },
@@ -4747,6 +4845,100 @@
             },
             {
               "kind": "method",
+              "name": "_clearPendingReconnect",
+              "privacy": "private"
+            },
+            {
+              "kind": "method",
+              "name": "_cancelPendingReconnect",
+              "privacy": "private",
+              "parameters": [
+                {
+                  "name": "event",
+                  "optional": true,
+                  "type": {
+                    "text": "Event"
+                  }
+                }
+              ]
+            },
+            {
+              "kind": "method",
+              "name": "_onEdgeReconnectClick",
+              "privacy": "private",
+              "parameters": [
+                {
+                  "name": "event",
+                  "type": {
+                    "text": "MouseEvent"
+                  }
+                },
+                {
+                  "name": "edge",
+                  "type": {
+                    "text": "EdgeBase"
+                  }
+                },
+                {
+                  "name": "handleType",
+                  "type": {
+                    "text": "HandleType"
+                  }
+                }
+              ]
+            },
+            {
+              "kind": "method",
+              "name": "_onEdgeReconnectKeyDown",
+              "privacy": "private",
+              "parameters": [
+                {
+                  "name": "event",
+                  "type": {
+                    "text": "KeyboardEvent"
+                  }
+                },
+                {
+                  "name": "edge",
+                  "type": {
+                    "text": "EdgeBase"
+                  }
+                },
+                {
+                  "name": "handleType",
+                  "type": {
+                    "text": "HandleType"
+                  }
+                }
+              ]
+            },
+            {
+              "kind": "method",
+              "name": "_onEdgeReconnectActivate",
+              "privacy": "private",
+              "parameters": [
+                {
+                  "name": "edge",
+                  "type": {
+                    "text": "EdgeBase"
+                  }
+                },
+                {
+                  "name": "handleType",
+                  "type": {
+                    "text": "HandleType"
+                  }
+                },
+                {
+                  "name": "event",
+                  "type": {
+                    "text": "Event"
+                  }
+                }
+              ]
+            },
+            {
+              "kind": "method",
               "name": "_emitConnectInvalid",
               "privacy": "private",
               "parameters": [
@@ -4811,6 +5003,13 @@
                   "name": "handleType",
                   "type": {
                     "text": "HandleType"
+                  }
+                },
+                {
+                  "name": "rejectedHandleEl",
+                  "optional": true,
+                  "type": {
+                    "text": "HTMLElement | null"
                   }
                 }
               ]
@@ -4945,6 +5144,42 @@
                   "optional": true,
                   "type": {
                     "text": "HTMLElement | null"
+                  }
+                }
+              ]
+            },
+            {
+              "kind": "method",
+              "name": "_getNodeElementById",
+              "privacy": "private",
+              "return": {
+                "type": {
+                  "text": "HTMLElement | null"
+                }
+              },
+              "parameters": [
+                {
+                  "name": "nodeId",
+                  "type": {
+                    "text": "string"
+                  }
+                }
+              ]
+            },
+            {
+              "kind": "method",
+              "name": "_getNextFocusableAfterNode",
+              "privacy": "private",
+              "return": {
+                "type": {
+                  "text": "FocusableElement | null"
+                }
+              },
+              "parameters": [
+                {
+                  "name": "nodeEl",
+                  "type": {
+                    "text": "HTMLElement"
                   }
                 }
               ]
@@ -5758,7 +5993,7 @@
               "type": {
                 "text": "number"
               },
-              "default": "10",
+              "default": "12",
               "description": "Hit-target radius in pixels around edge endpoints for initiating edge reconnection.",
               "fieldName": "reconnectRadius"
             },
@@ -8115,6 +8350,11 @@
               "privacy": "private"
             },
             {
+              "kind": "field",
+              "name": "_boundOnKeyDown",
+              "privacy": "private"
+            },
+            {
               "kind": "method",
               "name": "_projectChildren",
               "privacy": "private"
@@ -8370,12 +8610,26 @@
             },
             {
               "kind": "field",
+              "name": "_pendingFocusRestore",
+              "type": {
+                "text": "boolean"
+              },
+              "privacy": "private",
+              "default": "false"
+            },
+            {
+              "kind": "field",
               "name": "_boundOnDblClick",
               "privacy": "private"
             },
             {
               "kind": "field",
               "name": "_boundOnKeyDown",
+              "privacy": "private"
+            },
+            {
+              "kind": "method",
+              "name": "_restoreNodeFocus",
               "privacy": "private"
             },
             {
@@ -8429,12 +8683,24 @@
             {
               "kind": "method",
               "name": "_commitEdit",
-              "privacy": "private"
+              "privacy": "private",
+              "parameters": [
+                {
+                  "name": "restoreFocus",
+                  "default": "false"
+                }
+              ]
             },
             {
               "kind": "method",
               "name": "_cancelEdit",
-              "privacy": "private"
+              "privacy": "private",
+              "parameters": [
+                {
+                  "name": "restoreFocus",
+                  "default": "true"
+                }
+              ]
             },
             {
               "kind": "method",
@@ -8461,14 +8727,14 @@
             {
               "name": "node-label-commit",
               "type": {
-                "text": "CustomEvent<{nodeId: string, label: string, previousLabel: string}>"
+                "text": "CustomEvent<{nodeId: string, label: string, previousLabel: string, restoreFocus?: boolean}>"
               },
               "description": "Dispatched when an edited node label is committed on Enter or blur."
             },
             {
               "name": "node-label-cancel",
               "type": {
-                "text": "CustomEvent<{nodeId: string}>"
+                "text": "CustomEvent<{nodeId: string, restoreFocus?: boolean}>"
               },
               "description": "Dispatched when inline label editing is canceled via Escape."
             }

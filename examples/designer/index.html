@@ -91,9 +91,14 @@
     }
 
     .pane-collapse-btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      min-width: 24px;
+      min-height: 24px;
       background: transparent;
       color: #475569;
-      border: 1px solid #d4d4d8;
+      border: 1px solid #71717a;
       border-radius: 4px;
       padding: 2px 7px;
       font-size: 12px;
@@ -109,7 +114,7 @@
 
     .inspector-pane .pane-collapse-btn {
       color: #d4d4d8;
-      border-color: #3f3f46;
+      border-color: #8e9099;
     }
 
     .inspector-pane .pane-collapse-btn:hover {
@@ -206,7 +211,7 @@
     .canvas-toolbar button {
       background: #f4f4f5;
       color: #18181b;
-      border: 1px solid #d4d4d8;
+      border: 1px solid #71717a;
       padding: 5px 10px;
       border-radius: 6px;
       cursor: pointer;
@@ -219,7 +224,7 @@
     .canvas-toolbar button[aria-expanded="true"].drawer-toggle,
     .canvas-toolbar button[aria-pressed="true"].mode-toggle {
       background: #e0f2fe;
-      border-color: #7dd3fc;
+      border-color: #0284c7;
       color: #0c4a6e;
     }
 
@@ -249,7 +254,7 @@
     }
 
     .mode-toggle-group button.mode-toggle[aria-pressed="true"] {
-      border-color: #7dd3fc;
+      border-color: #0284c7;
     }
 
     .canvas-toolbar button:disabled {
@@ -264,7 +269,7 @@
     }
 
     .canvas-toolbar button.danger-clear {
-      border-color: #fca5a5;
+      border-color: #dc2626;
       color: #991b1b;
       background: #fef2f2;
     }
@@ -432,7 +437,7 @@
       box-sizing: border-box;
       background: #2d2d30;
       color: #f4f4f5;
-      border: 1px solid #3f3f46;
+      border: 1px solid #8e9099;
       border-radius: 4px;
       padding: 7px 9px;
       font-size: 13px;
@@ -773,7 +778,7 @@
       </div>
     </aside>
 
-    <main class="canvas-pane" aria-label="Graph Canvas">
+    <main id="main-content" tabindex="-1" class="canvas-pane" aria-label="Graph Canvas">
       <lit-flow
         id="flow"
         show-controls
