@@ -24,6 +24,7 @@ export interface FlowState {
   nodeOrigin: NodeOrigin;
   multiSelectionActive: boolean;
   transform: ReturnType<typeof signal<Transform>>;
+  zoomPercent: ReturnType<typeof signal<number>>;
   autoPanOnNodeDrag: boolean;
   nodesDraggable: boolean;
   selectNodesOnDrag: boolean;
@@ -46,6 +47,7 @@ export function createInitialState(): FlowState {
     nodeOrigin: [0, 0],
     multiSelectionActive: false,
     transform: signal([0, 0, 1]),
+    zoomPercent: signal(100),
     autoPanOnNodeDrag: true,
     nodesDraggable: true,
     selectNodesOnDrag: true,
