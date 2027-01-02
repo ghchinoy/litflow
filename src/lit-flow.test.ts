@@ -10626,3 +10626,537 @@ describe('LitFlow node-data-change handling', () => {
     expect(flow.nodes[0].data).toEqual({label: 'Original'});
   });
 });
+
+describe('LitFlow layout batching and geometry caching', () => {
+  test('caches toolbar dimensions and selected node count to avoid forced reflows and O(N) scans during pan', async () => {
+    const tagName = 'test-perf-pan-toolbar-node';
+    if (!customElements.get(tagName)) {
+      class TestPerfPanToolbarNode extends LitElement {
+        static properties = {
+          nodeId: {type: String},
+          selected: {type: Boolean},
+          data: {type: Object},
+        };
+        createRenderRoot() {
+          return this;
+        }
+        nodeId = '';
+        selected = false;
+        data: any = {};
+        render() {
+          return html`
+            <lit-node
+              .nodeId="${this.nodeId}"
+              ?selected="${this.selected}"
+              orientation="vertical"
+              label="${this.data?.label || ''}"
+            ></lit-node>
+            <lit-node-toolbar position="top" align="center" .offset="${10}">
+              <button type="button">Edit</button>
+            </lit-node-toolbar>
+          `;
+        }
+      }
+      customElements.define(tagName, TestPerfPanToolbarNode);
+    }
+
+    const flow = await fixture<LitFlow>(html`<lit-flow></lit-flow>`);
+    (flow as any)._width = 800;
+    (flow as any)._height = 600;
+    flow.nodeTypes = {custom: tagName};
+    flow.nodes = [
+      {
+        id: 'n1',
+        type: 'custom',
+        position: {x: 200, y: 150},
+        width: 150,
+        height: 60,
+        measured: {width: 150, height: 60},
+        selected: true,
+        data: {label: 'Selected'},
+      },
+      {
+        id: 'n2',
+        type: 'custom',
+        position: {x: 420, y: 150},
+        width: 150,
+        height: 60,
+        measured: {width: 150, height: 60},
+        selected: false,
+        data: {label: 'Unselected'},
+      },
+      {
+        id: 'n3',
+        type: 'custom',
+        position: {x: 640, y: 150},
+        width: 150,
+        height: 60,
+        measured: {width: 150, height: 60},
+        selected: true,
+        hidden: true,
+        data: {label: 'Hidden Selected'},
+      },
+    ];
+    await flow.updateComplete;
+
+    const internalNode1 = (flow as any)._state.nodeLookup.get('n1');
+    internalNode1.internals.handleBounds = {
+      source: [
+        {
+          id: null,
+          nodeId: 'n1',
+          type: 'source',
+          position: Position.Bottom,
+          x: 70,
+          y: 55,
+          width: 10,
+          height: 10,
+        },
+      ],
+      target: [
+        {
+          id: null,
+          nodeId: 'n1',
+          type: 'target',
+          position: Position.Top,
+          x: 70,
+          y: -5,
+          width: 10,
+          height: 10,
+        },
+      ],
+    };
+
+    const portal = flow.shadowRoot?.querySelector(
+      '.xyflow__node-toolbars lit-node-toolbar[data-portal]',
+    ) as HTMLElement;
+    const node1El = flow.shadowRoot?.querySelector(
+      '.xyflow__node[data-id="n1"]',
+    ) as HTMLElement;
+    expect(portal).not.toBeNull();
+    expect(portal.style.display).toBe('flex');
+
+    const offsetWidthSpy = vi.spyOn(portal, 'offsetWidth', 'get');
+    const offsetHeightSpy = vi.spyOn(portal, 'offsetHeight', 'get');
+    const filterSpy = vi.spyOn(flow.nodes, 'filter');
+    const querySelectorSpy = vi.spyOn(node1El, 'querySelector');
+
+    // Pan across multiple frames: zero offset reads, zero nodes.filter, zero handle DOM queries
+    flow.viewport = {x: 40, y: 20, zoom: 1.5};
+    flow.viewport = {x: 80, y: 60, zoom: 1};
+
+    expect(offsetWidthSpy).not.toHaveBeenCalled();
+    expect(offsetHeightSpy).not.toHaveBeenCalled();
+    expect(filterSpy).not.toHaveBeenCalled();
+    expect(querySelectorSpy).not.toHaveBeenCalled();
+    expect(portal.style.transform).toBe(
+      getNodeToolbarTransform(
+        {x: 200, y: 150, width: 150, height: 60},
+        {x: 80, y: 60, zoom: 1},
+        Position.Top,
+        10,
+        'center',
+      ),
+    );
+
+    // Cached ResizeObserver portal dimensions drive flip logic without offset reads
+    (flow as any)._portalDimensions.set(portal, {width: 160, height: 90});
+    flow.viewport = {x: 0, y: -80, zoom: 1}; // screenTop = 70 < 90 + 10 -> flips to bottom
+    expect(portal.dataset.position).toBe(Position.Bottom);
+    expect(offsetWidthSpy).not.toHaveBeenCalled();
+    expect(offsetHeightSpy).not.toHaveBeenCalled();
+
+    // Marquee selection updates cached _selectedNodeCount accurately
+    (flow as any)._selectionRect = {x: 0, y: 0, width: 900, height: 500};
+    (flow as any)._performSelection(false);
+    expect((flow as any)._selectedNodeCount).toBe(2);
+    (flow as any)._updateNodeToolbars();
+    expect(portal.style.display).toBe('none');
+
+    // Removing node cleans up cached portal dimensions
+    flow.nodes = flow.nodes.filter((n) => n.id !== 'n1');
+    await flow.updateComplete;
+    expect((flow as any)._portalDimensions.has(portal)).toBe(false);
+  });
+
+  test('recomputes handle bounds arithmetically during resizer drag without forced reflows and syncs on finish', async () => {
+    const tagName = 'test-perf-resizer-node';
+    if (!customElements.get(tagName)) {
+      class TestPerfResizerNode extends LitElement {
+        static properties = {
+          nodeId: {type: String},
+          selected: {type: Boolean},
+        };
+        createRenderRoot() {
+          return this;
+        }
+        nodeId = '';
+        selected = false;
+        render() {
+          return html`
+            <lit-handle
+              type="target"
+              position="top"
+              .nodeId="${this.nodeId}"
+            ></lit-handle>
+            <lit-handle
+              type="source"
+              position="bottom"
+              .nodeId="${this.nodeId}"
+            ></lit-handle>
+            <lit-handle
+              type="target"
+              position="left"
+              handleId="l"
+              .nodeId="${this.nodeId}"
+            ></lit-handle>
+            <lit-handle
+              type="source"
+              position="right"
+              handleId="r"
+              .nodeId="${this.nodeId}"
+            ></lit-handle>
+            <lit-node-toolbar position="top">
+              <button type="button">Resize</button>
+            </lit-node-toolbar>
+          `;
+        }
+      }
+      customElements.define(tagName, TestPerfResizerNode);
+    }
+
+    const flow = await fixture<LitFlow>(html`<lit-flow></lit-flow>`);
+    (flow as any)._width = 800;
+    (flow as any)._height = 600;
+    flow.nodeTypes = {custom: tagName};
+    flow.nodes = [
+      {
+        id: 'n1',
+        type: 'custom',
+        position: {x: 100, y: 100},
+        width: 150,
+        height: 60,
+        measured: {width: 150, height: 60},
+        selected: true,
+        data: {},
+      },
+    ];
+    await flow.updateComplete;
+
+    const nodeEl = flow.shadowRoot?.querySelector(
+      '.xyflow__node[data-id="n1"]',
+    ) as HTMLElement;
+    const portal = flow.shadowRoot?.querySelector(
+      '.xyflow__node-toolbars lit-node-toolbar[data-portal]',
+    ) as HTMLElement;
+    const internalNode = (flow as any)._state.nodeLookup.get('n1');
+
+    internalNode.internals.handleBounds = {
+      target: [
+        {
+          id: null,
+          nodeId: 'n1',
+          type: 'target',
+          position: Position.Top,
+          x: 70,
+          y: -5,
+          width: 10,
+          height: 10,
+        },
+        {
+          id: 'l',
+          nodeId: 'n1',
+          type: 'target',
+          position: Position.Left,
+          x: -5,
+          y: 25,
+          width: 10,
+          height: 10,
+        },
+      ],
+      source: [
+        {
+          id: null,
+          nodeId: 'n1',
+          type: 'source',
+          position: Position.Bottom,
+          x: 70,
+          y: 55,
+          width: 10,
+          height: 10,
+        },
+        {
+          id: 'r',
+          nodeId: 'n1',
+          type: 'source',
+          position: Position.Right,
+          x: 145,
+          y: 25,
+          width: 10,
+          height: 10,
+        },
+      ],
+    };
+
+    const nodeRectSpy = vi
+      .spyOn(nodeEl, 'getBoundingClientRect')
+      .mockReturnValue({
+        left: 100,
+        top: 100,
+        right: 400,
+        bottom: 220,
+        width: 300,
+        height: 120,
+        x: 100,
+        y: 100,
+        toJSON: () => ({}),
+      } as DOMRect);
+    const offsetWidthSpy = vi.spyOn(portal, 'offsetWidth', 'get');
+    const offsetHeightSpy = vi.spyOn(portal, 'offsetHeight', 'get');
+    const filterSpy = vi.spyOn(flow.nodes, 'filter');
+
+    // Active resizer drag frames: zero getBoundingClientRect / offset reads / filter scans
+    (flow as any)._applyResizerChange('n1', {width: 225, height: 90}, []);
+    (flow as any)._applyResizerChange('n1', {width: 300, height: 120}, []);
+
+    expect(nodeRectSpy).not.toHaveBeenCalled();
+    expect(offsetWidthSpy).not.toHaveBeenCalled();
+    expect(offsetHeightSpy).not.toHaveBeenCalled();
+    expect(filterSpy).not.toHaveBeenCalled();
+
+    // Verify exact arithmetic handle positions at 300x120
+    const hb = internalNode.internals.handleBounds;
+    expect(hb.target[0]).toMatchObject({
+      position: Position.Top,
+      x: 145,
+      y: -5,
+    });
+    expect(hb.target[1]).toMatchObject({
+      position: Position.Left,
+      x: -5,
+      y: 55,
+    });
+    expect(hb.source[0]).toMatchObject({
+      position: Position.Bottom,
+      x: 145,
+      y: 115,
+    });
+    expect(hb.source[1]).toMatchObject({
+      position: Position.Right,
+      x: 295,
+      y: 55,
+    });
+
+    // Finish resizer change syncs exact DOM bounds once
+    (flow as any)._finishResizerChange('n1', {
+      x: 100,
+      y: 100,
+      width: 300,
+      height: 120,
+    });
+    expect(nodeRectSpy).toHaveBeenCalledTimes(1);
+
+    // Fallback when resized before initial handle measurement: measures once, then arithmetic
+    internalNode.internals.handleBounds = undefined;
+    nodeRectSpy.mockClear();
+    (flow as any)._applyResizerChange('n1', {width: 320, height: 130}, []);
+    expect(nodeRectSpy).toHaveBeenCalledTimes(1);
+    expect(internalNode.internals.handleBounds).toBeDefined();
+
+    (flow as any)._applyResizerChange('n1', {width: 340, height: 140}, []);
+    expect(nodeRectSpy).toHaveBeenCalledTimes(1);
+  });
+
+  test('runs toolbar update once per pointermove during legacy resize without forced reflows', async () => {
+    const tagName = 'test-perf-legacy-resize-node';
+    if (!customElements.get(tagName)) {
+      class TestPerfLegacyResizeNode extends LitElement {
+        static properties = {
+          nodeId: {type: String},
+          selected: {type: Boolean},
+        };
+        createRenderRoot() {
+          return this;
+        }
+        nodeId = '';
+        selected = false;
+        render() {
+          return html`
+            <lit-node
+              .nodeId="${this.nodeId}"
+              ?selected="${this.selected}"
+              label="Resizable"
+            ></lit-node>
+            <lit-node-toolbar position="top">
+              <button type="button">Action</button>
+            </lit-node-toolbar>
+          `;
+        }
+      }
+      customElements.define(tagName, TestPerfLegacyResizeNode);
+    }
+
+    const flow = await fixture<LitFlow>(html`<lit-flow></lit-flow>`);
+    (flow as any)._width = 800;
+    (flow as any)._height = 600;
+    flow.nodeTypes = {custom: tagName};
+    flow.nodes = [
+      {
+        id: 'n1',
+        type: 'custom',
+        position: {x: 120, y: 120},
+        width: 150,
+        height: 60,
+        measured: {width: 150, height: 60},
+        selected: true,
+        data: {},
+      },
+    ];
+    await flow.updateComplete;
+
+    const nodeEl = flow.shadowRoot?.querySelector(
+      '.xyflow__node[data-id="n1"]',
+    ) as LitElement;
+    await nodeEl.updateComplete;
+    const innerLitNode = nodeEl.querySelector('lit-node') as LitElement;
+    await innerLitNode.updateComplete;
+    const portal = flow.shadowRoot?.querySelector(
+      '.xyflow__node-toolbars lit-node-toolbar[data-portal]',
+    ) as HTMLElement;
+    const internalNode = (flow as any)._state.nodeLookup.get('n1');
+    internalNode.internals.handleBounds = {
+      source: [
+        {
+          id: null,
+          nodeId: 'n1',
+          type: 'source',
+          position: Position.Bottom,
+          x: 70,
+          y: 55,
+          width: 10,
+          height: 10,
+        },
+      ],
+      target: [
+        {
+          id: null,
+          nodeId: 'n1',
+          type: 'target',
+          position: Position.Top,
+          x: 70,
+          y: -5,
+          width: 10,
+          height: 10,
+        },
+      ],
+    };
+
+    const nodeRectSpy = vi
+      .spyOn(nodeEl, 'getBoundingClientRect')
+      .mockReturnValue({
+        left: 120,
+        top: 120,
+        right: 320,
+        bottom: 220,
+        width: 200,
+        height: 100,
+        x: 120,
+        y: 120,
+        toJSON: () => ({}),
+      } as DOMRect);
+    const offsetWidthSpy = vi.spyOn(portal, 'offsetWidth', 'get');
+    const offsetHeightSpy = vi.spyOn(portal, 'offsetHeight', 'get');
+    const filterSpy = vi.spyOn(flow.nodes, 'filter');
+    const toolbarUpdateSpy = vi.spyOn(flow as any, '_updateNodeToolbars');
+
+    (flow as any)._onNodeResizeStart(
+      new CustomEvent('node-resize-start', {
+        detail: {nodeId: 'n1', event: {clientX: 100, clientY: 100}},
+      }),
+    );
+
+    window.dispatchEvent(
+      new Event('pointermove', {bubbles: true}) as PointerEvent,
+    );
+    const move1 = new MouseEvent('pointermove', {clientX: 130, clientY: 120});
+    const move2 = new MouseEvent('pointermove', {clientX: 150, clientY: 140});
+    toolbarUpdateSpy.mockClear();
+    window.dispatchEvent(move1);
+    window.dispatchEvent(move2);
+
+    // Exactly 1 toolbar update per pointermove (no duplicate pass)
+    expect(toolbarUpdateSpy).toHaveBeenCalledTimes(2);
+    expect(nodeRectSpy).not.toHaveBeenCalled();
+    expect(offsetWidthSpy).not.toHaveBeenCalled();
+    expect(offsetHeightSpy).not.toHaveBeenCalled();
+    expect(filterSpy).not.toHaveBeenCalled();
+
+    // Pointer end runs final handle DOM measurement
+    window.dispatchEvent(new MouseEvent('pointerup'));
+    expect(nodeRectSpy).toHaveBeenCalledTimes(1);
+  });
+
+  test('_batchUpdateNodeDimensions reads getBoundingClientRect once per node element', async () => {
+    const flow = await fixture<LitFlow>(html`<lit-flow></lit-flow>`);
+    flow.nodes = [
+      {
+        id: 'n1',
+        position: {x: 10, y: 20},
+        data: {label: 'Measured'},
+      },
+    ];
+    await flow.updateComplete;
+
+    const nodeEl = flow.shadowRoot?.querySelector(
+      '.xyflow__node[data-id="n1"]',
+    ) as LitElement;
+    await nodeEl.updateComplete;
+    const handles = Array.from(
+      nodeEl.querySelectorAll('lit-handle'),
+    ) as LitElement[];
+    expect(handles.length).toBe(2);
+    await Promise.all(handles.map((h) => h.updateComplete));
+
+    const makeRect = (
+      left: number,
+      top: number,
+      width: number,
+      height: number,
+    ): DOMRect =>
+      ({
+        left,
+        top,
+        right: left + width,
+        bottom: top + height,
+        width,
+        height,
+        x: left,
+        y: top,
+        toJSON: () => ({}),
+      }) as DOMRect;
+
+    const nodeRectSpy = vi
+      .spyOn(nodeEl, 'getBoundingClientRect')
+      .mockReturnValue(makeRect(10, 20, 180, 60));
+
+    const handleDotSpies = handles.map((h, i) => {
+      const dot = h.querySelector('.lit-flow__handle-dot') as HTMLElement;
+      return vi
+        .spyOn(dot, 'getBoundingClientRect')
+        .mockReturnValue(makeRect(10 + i * 175, 45, 10, 10));
+    });
+
+    await (flow as any)._batchUpdateNodeDimensions([{id: 'n1', el: nodeEl}]);
+
+    // 1 call on nodeEl + 1 call per handle dot = 3 total (down from 4)
+    expect(nodeRectSpy).toHaveBeenCalledTimes(1);
+    for (const spy of handleDotSpies) {
+      expect(spy).toHaveBeenCalledTimes(1);
+    }
+
+    const internalNode = (flow as any)._state.nodeLookup.get('n1');
+    expect(internalNode.measured).toEqual({width: 180, height: 60});
+    expect(internalNode.internals.handleBounds.target).toHaveLength(1);
+    expect(internalNode.internals.handleBounds.source).toHaveLength(1);
+  });
+});

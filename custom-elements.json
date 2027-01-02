@@ -1586,6 +1586,27 @@
             },
             {
               "kind": "field",
+              "name": "_toolbarPortals",
+              "privacy": "private",
+              "default": "new Map<LitNodeToolbar, HTMLElement>()"
+            },
+            {
+              "kind": "field",
+              "name": "_portalDimensions",
+              "privacy": "private",
+              "default": "new Map< HTMLElement, {width: number; height: number} >()"
+            },
+            {
+              "kind": "field",
+              "name": "_selectedNodeCount",
+              "type": {
+                "text": "number"
+              },
+              "privacy": "private",
+              "default": "0"
+            },
+            {
+              "kind": "field",
               "name": "_resizerSnapshot",
               "type": {
                 "text": "{nodes: NodeBase[]; edges: EdgeBase[]} | null"
@@ -2684,6 +2705,13 @@
                   "name": "zoom",
                   "type": {
                     "text": "number"
+                  }
+                },
+                {
+                  "name": "existingNodeRect",
+                  "optional": true,
+                  "type": {
+                    "text": "DOMRect"
                   }
                 }
               ]
@@ -4802,6 +4830,54 @@
             },
             {
               "kind": "method",
+              "name": "_updateHandleBoundsForResize",
+              "privacy": "private",
+              "parameters": [
+                {
+                  "name": "node",
+                  "type": {
+                    "text": "InternalNodeBase"
+                  }
+                },
+                {
+                  "name": "prevWidth",
+                  "type": {
+                    "text": "number"
+                  }
+                },
+                {
+                  "name": "prevHeight",
+                  "type": {
+                    "text": "number"
+                  }
+                },
+                {
+                  "name": "newWidth",
+                  "type": {
+                    "text": "number"
+                  }
+                },
+                {
+                  "name": "newHeight",
+                  "type": {
+                    "text": "number"
+                  }
+                },
+                {
+                  "name": "domEl",
+                  "optional": true,
+                  "type": {
+                    "text": "HTMLElement"
+                  }
+                },
+                {
+                  "name": "zoom",
+                  "default": "1"
+                }
+              ]
+            },
+            {
+              "kind": "method",
               "name": "_applyNodeResizeDimensions",
               "privacy": "private",
               "return": {
@@ -4826,6 +4902,49 @@
                   "name": "rawHeight",
                   "type": {
                     "text": "number"
+                  }
+                },
+                {
+                  "name": "skipToolbarUpdate",
+                  "default": "false"
+                }
+              ]
+            },
+            {
+              "kind": "method",
+              "name": "_observeToolbarPortal",
+              "privacy": "private",
+              "parameters": [
+                {
+                  "name": "toolbar",
+                  "type": {
+                    "text": "LitNodeToolbar"
+                  }
+                },
+                {
+                  "name": "portal",
+                  "type": {
+                    "text": "HTMLElement"
+                  }
+                }
+              ]
+            },
+            {
+              "kind": "method",
+              "name": "_cleanupToolbarPortal",
+              "privacy": "private",
+              "parameters": [
+                {
+                  "name": "toolbar",
+                  "type": {
+                    "text": "LitNodeToolbar"
+                  }
+                },
+                {
+                  "name": "portal",
+                  "optional": true,
+                  "type": {
+                    "text": "HTMLElement | null"
                   }
                 }
               ]
