@@ -16,6 +16,8 @@ export * from './changes';
 export * from './diagnostics';
 export * from './utils';
 export * from './theme';
+export * from './controllers/flow-history-controller';
+export * from './controllers/flow-clipboard-controller';
 export {
   Position,
   ConnectionMode,

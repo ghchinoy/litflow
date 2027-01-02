@@ -2608,6 +2608,38 @@ export class LitFlow extends SignalLitElement {
     );
   }
 
+  /**
+   * Selects all visible (non-hidden) nodes and edges, emitting `nodes-change`,
+   * `edges-change`, and `selection-change` events and announcing the selection.
+   */
+  selectAll() {
+    const nodeChanges: NodeChange[] = [];
+    for (const node of this.nodes) {
+      if (!node.hidden && !node.selected) {
+        nodeChanges.push({id: node.id, type: 'select', selected: true});
+      }
+    }
+
+    const edgeChanges: EdgeChange[] = [];
+    for (const edge of this.edges) {
+      if (!edge.hidden && !edge.selected) {
+        edgeChanges.push({id: edge.id, type: 'select', selected: true});
+      }
+    }
+
+    if (nodeChanges.length > 0) {
+      this.nodes = applyNodeChanges(nodeChanges, this.nodes);
+      this._emitChanges('nodes-change', nodeChanges);
+    }
+
+    if (edgeChanges.length > 0) {
+      this.edges = applyEdgeChanges(edgeChanges, this.edges);
+      this._emitChanges('edges-change', edgeChanges);
+    }
+
+    this._notifySelectionChange();
+  }
+
   private _emitChanges(eventName: 'nodes-change', changes: NodeChange[]): void;
   private _emitChanges(eventName: 'edges-change', changes: EdgeChange[]): void;
   private _emitChanges(
@@ -4673,6 +4705,24 @@ export class LitFlow extends SignalLitElement {
             },
             unselectNodesAndEdges: () => {},
           }),
+          onDragStart: (event, _dragItems, node, nodes) => {
+            this.dispatchEvent(
+              new CustomEvent('node-drag-start', {
+                detail: {event, node, nodes},
+                bubbles: true,
+                composed: true,
+              }),
+            );
+          },
+          onDragStop: (event, _dragItems, node, nodes) => {
+            this.dispatchEvent(
+              new CustomEvent('node-drag-stop', {
+                detail: {event, node, nodes},
+                bubbles: true,
+                composed: true,
+              }),
+            );
+          },
         });
         this._drags.set(id, dragInstance);
         dragInstance.update({
@@ -8029,6 +8079,11 @@ export class LitFlow extends SignalLitElement {
     const hasMod = e.metaKey || e.ctrlKey;
     const lowerKey = e.key.toLowerCase();
     if (hasMod && !e.altKey) {
+      if (lowerKey === 'a' && !e.shiftKey) {
+        e.preventDefault();
+        this.selectAll();
+        return;
+      }
       if (lowerKey === 'z' && !e.shiftKey) {
         if (!this.disableHistory) {
           e.preventDefault();
