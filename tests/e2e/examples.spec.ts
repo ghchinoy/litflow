@@ -2059,7 +2059,9 @@ test.describe('Deep behavioral & regression tests', () => {
       const delBtn = Array.from(
         sr.querySelectorAll<HTMLButtonElement>('lit-node-toolbar button'),
       ).find((b) => b.textContent?.trim().includes('Delete'))!;
-      const nodeEl = delBtn.closest<HTMLElement>('.xyflow__node')!;
+      const nodeEl = sr.querySelector<HTMLElement>(
+        '.xyflow__node[data-id="t1"]',
+      )!;
       return {
         btnTopRelative: delBtn.getBoundingClientRect().top - rr.top,
         nodeTopRelative: nodeEl.getBoundingClientRect().top - rr.top,
