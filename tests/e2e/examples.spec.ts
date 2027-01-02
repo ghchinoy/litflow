@@ -821,7 +821,9 @@ test.describe('Deep behavioral & regression tests', () => {
           'lit-schema-node .node-container',
         ) as HTMLElement;
         const toolbar = document.querySelector('.toolbar') as HTMLElement;
-        const backLink = document.querySelector('.back-link') as HTMLElement;
+        const toolbarLabel = document.querySelector(
+          '.toolbar .toolbar-label',
+        ) as HTMLElement;
         const activeBtn = document.querySelector(
           '.toolbar button.active',
         ) as HTMLElement;
@@ -838,7 +840,7 @@ test.describe('Deep behavioral & regression tests', () => {
           nodeBg: getComputedStyle(node).backgroundColor,
           schemaBg: getComputedStyle(schemaBox).backgroundColor,
           toolbarBg: getComputedStyle(toolbar).backgroundColor,
-          linkColor: getComputedStyle(backLink).color,
+          linkColor: getComputedStyle(toolbarLabel).color,
           activeBtnBg: getComputedStyle(activeBtn).backgroundColor,
           activeBtnColor: getComputedStyle(activeBtn).color,
           inactiveBtnBg: getComputedStyle(inactiveBtn).backgroundColor,
@@ -2777,95 +2779,6 @@ test.describe('Deep behavioral & regression tests', () => {
     assertClean();
   });
 
-  test('examples/index.html renders categorized gallery with search, filter chips, and accessible empty state', async ({
-    page,
-  }) => {
-    const assertClean = attachInvariants(page);
-    await page.goto('/examples/index.html');
-
-    // All 5 category sections from docs/src/examples/index.md are present
-    const categoryHeadings = await page
-      .locator('.category-section h2')
-      .allTextContents();
-    expect(categoryHeadings).toEqual([
-      'Basic Features',
-      'Automatic Layout & Focus',
-      'Customization',
-      'Advanced Patterns',
-      'Tools & Editors',
-    ]);
-
-    // All 26 demo cards are visible initially
-    await expect(page.locator('.demo-card:visible')).toHaveCount(26);
-    await expect(page.locator('#results-status')).toContainText(
-      'Showing 26 of 26 examples',
-    );
-
-    // Flagship demos are linked with preserved relative hrefs
-    await expect(
-      page.locator('a.demo-card-link[href="designer/index.html"]'),
-    ).toBeVisible();
-    await expect(
-      page.locator('a.demo-card-link[href="auto-layout/index.html"]'),
-    ).toBeVisible();
-    await expect(
-      page.locator('a.demo-card-link[href="theming/index.html"]'),
-    ).toBeVisible();
-
-    // Category filter chip toggles aria-pressed and filters cards
-    const toolsChip = page.locator(
-      '.filter-chip[data-category="tools-editors"]',
-    );
-    const allChip = page.locator('.filter-chip[data-category="all"]');
-    await expect(allChip).toHaveAttribute('aria-pressed', 'true');
-    await expect(toolsChip).toHaveAttribute('aria-pressed', 'false');
-
-    await toolsChip.focus();
-    await page.keyboard.press('Enter');
-    await expect(toolsChip).toHaveAttribute('aria-pressed', 'true');
-    await expect(allChip).toHaveAttribute('aria-pressed', 'false');
-    await expect(page.locator('.demo-card:visible')).toHaveCount(3);
-    await expect(
-      page.locator('a.demo-card-link[href="designer/index.html"]'),
-    ).toBeVisible();
-
-    // Reset back to All
-    await allChip.click();
-    await expect(page.locator('.demo-card:visible')).toHaveCount(26);
-
-    // Live search locates flagship demos
-    const searchInput = page.getByLabel('Search examples');
-    await searchInput.fill('Theming');
-    await expect(page.locator('.demo-card:visible')).toHaveCount(1);
-    await expect(
-      page.locator('a.demo-card-link[href="theming/index.html"]'),
-    ).toBeVisible();
-
-    await searchInput.fill('Auto-Layout');
-    await expect(page.locator('.demo-card:visible')).toHaveCount(2);
-    await expect(
-      page.locator('a.demo-card-link[href="auto-layout/index.html"]'),
-    ).toBeVisible();
-
-    // Non-matching search shows accessible empty state and reset button restores all cards
-    await searchInput.fill('nonexistent-demo-xyz');
-    await expect(page.locator('.demo-card:visible')).toHaveCount(0);
-    await expect(page.locator('#empty-state')).toBeVisible();
-    await expect(page.locator('#empty-state')).toContainText(
-      'nonexistent-demo-xyz',
-    );
-
-    await page.locator('#reset-filters').click();
-    await expect(page.locator('#empty-state')).toBeHidden();
-    await expect(page.locator('.demo-card:visible')).toHaveCount(26);
-
-    // Run axe-core WCAG 2.2 AA check on gallery page
-    const axeResults = await new AxeBuilder({page}).analyze();
-    expect(axeResults.violations).toEqual([]);
-
-    assertClean();
-  });
-
   test('shared responsive stylesheet fixes mobile 390x844 layout across validation, drag-and-drop, overview, dynamic-interactivity, and authority-multigraph', async ({
     page,
   }) => {
@@ -2963,11 +2876,13 @@ test.describe('Deep behavioral & regression tests', () => {
     expect(dynMetrics.flow.height).toBeGreaterThanOrEqual(380);
 
     const toolbarItems = await page.evaluate(() => {
-      const els = Array.from(
-        document.querySelectorAll<HTMLElement>(
-          '.toolbar .back-link, .toolbar button',
-        ),
+      const shell = document.querySelector('litflow-example-shell');
+      const backLink =
+        shell?.shadowRoot?.querySelector<HTMLElement>('.back-link');
+      const buttons = Array.from(
+        document.querySelectorAll<HTMLElement>('.toolbar button'),
       );
+      const els = backLink ? [backLink, ...buttons] : buttons;
       return els.map((el) => {
         const r = el.getBoundingClientRect();
         return {
@@ -3011,6 +2926,276 @@ test.describe('Deep behavioral & regression tests', () => {
     });
     expect(legendInfo.items).toHaveLength(5);
     expect(rectsIntersect(legendInfo.rect, authMetrics.controls!)).toBe(false);
+
+    assertClean();
+  });
+
+  test('shared litflow-example-shell renders nav, h1, switcher, source link, and favicon across all examples', async ({
+    page,
+  }) => {
+    const assertClean = attachInvariants(page);
+    await page.setViewportSize({width: 1280, height: 800});
+
+    const allExamplePages = [
+      ...ALL_EXAMPLES.map((e) => ({name: e.name, path: e.path})),
+      {
+        name: 'causal-encryption',
+        path: '/examples/causal-encryption/index.html',
+      },
+    ];
+
+    for (const example of allExamplePages) {
+      await page.goto(example.path);
+      await page.waitForSelector('litflow-example-shell');
+
+      const expectedRelPath = example.path.replace(/^\/examples\//, '');
+      const info = await page.evaluate(() => {
+        const shell = document.querySelector('litflow-example-shell');
+        const sr = shell?.shadowRoot;
+        const navs = [
+          ...document.querySelectorAll('nav'),
+          ...(sr ? sr.querySelectorAll('nav') : []),
+        ];
+        const lightH1s = Array.from(document.querySelectorAll('h1'));
+        const shadowH1s = sr ? Array.from(sr.querySelectorAll('h1')) : [];
+        const titleSlot =
+          sr?.querySelector<HTMLSlotElement>('slot[name="title"]');
+        const slottedH1s = titleSlot
+          ? titleSlot.assignedElements().filter((el) => el.tagName === 'H1')
+          : [];
+        const effectiveH1Count =
+          slottedH1s.length > 0
+            ? lightH1s.length
+            : lightH1s.length + shadowH1s.length;
+
+        const backLink = sr?.querySelector<HTMLAnchorElement>('.back-link');
+        const prevLink = sr?.querySelector<HTMLAnchorElement>('.prev-link');
+        const nextLink = sr?.querySelector<HTMLAnchorElement>('.next-link');
+        const select = sr?.querySelector<HTMLSelectElement>('.example-select');
+        const sourceLink = sr?.querySelector<HTMLAnchorElement>('.source-link');
+        const favicon =
+          document.querySelector<HTMLLinkElement>('link[rel="icon"]');
+
+        return {
+          navCount: navs.length,
+          effectiveH1Count,
+          backHref: backLink?.getAttribute('href') ?? null,
+          prevHref: prevLink?.getAttribute('href') ?? null,
+          nextHref: nextLink?.getAttribute('href') ?? null,
+          optionCount: select ? select.options.length : 0,
+          selectedValue: select ? select.value : null,
+          sourceHref: sourceLink?.getAttribute('href') ?? null,
+          sourceTarget: sourceLink?.getAttribute('target') ?? null,
+          faviconHref: favicon?.getAttribute('href') ?? null,
+          shellHeight: shell
+            ? Math.round(shell.getBoundingClientRect().height)
+            : 0,
+        };
+      });
+
+      expect(info.navCount, `${example.name} nav landmark count`).toBe(1);
+      expect(info.effectiveH1Count, `${example.name} h1 count`).toBe(1);
+      expect(info.backHref, `${example.name} back link`).toBe('../index.html');
+      expect(info.optionCount, `${example.name} switcher options`).toBe(
+        allExamplePages.length,
+      );
+      expect(info.selectedValue, `${example.name} selected route`).toBe(
+        `../${expectedRelPath}`,
+      );
+      expect(info.prevHref, `${example.name} prev link`).toBeTruthy();
+      expect(info.nextHref, `${example.name} next link`).toBeTruthy();
+      expect(info.sourceHref, `${example.name} GitHub source link`).toBe(
+        `https://github.com/ghchinoy/litflow/blob/main/examples/${expectedRelPath}`,
+      );
+      expect(info.sourceTarget, `${example.name} source link target`).toBe(
+        '_blank',
+      );
+      expect(info.faviconHref, `${example.name} favicon`).toBe(
+        '../shared/favicon.svg',
+      );
+    }
+
+    // Verify compact desktop shell height (44-48px) on basic & designer
+    await page.goto('/examples/basic/index.html');
+    const basicShellHeight = await page.evaluate(() =>
+      Math.round(
+        document.querySelector('litflow-example-shell')!.getBoundingClientRect()
+          .height,
+      ),
+    );
+    expect(basicShellHeight).toBeGreaterThanOrEqual(44);
+    expect(basicShellHeight).toBeLessThanOrEqual(48);
+
+    // Verify keyboard tab navigation through back link, prev, switcher, next, and source link
+    await page.locator('litflow-example-shell').locator('.back-link').focus();
+    const tabOrder: string[] = [];
+    for (let i = 0; i < 5; i++) {
+      const cls = await page.evaluate(() => {
+        const sr = document.querySelector('litflow-example-shell')?.shadowRoot;
+        return (sr?.activeElement as HTMLElement | null)?.className ?? '';
+      });
+      tabOrder.push(cls);
+      await page.keyboard.press('Tab');
+    }
+    expect(tabOrder).toEqual([
+      'back-link',
+      'nav-btn prev-link',
+      'example-select',
+      'nav-btn next-link',
+      'source-link',
+    ]);
+
+    // Verify mobile 390px layout has zero horizontal overflow
+    await page.setViewportSize({width: 390, height: 844});
+    await page.goto('/examples/basic/index.html');
+    await page.waitForTimeout(200);
+    const mobileOverflow = await page.evaluate(() => ({
+      scrollWidth: document.documentElement.scrollWidth,
+      clientWidth: document.documentElement.clientWidth,
+    }));
+    expect(mobileOverflow.scrollWidth).toBeLessThanOrEqual(
+      mobileOverflow.clientWidth + 1,
+    );
+
+    // Verify designer standalone keeps all 3 panes and bottom status bar unclipped
+    await page.setViewportSize({width: 1280, height: 800});
+    await page.goto('/examples/designer/index.html');
+    await page.waitForTimeout(300);
+    const designerRects = await page.evaluate(() => {
+      const shell = document
+        .querySelector('litflow-example-shell')!
+        .getBoundingClientRect();
+      const palette = document
+        .getElementById('palette-pane')!
+        .getBoundingClientRect();
+      const canvas = document
+        .querySelector('.canvas-pane')!
+        .getBoundingClientRect();
+      const inspector = document
+        .getElementById('inspector-pane')!
+        .getBoundingClientRect();
+      const status = document
+        .querySelector('.status-bar')!
+        .getBoundingClientRect();
+      return {
+        shellHeight: Math.round(shell.height),
+        paletteTop: Math.round(palette.top),
+        canvasWidth: Math.round(canvas.width),
+        inspectorWidth: Math.round(inspector.width),
+        statusBottom: Math.round(status.bottom),
+      };
+    });
+    expect(designerRects.shellHeight).toBeGreaterThanOrEqual(44);
+    expect(designerRects.shellHeight).toBeLessThanOrEqual(48);
+    expect(designerRects.paletteTop).toBeGreaterThanOrEqual(44);
+    expect(designerRects.canvasWidth).toBeGreaterThan(400);
+    expect(designerRects.inspectorWidth).toBeGreaterThan(300);
+    expect(designerRects.statusBottom).toBeLessThanOrEqual(800);
+
+    assertClean();
+  });
+
+  test('examples gallery renders all manifest cards with working filters, search, and responsive layout', async ({
+    page,
+  }) => {
+    const assertClean = attachInvariants(page);
+
+    // Desktop viewport (1280px)
+    await page.setViewportSize({width: 1280, height: 800});
+    await page.goto('/examples/index.html');
+
+    const cards = page.locator('#examples-grid .example-card');
+    await expect(cards).toHaveCount(27);
+    await expect(page.locator('#examples-status')).toContainText(
+      'Showing 27 of 27 examples',
+    );
+    await expect(
+      page.locator('a.example-card-link[href="designer/index.html"]'),
+    ).toBeVisible();
+    await expect(
+      page.locator('a.example-card-link[href="auto-layout/index.html"]'),
+    ).toBeVisible();
+    await expect(
+      page.locator('a.example-card-link[href="theming/index.html"]'),
+    ).toBeVisible();
+    await expect(
+      page.locator('a.example-card-link[href="keyhive-inspector/index.html"]'),
+    ).toBeVisible();
+    await expect(
+      page.locator('a.example-card-link[href="designer/resizer.html"]'),
+    ).toBeVisible();
+
+    // No horizontal overflow at 1280px
+    const desktopOverflow = await page.evaluate(
+      () =>
+        document.documentElement.scrollWidth -
+        document.documentElement.clientWidth,
+    );
+    expect(desktopOverflow).toBeLessThanOrEqual(1);
+
+    // Category filter via keyboard activation toggles aria-pressed and filters cards
+    const allChip = page.locator('button[data-category="all"]');
+    const toolsChip = page.locator('button[data-category="Tools & Editors"]');
+    await expect(allChip).toHaveAttribute('aria-pressed', 'true');
+    await expect(toolsChip).toHaveAttribute('aria-pressed', 'false');
+    await toolsChip.focus();
+    await page.keyboard.press('Enter');
+    await expect(toolsChip).toHaveAttribute('aria-pressed', 'true');
+    await expect(allChip).toHaveAttribute('aria-pressed', 'false');
+    await expect(
+      page.locator('#examples-grid .example-card:not([hidden])'),
+    ).toHaveCount(4);
+    await expect(page.locator('#examples-status')).toContainText(
+      'Showing 4 of 27 examples',
+    );
+
+    // Combine with difficulty filter
+    await page.locator('button[data-difficulty="intermediate"]').click();
+    await expect(
+      page.locator('#examples-grid .example-card:not([hidden])'),
+    ).toHaveCount(2);
+    await expect(
+      page.locator('a.example-card-link[href="designer/resizer.html"]'),
+    ).toBeVisible();
+    await expect(
+      page.locator('a.example-card-link[href="gemini-workflow/index.html"]'),
+    ).toBeVisible();
+
+    // Reset filters
+    await page.locator('#examples-reset-inline').click();
+    await expect(
+      page.locator('#examples-grid .example-card:not([hidden])'),
+    ).toHaveCount(27);
+
+    // Search filter
+    await page.locator('#examples-search').fill('hover inspector');
+    await expect(
+      page.locator('#examples-grid .example-card:not([hidden])'),
+    ).toHaveCount(1);
+    await expect(
+      page.locator('a.example-card-link[href="keyhive-inspector/index.html"]'),
+    ).toBeVisible();
+
+    // Empty state
+    await page.locator('#examples-search').fill('nonexistent-xyz-term');
+    await expect(page.locator('#examples-empty')).toBeVisible();
+    await page.locator('#examples-reset-empty').click();
+    await expect(
+      page.locator('#examples-grid .example-card:not([hidden])'),
+    ).toHaveCount(27);
+
+    // Run axe-core WCAG 2.2 AA check on gallery page
+    const axeResults = await new AxeBuilder({page}).analyze();
+    expect(axeResults.violations).toEqual([]);
+
+    // Mobile viewport (390px) — zero horizontal overflow
+    await page.setViewportSize({width: 390, height: 844});
+    const mobileOverflow = await page.evaluate(
+      () =>
+        document.documentElement.scrollWidth -
+        document.documentElement.clientWidth,
+    );
+    expect(mobileOverflow).toBeLessThanOrEqual(1);
 
     assertClean();
   });

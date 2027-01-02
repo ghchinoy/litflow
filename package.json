@@ -1,6 +1,6 @@
 {
   "name": "@ghchinoy/litflow",
-  "version": "0.14.0",
+  "version": "0.15.0",
   "description": "xyflow core integrated with Lit WebComponents",
   "homepage": "https://litflow.dev",
   "license": "MIT",
@@ -34,6 +34,7 @@
     "./dist/litflow.js",
     "./dist/src-*.js",
     "./dist/lit-handle-*.js",
+    "./dist/gemini-*.js",
     "./dist/all.js",
     "./dist/sidebar.js",
     "./dist/node-toolbar.js",

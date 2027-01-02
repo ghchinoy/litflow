@@ -1712,13 +1712,18 @@ export class LitFlow extends SignalLitElement {
         if (activeSignal.aborted) {
           return nodesToLayout as LayoutNode[];
         }
+
+        const parentByTarget = new Map<string, string | undefined>();
+        for (const edge of edgesToLayout) {
+          if (!parentByTarget.has(edge.target)) {
+            parentByTarget.set(edge.target, edge.source);
+          }
+        }
+
         const stratifier = d3h
           .stratify()
           .id((d: any) => d.id)
-          .parentId((d: any) => {
-            const edge = edgesToLayout.find((e) => e.target === d.id);
-            return edge ? edge.source : undefined;
-          });
+          .parentId((d: any) => parentByTarget.get(d.id));
 
         const root = stratifier(nodesToLayout);
 

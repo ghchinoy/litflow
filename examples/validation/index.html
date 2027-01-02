@@ -4,51 +4,25 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>Connection Validation & Snap-to-Grid - LitFlow</title>
+    <link rel="icon" href="../shared/favicon.svg" type="image/svg+xml" />
+    <link rel="stylesheet" href="../shared/example-base.css" />
     <style>
-      body, html {
-        margin: 0;
-        padding: 0;
-        width: 100%;
-        height: 100%;
-        overflow: hidden;
-        font-family: system-ui, -apple-system, sans-serif;
-      }
-      #app {
-        width: 100vw;
-        height: 100vh;
-        display: flex;
-        flex-direction: column;
-      }
-      .toolbar {
-        padding: 10px 16px;
-        background: #fff;
-        border-bottom: 1px solid #e0e0e0;
-        display: flex;
-        gap: 16px;
-        align-items: center;
-        flex-wrap: wrap;
-        z-index: 20;
-      }
-      .back-link {
-        text-decoration: none;
-        color: #1b1b1f;
-        font-size: 14px;
-        font-weight: 600;
-      }
       .rules-badge {
-        font-size: 12px;
+        font-size: 11.5px;
         color: #44474f;
-        background: #f3edf7;
-        padding: 4px 10px;
+        background: var(--example-surface-control);
+        border: 1px solid var(--example-border-strong);
+        padding: 3px 9px;
         border-radius: 999px;
       }
       .toggle-label {
-        font-size: 13px;
-        display: flex;
+        font-size: 12.5px;
+        display: inline-flex;
         align-items: center;
         gap: 6px;
         cursor: pointer;
-        color: #1b1b1f;
+        color: var(--example-text);
+        white-space: nowrap;
       }
       .main-area {
         flex: 1;
@@ -56,14 +30,10 @@
         position: relative;
         min-height: 0;
       }
-      .flow-container {
-        flex: 1;
-        position: relative;
-      }
       .log-panel {
         width: 280px;
         background: #fafafa;
-        border-left: 1px solid #e0e0e0;
+        border-left: 1px solid var(--example-border);
         padding: 14px;
         overflow-y: auto;
         font-size: 12px;
@@ -87,7 +57,7 @@
       .log-item {
         padding: 6px 8px;
         border-radius: 6px;
-        border: 1px solid #e0e0e0;
+        border: 1px solid var(--example-border);
         background: #fff;
       }
       .log-item.valid {
@@ -98,17 +68,17 @@
       }
     </style>
     <link rel="stylesheet" href="../shared/responsive.css" />
+    <script type="module" src="../shared/example-shell.js"></script>
   </head>
   <body>
     <div id="app">
-      <div class="toolbar">
-        <a href="../index.html" class="back-link">← Back to Examples</a>
-        <span class="rules-badge">Rules: No self-loops · No duplicates · Locked node rejects targets</span>
-        <label class="toggle-label">
+      <litflow-example-shell>
+        <span slot="controls" class="rules-badge">Rules: No self-loops · No duplicates · Locked node rejects targets</span>
+        <label slot="controls" class="toggle-label">
           <input type="checkbox" id="snap-toggle" checked />
           Snap to Grid (20×20)
         </label>
-      </div>
+      </litflow-example-shell>
       <div class="main-area">
         <div class="flow-container">
           <lit-flow

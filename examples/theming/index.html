@@ -4,6 +4,9 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>Theming & Dark Mode - LitFlow</title>
+    <link rel="icon" href="../shared/favicon.svg" type="image/svg+xml" />
+    <link rel="stylesheet" href="../shared/example-base.css" />
+    <script type="module" src="../shared/example-shell.js"></script>
     <style>
       :root {
         color-scheme: light;
@@ -108,23 +111,11 @@
       }
 
       body, html {
-        margin: 0;
-        padding: 0;
-        width: 100%;
-        height: 100%;
-        overflow: hidden;
-        font-family: system-ui, -apple-system, sans-serif;
         background: var(--chrome-page-bg);
         color: var(--chrome-text);
       }
-      #app {
-        width: 100vw;
-        height: 100vh;
-        display: flex;
-        flex-direction: column;
-      }
       .toolbar {
-        padding: 10px 16px;
+        padding: 8px 16px;
         background: var(--chrome-toolbar-bg);
         border-bottom: 1px solid var(--chrome-toolbar-border);
         color: var(--chrome-text);
@@ -134,13 +125,11 @@
         flex-wrap: wrap;
         z-index: 20;
       }
-      .back-link {
-        text-decoration: none;
+      .toolbar-label {
         color: var(--chrome-link-text);
-        font-size: 14px;
+        font-size: 13px;
         font-weight: 600;
-        margin-right: 8px;
-        border-radius: 4px;
+        margin-right: 4px;
       }
       .toolbar button {
         padding: 6px 12px;
@@ -243,8 +232,9 @@
   </head>
   <body>
     <div id="app">
+      <litflow-example-shell></litflow-example-shell>
       <div class="toolbar">
-        <a href="../index.html" class="back-link">← Back to Examples</a>
+        <span class="toolbar-label">Theme Preset:</span>
         <button type="button" id="preset-light" class="active">Material 3 Light</button>
         <button type="button" id="preset-dark">Material 3 Dark</button>
         <button type="button" id="preset-system">System (Auto)</button>

@@ -3,8 +3,9 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <link rel="icon" href="data:," />
+    <link rel="icon" href="../shared/favicon.svg" type="image/svg+xml" />
     <title>BeeKEM Direct Path &amp; Copath Emphasis (Keyhive) - LitFlow</title>
+    <link rel="stylesheet" href="../shared/example-base.css" />
     <style>
       :root {
         --bg: #f8fafc;
@@ -23,34 +24,12 @@
 
       html,
       body {
-        margin: 0;
-        padding: 0;
-        width: 100%;
-        height: 100%;
-        overflow: hidden;
-        font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto,
-          Helvetica, Arial, sans-serif;
         background: var(--bg);
         color: var(--text);
       }
 
-      #app {
-        width: 100vw;
-        height: 100vh;
-        display: flex;
-        flex-direction: column;
-      }
-
       header.toolbar {
-        padding: 10px 16px;
-        background: var(--panel);
-        border-bottom: 1px solid var(--border);
-        display: flex;
-        align-items: center;
         justify-content: space-between;
-        gap: 12px;
-        flex-wrap: wrap;
-        z-index: 20;
       }
 
       .toolbar-left {
@@ -60,20 +39,9 @@
         flex-wrap: wrap;
       }
 
-      .back-link {
-        text-decoration: none;
-        color: var(--muted);
-        font-size: 13px;
-        font-weight: 600;
-      }
-
-      .back-link:hover {
-        color: var(--text);
-      }
-
-      .title-group h1 {
+      .title-group h2 {
         margin: 0;
-        font-size: 15px;
+        font-size: 14px;
         font-weight: 700;
       }
 
@@ -253,14 +221,15 @@
         text-decoration: underline;
       }
     </style>
+    <script type="module" src="../shared/example-shell.js"></script>
   </head>
   <body>
     <div id="app">
+      <litflow-example-shell></litflow-example-shell>
       <header class="toolbar">
         <div class="toolbar-left">
-          <a href="../index.html" class="back-link">&larr; Examples</a>
           <div class="title-group">
-            <h1>BeeKEM Direct Path &amp; Copath Walkthrough</h1>
+            <h2>BeeKEM Direct Path &amp; Copath Walkthrough</h2>
             <p class="credit">
               Declarative <code>highlightedNodeIds</code> /
               <code>highlightedEdgeIds</code> &amp;

@@ -34,7 +34,10 @@ async function setupHostedExampleRoute(
     }
 
     const localUrl = `http://127.0.0.1:5173${url.pathname}${url.search}`;
-    const response = await page.request.fetch(localUrl);
+    const accept = route.request().headers()['accept'];
+    const response = await page.request.fetch(localUrl, {
+      headers: accept ? {accept} : undefined,
+    });
     const contentType =
       response.headers()['content-type'] ?? 'application/octet-stream';
 

@@ -4,71 +4,59 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>Dynamic Orientation - LitFlow</title>
+    <link rel="icon" href="../shared/favicon.svg" type="image/svg+xml" />
+    <link rel="stylesheet" href="../shared/example-base.css" />
     <link rel="stylesheet" href="../shared-ui.css" />
     <style>
-      body, html {
-        margin: 0;
-        padding: 0;
-        width: 100%;
-        height: 100%;
-        overflow: hidden;
-        font-family: sans-serif;
-      }
-      #app {
-        width: 100vw;
-        height: 100vh;
-        display: flex;
-        flex-direction: column;
-      }
-      .toolbar {
-        padding: 10px 20px;
-        background: #fff;
-        border-bottom: 1px solid #ccc;
-        display: flex;
-        gap: 20px;
-        z-index: 20;
-        align-items: center;
-      }
-      .flow-container {
-        flex-grow: 1;
-        position: relative;
-      }
-      .back-link {
+      .controls {
         display: flex;
         align-items: center;
-        text-decoration: none;
-        color: #333;
-        font-size: 14px;
-        font-weight: bold;
+        gap: 6px;
+        flex-wrap: wrap;
+        font-size: 12.5px;
       }
       button {
-        padding: 6px 12px;
+        padding: 4px 10px;
         cursor: pointer;
+        border: 1px solid var(--example-border-strong);
+        border-radius: 6px;
+        background: var(--example-surface-control);
+        color: var(--example-text);
+        font-family: inherit;
+        font-size: 12px;
+        font-weight: 500;
       }
       .active {
         background: var(--example-btn-primary-bg);
         color: var(--example-btn-primary-text);
         border-color: var(--example-btn-primary-hover-bg);
       }
+      #strategy {
+        height: 28px;
+        padding: 0 8px;
+        border-radius: 6px;
+        border: 1px solid var(--example-border-strong);
+        background: var(--example-surface-control);
+        color: var(--example-text);
+        font-family: inherit;
+        font-size: 12.5px;
+      }
     </style>
+    <script type="module" src="../shared/example-shell.js"></script>
   </head>
   <body>
     <div id="app">
-      <div class="toolbar">
-        <a href="../index.html" class="back-link">← Back</a>
-        <div class="controls">
+      <litflow-example-shell>
+        <div slot="controls" class="controls">
           <button id="btn-lr" class="active">Horizontal (LR)</button>
           <button id="btn-tb">Vertical (TB)</button>
-          <label for="strategy" style="font-size: 14px; margin-left: 8px;">Strategy:</label>
+          <label for="strategy" style="font-size: 12.5px; margin-left: 4px;">Strategy:</label>
           <select id="strategy">
             <option value="hierarchical">Hierarchical (Dagre)</option>
             <option value="tree">Tree (D3-Hierarchy)</option>
           </select>
         </div>
-        <div style="font-size: 12px; color: var(--example-muted-text);">
-          Toggle orientation. Handles and layout will adapt automatically.
-        </div>
-      </div>
+      </litflow-example-shell>
       <div class="flow-container">
         <lit-flow id="my-flow" layout-enabled layout-direction="LR" auto-fit show-controls></lit-flow>
       </div>

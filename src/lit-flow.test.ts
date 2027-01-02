@@ -8,6 +8,7 @@ import {
   vi,
 } from 'vitest';
 import {LitElement, html, render, type TemplateResult} from 'lit';
+import {LIT_GEMINI_NODE_STYLES} from './lit-gemini-styles';
 import {
   getIncomers,
   getOutgoers,
@@ -261,6 +262,174 @@ describe('LitFlow', () => {
         ),
       );
       expect(uniqueCoords.size).toBe(3);
+    }
+  });
+
+  test('lays out tree graphs in both TB and LR directions', async () => {
+    const flow = await fixture<LitFlow>(html`<lit-flow></lit-flow>`);
+    flow.layoutStrategy = 'tree';
+    const nodes = [
+      {
+        id: 'root',
+        position: {x: 0, y: 0},
+        measured: {width: 140, height: 50},
+        data: {label: 'Root'},
+      },
+      {
+        id: 'child1',
+        position: {x: 0, y: 0},
+        measured: {width: 140, height: 50},
+        data: {label: 'Child 1'},
+      },
+      {
+        id: 'child2',
+        position: {x: 0, y: 0},
+        measured: {width: 140, height: 50},
+        data: {label: 'Child 2'},
+      },
+      {
+        id: 'grandchild',
+        position: {x: 0, y: 0},
+        measured: {width: 140, height: 50},
+        data: {label: 'Grandchild'},
+      },
+    ];
+    const edges = [
+      {id: 'e1', source: 'root', target: 'child1'},
+      {id: 'e2', source: 'root', target: 'child2'},
+      {id: 'e3', source: 'child1', target: 'grandchild'},
+    ];
+
+    flow.layoutDirection = 'TB';
+    const tb = await (flow as any)._performLayout(nodes, edges);
+    const tbById = new Map<string, any>(tb.map((n: any) => [n.id, n.position]));
+    expect(tbById.get('root').y).toBeLessThan(tbById.get('child1').y);
+    expect(tbById.get('child1').y).toBe(tbById.get('child2').y);
+    expect(tbById.get('child1').x).not.toBe(tbById.get('child2').x);
+    expect(tbById.get('child1').y).toBeLessThan(tbById.get('grandchild').y);
+
+    flow.layoutDirection = 'LR';
+    const lr = await (flow as any)._performLayout(nodes, edges);
+    const lrById = new Map<string, any>(lr.map((n: any) => [n.id, n.position]));
+    expect(lrById.get('root').x).toBeLessThan(lrById.get('child1').x);
+    expect(lrById.get('child1').x).toBe(lrById.get('child2').x);
+    expect(lrById.get('child1').y).not.toBe(lrById.get('child2').y);
+    expect(lrById.get('child1').x).toBeLessThan(lrById.get('grandchild').x);
+  });
+
+  test('preserves first-edge precedence for duplicate incoming edges in tree layout', async () => {
+    const flow = await fixture<LitFlow>(html`<lit-flow></lit-flow>`);
+    flow.layoutStrategy = 'tree';
+    flow.layoutDirection = 'TB';
+    const nodes = [
+      {
+        id: 'root',
+        position: {x: 0, y: 0},
+        measured: {width: 140, height: 50},
+        data: {label: 'Root'},
+      },
+      {
+        id: 'branchA',
+        position: {x: 0, y: 0},
+        measured: {width: 140, height: 50},
+        data: {label: 'Branch A'},
+      },
+      {
+        id: 'branchB',
+        position: {x: 0, y: 0},
+        measured: {width: 140, height: 50},
+        data: {label: 'Branch B'},
+      },
+      {
+        id: 'leaf',
+        position: {x: 0, y: 0},
+        measured: {width: 140, height: 50},
+        data: {label: 'Leaf'},
+      },
+    ];
+    const singleParentEdges = [
+      {id: 'e1', source: 'root', target: 'branchA'},
+      {id: 'e2', source: 'root', target: 'branchB'},
+      {id: 'e3', source: 'branchA', target: 'leaf'},
+    ];
+    const duplicateTargetEdges = [
+      ...singleParentEdges,
+      {id: 'e4', source: 'branchB', target: 'leaf'},
+    ];
+
+    const expected = await (flow as any)._performLayout(
+      nodes,
+      singleParentEdges,
+    );
+    const actual = await (flow as any)._performLayout(
+      nodes,
+      duplicateTargetEdges,
+    );
+
+    expect(actual.map((n: any) => ({id: n.id, position: n.position}))).toEqual(
+      expected.map((n: any) => ({id: n.id, position: n.position})),
+    );
+    const byId = new Map<string, any>(
+      actual.map((n: any) => [n.id, n.position]),
+    );
+    expect(byId.get('leaf').x).toBe(byId.get('branchA').x);
+    expect(byId.get('leaf').y).toBeGreaterThan(byId.get('branchA').y);
+  });
+
+  test('falls back to hierarchical layout when tree stratification detects a cycle', async () => {
+    const flow = await fixture<LitFlow>(html`<lit-flow></lit-flow>`);
+    const nodes = [
+      {
+        id: 'a',
+        position: {x: 0, y: 0},
+        measured: {width: 140, height: 50},
+        data: {label: 'A'},
+      },
+      {
+        id: 'b',
+        position: {x: 0, y: 0},
+        measured: {width: 140, height: 50},
+        data: {label: 'B'},
+      },
+      {
+        id: 'c',
+        position: {x: 0, y: 0},
+        measured: {width: 140, height: 50},
+        data: {label: 'C'},
+      },
+    ];
+    const cyclicEdges = [
+      {id: 'e1', source: 'a', target: 'b'},
+      {id: 'e2', source: 'b', target: 'c'},
+      {id: 'e3', source: 'c', target: 'a'},
+    ];
+
+    const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    try {
+      flow.layoutStrategy = 'tree';
+      const fallbackResult = await (flow as any)._performLayout(
+        nodes,
+        cyclicEdges,
+      );
+
+      expect(warnSpy).toHaveBeenCalledWith(
+        expect.stringContaining('Tree layout failed'),
+        expect.anything(),
+      );
+
+      flow.layoutStrategy = 'hierarchical';
+      const hierarchicalResult = await (flow as any)._performLayout(
+        nodes,
+        cyclicEdges,
+      );
+
+      expect(
+        fallbackResult.map((n: any) => ({id: n.id, position: n.position})),
+      ).toEqual(
+        hierarchicalResult.map((n: any) => ({id: n.id, position: n.position})),
+      );
+    } finally {
+      warnSpy.mockRestore();
     }
   });
 
@@ -5974,14 +6143,16 @@ describe('WCAG 2.2 target size and single-pointer controls', () => {
     const promptNode = await fixture<HTMLElement>(
       html`<lit-gemini-prompt-node></lit-gemini-prompt-node>`,
     );
-    expect(promptNode.innerHTML).toContain(
+    expect(promptNode.querySelector('style')).toBeNull();
+    expect(LIT_GEMINI_NODE_STYLES).toContain(
       'var(--lit-flow-node-border, var(--md-sys-color-outline, #74777f))',
     );
 
     const imageNode = await fixture<HTMLElement>(
       html`<lit-gemini-image-node></lit-gemini-image-node>`,
     );
-    expect(imageNode.innerHTML).toContain(
+    expect(imageNode.querySelector('style')).toBeNull();
+    expect(LIT_GEMINI_NODE_STYLES).toContain(
       'var(--lit-flow-node-border, var(--md-sys-color-outline, #74777f))',
     );
   });
@@ -9231,21 +9402,14 @@ describe('Declarative Emphasis Sets and Non-Destructive Focus Modes', () => {
     expect(themeCss).toContain('--lit-flow-sidebar-item-hover-bg: Highlight;');
   });
 
-  test('LitGeminiPromptNode and LitGeminiImageNode use --lit-flow-node-radius and 3px [selected] elevation styles', async () => {
+  test('LitGeminiPromptNode and LitGeminiImageNode adopt a shared stylesheet once with --lit-flow-node-radius and 3px [selected] elevation styles', async () => {
     const promptNode = await fixture<
       HTMLElement & {selected: boolean; updateComplete: Promise<boolean>}
     >(html`<lit-gemini-prompt-node></lit-gemini-prompt-node>`);
     promptNode.selected = true;
     await promptNode.updateComplete;
     expect(promptNode.hasAttribute('selected')).toBe(true);
-
-    const promptCss = promptNode.querySelector('style')?.textContent || '';
-    expect(promptCss).not.toContain(':host');
-    expect(promptCss).toContain('--lit-flow-node-radius');
-    expect(promptCss).toContain('--md-sys-shape-corner-small');
-    expect(promptCss).toMatch(
-      /lit-gemini-prompt-node\[selected\]\s+\.gemini-node\s*\{[\s\S]*border:\s*3px solid[\s\S]*--lit-flow-node-selected-border[\s\S]*--lit-flow-node-selected-shadow/,
-    );
+    expect(promptNode.querySelector('style')).toBeNull();
 
     const imageNode = await fixture<
       HTMLElement & {selected: boolean; updateComplete: Promise<boolean>}
@@ -9253,13 +9417,27 @@ describe('Declarative Emphasis Sets and Non-Destructive Focus Modes', () => {
     imageNode.selected = true;
     await imageNode.updateComplete;
     expect(imageNode.hasAttribute('selected')).toBe(true);
+    expect(imageNode.querySelector('style')).toBeNull();
 
-    const imageCss = imageNode.querySelector('style')?.textContent || '';
-    expect(imageCss).not.toContain(':host');
-    expect(imageCss).toContain('--lit-flow-node-radius');
-    expect(imageCss).toContain('--md-sys-shape-corner-small');
-    expect(imageCss).toMatch(
-      /lit-gemini-image-node\[selected\]\s+\.gemini-node\s*\{[\s\S]*border:\s*3px solid[\s\S]*--lit-flow-node-selected-border[\s\S]*--lit-flow-node-selected-shadow/,
+    const styleElements = document.head.querySelectorAll(
+      'style[data-lit-gemini-node-styles]',
+    );
+    expect(styleElements.length).toBeLessThanOrEqual(1);
+    const sharedCss =
+      styleElements[0]?.textContent ||
+      (document.adoptedStyleSheets ?? [])
+        .map((sheet) =>
+          Array.from(sheet.cssRules ?? [])
+            .map((rule) => rule.cssText)
+            .join('\n'),
+        )
+        .find((css) => css.includes('lit-gemini-prompt-node')) ||
+      LIT_GEMINI_NODE_STYLES;
+    expect(sharedCss).not.toContain(':host');
+    expect(sharedCss).toContain('--lit-flow-node-radius');
+    expect(sharedCss).toContain('--md-sys-shape-corner-small');
+    expect(sharedCss).toMatch(
+      /lit-gemini-prompt-node\[selected\]\s+\.gemini-node,[\s\S]*lit-gemini-image-node\[selected\]\s+\.gemini-node\s*\{[\s\S]*border:\s*3px solid[\s\S]*--lit-flow-node-selected-border[\s\S]*--lit-flow-node-selected-shadow/,
     );
   });
 

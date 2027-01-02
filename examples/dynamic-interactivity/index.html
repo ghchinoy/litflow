@@ -4,69 +4,38 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>Dynamic Interactivity - LitFlow</title>
+    <link rel="icon" href="../shared/favicon.svg" type="image/svg+xml" />
+    <link rel="stylesheet" href="../shared/example-base.css" />
     <link rel="stylesheet" href="../shared-ui.css" />
     <style>
-      body, html {
-        margin: 0;
-        padding: 0;
-        width: 100%;
-        height: 100%;
-        overflow: hidden;
-        font-family: sans-serif;
-      }
-      #app {
-        width: 100vw;
-        height: 100vh;
-        display: flex;
-        flex-direction: column;
-      }
-      .toolbar {
-        padding: 10px;
-        background: #fff;
-        border-bottom: 1px solid #ccc;
-        display: flex;
-        gap: 10px;
-        z-index: 20;
-      }
-      .flow-container {
-        flex-grow: 1;
-        position: relative;
-      }
-      .back-link {
-        display: flex;
-        align-items: center;
-        text-decoration: none;
-        color: #333;
-        font-size: 14px;
-        font-weight: bold;
-        padding: 0 10px;
-        border-right: 1px solid #ccc;
-        margin-right: 5px;
-      }
-      button {
-        padding: 8px 12px;
+      .toolbar button {
+        padding: 6px 10px;
         cursor: pointer;
         background: var(--example-btn-primary-bg);
         color: var(--example-btn-primary-text);
         border: none;
-        border-radius: 4px;
+        border-radius: 6px;
+        font-family: inherit;
+        font-size: 12.5px;
+        font-weight: 500;
       }
-      button:hover {
+      .toolbar button:hover {
         background: var(--example-btn-primary-hover-bg);
       }
-      button.secondary {
+      .toolbar button.secondary {
         background: var(--example-btn-secondary-bg);
       }
-      button.secondary:hover {
+      .toolbar button.secondary:hover {
         background: var(--example-btn-secondary-hover-bg);
       }
     </style>
     <link rel="stylesheet" href="../shared/responsive.css" />
+    <script type="module" src="../shared/example-shell.js"></script>
   </head>
   <body>
     <div id="app">
+      <litflow-example-shell></litflow-example-shell>
       <div class="toolbar">
-        <a href="../index.html" class="back-link">← Back</a>
         <button id="add-node">Add Random Node</button>
         <button id="remove-node" class="secondary">Remove Last Node</button>
         <button id="remove-selected" class="secondary">Remove Selected</button>

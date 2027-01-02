@@ -2,6 +2,8 @@
 set -euo pipefail
 
 # Ensure we are in the project root
+node scripts/validate-examples-manifest.mjs
+
 mkdir -p docs/_site/examples
 
 # Copy shared example stylesheet if present
