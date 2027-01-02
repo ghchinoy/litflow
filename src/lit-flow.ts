@@ -47,6 +47,8 @@ import {
   isRectObject,
   nodeToRect,
   isCoordinateExtent,
+  infiniteExtent,
+  type CoordinateExtent,
   getHandlePosition,
   getBezierPath,
   getSmoothStepPath,
@@ -83,6 +85,8 @@ import type {
 import type dagreType from 'dagre';
 import * as d3 from 'd3-force';
 import * as d3h from 'd3-hierarchy';
+
+export {PanOnScrollMode, type CoordinateExtent} from '@xyflow/system';
 
 let cachedDagre: typeof dagreType | null = null;
 let dagreLoadPromise: Promise<typeof dagreType> | null = null;
@@ -829,6 +833,77 @@ export class LitFlow extends (
     converter: boolConverter,
   })
   panOnDrag = true;
+
+  @property({
+    type: Boolean,
+    attribute: 'pan-on-scroll',
+    reflect: true,
+    converter: boolConverter,
+  })
+  panOnScroll = false;
+
+  @property({type: String, attribute: 'pan-on-scroll-mode', reflect: true})
+  panOnScrollMode: PanOnScrollMode = PanOnScrollMode.Free;
+
+  @property({type: Number, attribute: 'pan-on-scroll-speed'})
+  panOnScrollSpeed = 0.5;
+
+  @property({
+    type: Boolean,
+    attribute: 'prevent-scrolling',
+    reflect: true,
+    converter: boolConverter,
+  })
+  preventScrolling = true;
+
+  private _translateExtent: CoordinateExtent = infiniteExtent;
+
+  @property({attribute: false})
+  set translateExtent(val: CoordinateExtent) {
+    const prev = this._translateExtent;
+    const next = val ?? infiniteExtent;
+    this._translateExtent = next;
+    this._state.translateExtent = next;
+    if (prev !== next) {
+      this.requestUpdate('translateExtent', prev);
+    }
+  }
+
+  get translateExtent(): CoordinateExtent {
+    return this._translateExtent;
+  }
+
+  private _nodeExtent: CoordinateExtent = infiniteExtent;
+
+  @property({attribute: false})
+  set nodeExtent(val: CoordinateExtent) {
+    const prev = this._nodeExtent;
+    const next = val ?? infiniteExtent;
+    this._nodeExtent = next;
+    this._state.nodeExtent = next;
+    if (prev !== next) {
+      this._syncNodesToExtent();
+      this.requestUpdate('nodeExtent', prev);
+    }
+  }
+
+  get nodeExtent(): CoordinateExtent {
+    return this._nodeExtent;
+  }
+
+  private _syncNodesToExtent() {
+    const nodes = this._state.nodes.get();
+    if (!nodes || nodes.length === 0) return;
+    adoptUserNodes(nodes, this._state.nodeLookup, this._state.parentLookup, {
+      nodeOrigin: this._state.nodeOrigin,
+      nodeExtent: this._state.nodeExtent,
+    });
+    updateAbsolutePositions(this._state.nodeLookup, this._state.parentLookup, {
+      nodeOrigin: this._state.nodeOrigin,
+      nodeExtent: this._state.nodeExtent,
+    });
+    this._graphVersion++;
+  }
 
   @property({
     type: Boolean,
@@ -2716,14 +2791,21 @@ export class LitFlow extends (
   private _updatePanZoom(userSelectionActive = false) {
     if (!this._panZoom) return;
 
+    const panOnScrollSpeed =
+      typeof this.panOnScrollSpeed === 'number' &&
+      Number.isFinite(this.panOnScrollSpeed) &&
+      this.panOnScrollSpeed > 0
+        ? this.panOnScrollSpeed
+        : 0.5;
+
     this._panZoom.update({
       noWheelClassName: 'nowheel',
       noPanClassName: 'nopan',
-      preventScrolling: true,
-      panOnScroll: false,
+      preventScrolling: this.preventScrolling,
+      panOnScroll: this.panOnScroll,
       panOnDrag: this.panOnDrag,
-      panOnScrollMode: PanOnScrollMode.Free,
-      panOnScrollSpeed: 0.5,
+      panOnScrollMode: this.panOnScrollMode,
+      panOnScrollSpeed,
       userSelectionActive,
       zoomOnPinch: this.zoomOnPinch,
       zoomOnScroll: this.zoomOnScroll,
@@ -2749,7 +2831,7 @@ export class LitFlow extends (
         domNode: this._renderer,
         minZoom: this.minZoom,
         maxZoom: this.maxZoom,
-        translateExtent: this._state.nodeExtent,
+        translateExtent: this.translateExtent,
         viewport: this._viewportState,
         onDraggingChange: (dragging: boolean) => {
           this._renderer?.classList.toggle('dragging', dragging);
@@ -2814,9 +2896,17 @@ export class LitFlow extends (
       this._panZoom.setScaleExtent([this.minZoom, this.maxZoom]);
     }
 
+    if (this._panZoom && changedProperties.has('translateExtent')) {
+      this._panZoom.setTranslateExtent(this.translateExtent);
+    }
+
     if (
       this._panZoom &&
       (changedProperties.has('panOnDrag') ||
+        changedProperties.has('panOnScroll') ||
+        changedProperties.has('panOnScrollMode') ||
+        changedProperties.has('panOnScrollSpeed') ||
+        changedProperties.has('preventScrolling') ||
         changedProperties.has('zoomOnScroll') ||
         changedProperties.has('zoomOnPinch') ||
         changedProperties.has('zoomOnDoubleClick'))
@@ -3018,7 +3108,7 @@ export class LitFlow extends (
             edges: this._state.edges.get(),
             transform: this._state.transform.get(),
             panBy: async (delta) => {
-              const {panZoom, nodeExtent} = this._state;
+              const {panZoom, translateExtent} = this._state;
               const transform = this._state.transform.get();
               if (!panZoom) return false;
               const nextViewport = await panZoom.setViewportConstrained(
@@ -3031,7 +3121,7 @@ export class LitFlow extends (
                   [0, 0],
                   [this.offsetWidth, this.offsetHeight],
                 ],
-                nodeExtent,
+                translateExtent,
               );
               return !!nextViewport;
             },
@@ -5224,7 +5314,7 @@ export class LitFlow extends (
                 this._height || this.offsetHeight || 0,
               ],
             ],
-            this._state.nodeExtent,
+            this.translateExtent,
           );
         } else {
           void this._panZoom.setViewport(nextViewport);
@@ -5830,7 +5920,7 @@ export class LitFlow extends (
                   .nodeLookup="${this._state.nodeLookup}"
                   .nodesVersion="${this._graphVersion}"
                   .transformSignal="${this._state.transform}"
-                  .translateExtent="${this._state.nodeExtent}"
+                  .translateExtent="${this.translateExtent}"
                   .width="${this._width}"
                   .height="${this._height}"
                 ></lit-minimap>
