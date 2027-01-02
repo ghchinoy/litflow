@@ -36,7 +36,13 @@ import {LitFlow} from './lit-flow';
 import {LitNode} from './lit-node';
 import {LitControls} from './lit-controls';
 import {createInitialState} from './store';
-import {infiniteExtent, type EdgeBase, type NodeBase} from '@xyflow/system';
+import {m3Tokens} from './theme';
+import {
+  Position,
+  infiniteExtent,
+  type EdgeBase,
+  type NodeBase,
+} from '@xyflow/system';
 import {applyEdgeChanges, applyNodeChanges} from './index';
 
 beforeAll(() => {
@@ -6217,5 +6223,152 @@ describe('pan-on-scroll, prevent-scrolling, and extent properties', () => {
     await flow.deleteElements({nodes: [{id: 'n4'}]});
     await flow.updateComplete;
     expect(document.activeElement).toBe(externalInput);
+  });
+
+  test('renders non-color stroke patterns, widths, and accessible end-cap badges for connection states', async () => {
+    const flow = await fixture<LitFlow>(html`<lit-flow></lit-flow>`);
+    const baseConn = {
+      inProgress: true,
+      from: {x: 100, y: 100},
+      to: {x: 240, y: 160},
+      fromPosition: Position.Right,
+      toPosition: Position.Left,
+    };
+
+    // Neutral state
+    (flow as any)._updateConnectionInProgress({...baseConn, isValid: null});
+    await flow.updateComplete;
+    let group = flow.shadowRoot?.querySelector('.xyflow__connection');
+    let path = flow.shadowRoot?.querySelector('.xyflow__connection-path');
+    let badge = flow.shadowRoot?.querySelector('.xyflow__connection-badge');
+    expect(group?.getAttribute('data-connection-state')).toBe('neutral');
+    expect(path?.getAttribute('stroke-dasharray')).toBe('6,5');
+    expect(path?.getAttribute('stroke-width')).toBe('2');
+    expect(badge).toBeNull();
+
+    // Valid state
+    (flow as any)._updateConnectionInProgress({...baseConn, isValid: true});
+    await flow.updateComplete;
+    group = flow.shadowRoot?.querySelector('.xyflow__connection');
+    path = flow.shadowRoot?.querySelector('.xyflow__connection-path');
+    badge = flow.shadowRoot?.querySelector('.xyflow__connection-badge');
+    expect(group?.getAttribute('data-connection-state')).toBe('valid');
+    expect(path?.getAttribute('stroke-dasharray')).toBe('none');
+    expect(path?.getAttribute('stroke-width')).toBe('3');
+    expect(path?.getAttribute('stroke')).toContain(
+      '--lit-flow-connection-valid',
+    );
+    expect(badge).not.toBeNull();
+    expect(badge?.getAttribute('aria-hidden')).toBe('true');
+    expect(badge?.getAttribute('pointer-events')).toBe('none');
+    expect(badge?.querySelector('text')?.textContent).toBe('✓');
+
+    // Invalid state
+    (flow as any)._updateConnectionInProgress({...baseConn, isValid: false});
+    await flow.updateComplete;
+    group = flow.shadowRoot?.querySelector('.xyflow__connection');
+    path = flow.shadowRoot?.querySelector('.xyflow__connection-path');
+    badge = flow.shadowRoot?.querySelector('.xyflow__connection-badge');
+    expect(group?.getAttribute('data-connection-state')).toBe('invalid');
+    expect(path?.getAttribute('stroke-dasharray')).toBe('3,4');
+    expect(path?.getAttribute('stroke-width')).toBe('2.5');
+    expect(path?.getAttribute('stroke')).toContain('--md-sys-color-error');
+    expect(badge).not.toBeNull();
+    expect(badge?.getAttribute('aria-hidden')).toBe('true');
+    expect(badge?.getAttribute('pointer-events')).toBe('none');
+    expect(badge?.querySelector('text')?.textContent).toBe('✕');
+  });
+
+  test('deduplicates polite live-region announcements during connection drags and resets on end', async () => {
+    const flow = await fixture<LitFlow>(html`<lit-flow></lit-flow>`);
+    const announceSpy = vi.spyOn(flow as any, '_announce');
+    const baseConn = {
+      inProgress: true,
+      from: {x: 50, y: 50},
+      to: {x: 200, y: 120},
+      fromPosition: Position.Right,
+      toPosition: Position.Left,
+    };
+
+    // Neutral movement does not announce
+    (flow as any)._updateConnectionInProgress({...baseConn, isValid: null});
+    expect(announceSpy).not.toHaveBeenCalled();
+
+    // Repeated valid updates announce once
+    (flow as any)._updateConnectionInProgress({...baseConn, isValid: true});
+    (flow as any)._updateConnectionInProgress({
+      ...baseConn,
+      to: {x: 202, y: 122},
+      isValid: true,
+    });
+    await flow.updateComplete;
+    expect(announceSpy).toHaveBeenCalledTimes(1);
+    expect(announceSpy).toHaveBeenLastCalledWith('Valid connection target');
+    const liveRegion = flow.shadowRoot?.querySelector(
+      '[aria-live="polite"]',
+    ) as HTMLElement;
+    expect(liveRegion.textContent).toContain('Valid connection target');
+
+    // Repeated invalid updates announce once on transition
+    (flow as any)._updateConnectionInProgress({...baseConn, isValid: false});
+    (flow as any)._updateConnectionInProgress({
+      ...baseConn,
+      to: {x: 205, y: 125},
+      isValid: false,
+    });
+    await flow.updateComplete;
+    expect(announceSpy).toHaveBeenCalledTimes(2);
+    expect(announceSpy).toHaveBeenLastCalledWith('Invalid connection target');
+    expect(liveRegion.textContent).toContain('Invalid connection target');
+
+    // Ending drag clears cached validity so a subsequent drag announces again
+    (flow as any)._updateConnectionInProgress({...baseConn, inProgress: false});
+    (flow as any)._updateConnectionInProgress({...baseConn, isValid: false});
+    expect(announceSpy).toHaveBeenCalledTimes(3);
+    expect(announceSpy).toHaveBeenLastCalledWith('Invalid connection target');
+  });
+
+  test('defines accessible light, dark, and forced-colors contrast tokens in theme.ts', () => {
+    const cssText = m3Tokens.cssText;
+
+    const hexToLuminance = (hex: string) => {
+      const clean = hex.replace('#', '');
+      const [r, g, b] = [0, 2, 4].map((offset) => {
+        const s = parseInt(clean.slice(offset, offset + 2), 16) / 255;
+        return s <= 0.03928 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4;
+      });
+      return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+    };
+
+    const contrastRatio = (fg: string, bg: string) => {
+      const l1 = hexToLuminance(fg);
+      const l2 = hexToLuminance(bg);
+      return (Math.max(l1, l2) + 0.05) / (Math.min(l1, l2) + 0.05);
+    };
+
+    // Light mode tokens
+    expect(cssText).toContain('--lit-flow-connection-valid: #146c2e;');
+    expect(cssText).toContain(
+      '--lit-flow-status-success-text: var(--lit-flow-connection-valid, #146c2e);',
+    );
+    expect(contrastRatio('#146c2e', '#fefbff')).toBeGreaterThanOrEqual(6.3);
+    expect(contrastRatio('#146c2e', '#ece6f0')).toBeGreaterThanOrEqual(5.3);
+    expect(contrastRatio('#44474f', '#ffffff')).toBeGreaterThanOrEqual(9.2);
+
+    // Dark mode tokens
+    expect(cssText).toContain('--lit-flow-connection-valid: #4ade80;');
+    expect(cssText).toContain(
+      '--lit-flow-status-success-text: var(--lit-flow-connection-valid, #4ade80);',
+    );
+    expect(contrastRatio('#4ade80', '#2d2d34')).toBeGreaterThanOrEqual(7.8);
+    expect(contrastRatio('#c4c6d0', '#0e0e11')).toBeGreaterThanOrEqual(11.3);
+
+    // Forced-colors mappings
+    expect(cssText).toMatch(
+      /@media\s*\(forced-colors:\s*active\)[\s\S]*--lit-flow-connection-valid:\s*Highlight;/,
+    );
+    expect(cssText).toMatch(
+      /@media\s*\(forced-colors:\s*active\)[\s\S]*--lit-flow-status-success-text:\s*CanvasText;/,
+    );
   });
 });

@@ -141,7 +141,7 @@ export class LitGeminiImageNode extends LitElement {
           ${
             this.status === 'loading'
               ? html`<div
-                  style="font-size: 12px; color: var(--md-sys-color-outline);"
+                  style="font-size: 12px; color: var(--md-sys-color-on-surface-variant);"
                 >
                   Generating...
                 </div>`
@@ -176,7 +176,7 @@ export class LitGeminiImageNode extends LitElement {
                       @error="${this._onImageError}"
                     />`
                   : html`<div
-                      style="font-size: 12px; color: var(--md-sys-color-outline);"
+                      style="font-size: 12px; color: var(--md-sys-color-on-surface-variant);"
                     >
                       No image generated
                     </div>`

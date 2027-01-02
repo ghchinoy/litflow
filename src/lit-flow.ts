@@ -704,9 +704,10 @@ export class LitFlow extends (
 
       .xyflow__connection-path {
         fill: none;
-        stroke: var(--md-sys-color-outline);
-        stroke-width: 2;
-        stroke-dasharray: 5, 5;
+        pointer-events: none;
+      }
+
+      .xyflow__connection-badge {
         pointer-events: none;
       }
 
@@ -1114,6 +1115,8 @@ export class LitFlow extends (
 
   @state()
   private _reconnectingEdgeId: string | null = null;
+
+  private _lastAnnouncedConnectionValidity: boolean | null = null;
 
   @state()
   private _editingNodeId: string | null = null;
@@ -1919,6 +1922,29 @@ export class LitFlow extends (
 
   private _announce(message: string) {
     this._liveAnnouncement = message;
+  }
+
+  private _updateConnectionInProgress(conn: any) {
+    if (conn?.inProgress) {
+      this._state.connectionInProgress.set(conn);
+      const validity =
+        conn.isValid === true ? true : conn.isValid === false ? false : null;
+      if (validity !== this._lastAnnouncedConnectionValidity) {
+        this._lastAnnouncedConnectionValidity = validity;
+        if (validity === true) {
+          this._announce('Valid connection target');
+        } else if (validity === false) {
+          this._announce('Invalid connection target');
+        }
+      }
+    } else {
+      this._clearConnectionInProgress();
+    }
+  }
+
+  private _clearConnectionInProgress() {
+    this._state.connectionInProgress.set(null);
+    this._lastAnnouncedConnectionValidity = null;
   }
 
   private _notifySelectionChange() {
@@ -4615,14 +4641,10 @@ export class LitFlow extends (
       getTransform: () => this._state.transform.get(),
       getFromHandle: () => fromHandle,
       updateConnection: (conn) => {
-        if (conn.inProgress) {
-          this._state.connectionInProgress.set(conn);
-        } else {
-          this._state.connectionInProgress.set(null);
-        }
+        this._updateConnectionInProgress(conn);
       },
       cancelConnection: () => {
-        this._state.connectionInProgress.set(null);
+        this._clearConnectionInProgress();
       },
       isValidConnection: this.isValidConnection,
       onConnectStart: (evt, params) => {
@@ -4743,14 +4765,10 @@ export class LitFlow extends (
       getTransform: () => this._state.transform.get(),
       getFromHandle: () => fromHandle,
       updateConnection: (conn) => {
-        if (conn.inProgress) {
-          this._state.connectionInProgress.set(conn);
-        } else {
-          this._state.connectionInProgress.set(null);
-        }
+        this._updateConnectionInProgress(conn);
       },
       cancelConnection: () => {
-        this._state.connectionInProgress.set(null);
+        this._clearConnectionInProgress();
         this._reconnectingEdgeId = null;
       },
       isValidConnection: this.isValidConnection,
@@ -5373,22 +5391,75 @@ export class LitFlow extends (
       targetPosition: conn.toPosition,
     });
 
-    const strokeColor =
-      conn.isValid === true
-        ? 'var(--lit-flow-connection-valid, #16a34a)'
-        : conn.isValid === false
-          ? 'var(--md-sys-color-error, #ba1a1a)'
-          : 'var(--md-sys-color-outline, #b1b1b7)';
+    const isValid = conn.isValid === true;
+    const isInvalid = conn.isValid === false;
+    const connectionState = isValid
+      ? 'valid'
+      : isInvalid
+        ? 'invalid'
+        : 'neutral';
+    const strokeColor = isValid
+      ? 'var(--lit-flow-connection-valid, #146c2e)'
+      : isInvalid
+        ? 'var(--md-sys-color-error, #ba1a1a)'
+        : 'var(--md-sys-color-outline, #74777f)';
+    const strokeWidth = isValid ? '3' : isInvalid ? '2.5' : '2';
+    const strokeDasharray = isValid ? 'none' : isInvalid ? '3,4' : '6,5';
+    const badgeGlyph = isValid ? '✓' : isInvalid ? '✕' : null;
+    const badgeTextFill = isValid
+      ? 'var(--md-sys-color-on-primary, #ffffff)'
+      : 'var(--md-sys-color-on-error, #ffffff)';
+    const badgeOffset = 18;
+    const badgeX =
+      conn.toPosition === Position.Left
+        ? to.x - badgeOffset
+        : conn.toPosition === Position.Right
+          ? to.x + badgeOffset
+          : to.x;
+    const badgeY =
+      conn.toPosition === Position.Top
+        ? to.y - badgeOffset
+        : conn.toPosition === Position.Bottom
+          ? to.y + badgeOffset
+          : to.y;
 
     return svg`
-      <path
-        class="xyflow__connection-path"
-        d="${path}"
-        fill="none"
-        stroke="${strokeColor}"
-        stroke-width="2"
-        stroke-dasharray="5,5"
-      />
+      <g class="xyflow__connection" data-connection-state="${connectionState}">
+        <path
+          class="xyflow__connection-path"
+          d="${path}"
+          fill="none"
+          stroke="${strokeColor}"
+          stroke-width="${strokeWidth}"
+          stroke-dasharray="${strokeDasharray}"
+        />
+        ${
+          badgeGlyph
+            ? svg`
+              <g
+                class="xyflow__connection-badge"
+                aria-hidden="true"
+                pointer-events="none"
+                transform="translate(${badgeX}, ${badgeY})"
+              >
+                <circle
+                  r="9"
+                  fill="${strokeColor}"
+                  stroke="var(--md-sys-color-surface, #fefbff)"
+                  stroke-width="1.5"
+                />
+                <text
+                  text-anchor="middle"
+                  dominant-baseline="central"
+                  font-size="11"
+                  font-weight="700"
+                  fill="${badgeTextFill}"
+                >${badgeGlyph}</text>
+              </g>
+            `
+            : ''
+        }
+      </g>
     `;
   }
 

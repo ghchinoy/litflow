@@ -70,7 +70,7 @@ export class ColorPickerNode extends LitElement {
       >
         <label
           for="${this._inputId}"
-          style="display: block; font-size: 10px; color: #888; text-transform: uppercase; font-weight: bold; cursor: pointer;"
+          style="display: block; font-size: 10px; color: var(--md-sys-color-on-surface-variant, #44474f); text-transform: uppercase; font-weight: bold; cursor: pointer;"
         >
           ${labelText}
         </label>

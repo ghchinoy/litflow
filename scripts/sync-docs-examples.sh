@@ -4,6 +4,11 @@ set -euo pipefail
 # Ensure we are in the project root
 mkdir -p docs/_site/examples
 
+# Copy shared example stylesheet if present
+if [ -f examples/shared-ui.css ]; then
+  cp examples/shared-ui.css docs/_site/examples/shared-ui.css
+fi
+
 # Copy example subdirectories only, preserving Eleventy's rendered docs/_site/examples/index.html
 for dir in examples/*/; do
   name="$(basename "$dir")"
