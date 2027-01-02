@@ -26,7 +26,6 @@ function rewriteImports(code) {
     .replace(/(["\x27])\.\.\/\.\.\/src\/index\.ts\1/g, "$1../../public/litflow.js$1")
     .replace(/(["\x27])\.\.\/src\/index\.ts\1/g, "$1../public/litflow.js$1")
     .replace(/(["\x27])\.\.\/\.\.\/src\/lit-handle(?:\.(?:ts|js))?\1/g, "$1../../public/litflow.js$1")
-    .replace(/(["\x27])\.\.\/\.\.\/src\/breadboard\/runner\.ts\1/g, "$1../../public/breadboard/runner.js$1")
     .replace(/(from\s+|import\s+)(["\x27])(\.\.?\/[^"\x27]+)\.ts\2/g, "$1$2$3.js$2");
 }
 

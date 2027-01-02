@@ -5,6 +5,4 @@ module.exports = [
   'playwright-report/',
   'test-results/',
   'playwright.config.ts',
-  'src/breadboard/data/',
-  'src/breadboard/engine/',
 ];

@@ -1,9 +1,22 @@
 import {LitElement, html} from 'lit';
 import {customElement, property} from 'lit/decorators.js';
 import {map} from 'lit/directives/map.js';
-import type {Schema} from '@breadboard-ai/types';
 import './lit-handle';
 import './lit-chiclet';
+
+/**
+ * Lightweight JSON Schema contract for `<lit-schema-node>` ports.
+ */
+export interface Schema {
+  title?: string;
+  description?: string;
+  type?: string;
+  properties?: Record<string, Schema>;
+  required?: string[];
+  default?: string;
+  behavior?: string[];
+  [key: string]: unknown;
+}
 
 @customElement('lit-schema-node')
 export class LitSchemaNode extends LitElement {

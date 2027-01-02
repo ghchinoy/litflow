@@ -13,9 +13,7 @@
   },
   "files": [
     "src/index.ts",
-    "src/theme.ts",
-    "src/breadboard/runner.ts",
-    "src/breadboard/lit-flow-runner.ts"
+    "src/theme.ts"
   ],
   "include": []
 }
