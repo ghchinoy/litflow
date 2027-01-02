@@ -6,6 +6,7 @@
     <title>{{ title or "LitFlow" }}</title>
     <link rel="icon" href="{{ '/' | url }}public/favicon.svg" type="image/svg+xml">
     <link rel="stylesheet" href="{{ '/' | url }}public/style.css">
+    {% if needsLitFlow %}
     <script type="importmap">
     {
       "imports": {
@@ -27,6 +28,7 @@
     <script type="module">
         import '@ghchinoy/litflow';
     </script>
+    {% endif %}
     <script type="module" src="{{ '/' | url }}public/telemetry.js" data-telemetry-endpoint="{{ project.telemetryEndpoint }}"></script>
 </head>
 <body>

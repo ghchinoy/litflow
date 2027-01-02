@@ -1,6 +1,7 @@
 ---
 layout: base.njk
 title: How-to Guides
+needsLitFlow: true
 ---
 
 # How-to Guides

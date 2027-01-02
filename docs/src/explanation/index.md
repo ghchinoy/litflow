@@ -1,6 +1,7 @@
 ---
 layout: base.njk
 title: Explanation
+needsLitFlow: true
 ---
 
 # Explanation
