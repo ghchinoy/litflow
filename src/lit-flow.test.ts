@@ -610,6 +610,215 @@ describe('applyNodeChanges, applyEdgeChanges, snapToGrid, and selection', () => 
     expect(onSelection.mock.calls[0][0].detail.edges[0].id).toBe('e1-2');
   });
 
+  test('single-selecting a node emits nodes-change before edges-change and clears selected edges', async () => {
+    const flow = await fixture<LitFlow>(html`<lit-flow></lit-flow>`);
+    flow.nodes = [
+      {id: '1', position: {x: 0, y: 0}, selected: true, data: {label: 'A'}},
+      {id: '2', position: {x: 200, y: 0}, selected: false, data: {label: 'B'}},
+    ];
+    flow.edges = [{id: 'e1-2', source: '1', target: '2', selected: true}];
+    await flow.updateComplete;
+
+    const events: Array<{type: string; detail: any}> = [];
+    for (const type of ['nodes-change', 'edges-change', 'selection-change']) {
+      flow.addEventListener(type, (e: Event) => {
+        events.push({type, detail: (e as CustomEvent).detail});
+      });
+    }
+
+    const node2El = flow.shadowRoot?.querySelector(
+      '.xyflow__node[data-id="2"]',
+    ) as HTMLElement | null;
+    expect(node2El).not.toBeNull();
+    node2El?.dispatchEvent(new MouseEvent('click', {bubbles: true}));
+    await flow.updateComplete;
+
+    expect(events.map((e) => e.type)).toEqual([
+      'nodes-change',
+      'edges-change',
+      'selection-change',
+    ]);
+    expect(events[0].detail.changes).toEqual([
+      {id: '1', type: 'select', selected: false},
+      {id: '2', type: 'select', selected: true},
+    ]);
+    expect(events[1].detail.changes).toEqual([
+      {id: 'e1-2', type: 'select', selected: false},
+    ]);
+    expect(events[2].detail.nodes.map((n: NodeBase) => n.id)).toEqual(['2']);
+    expect(events[2].detail.edges).toEqual([]);
+  });
+
+  test('single-selecting an edge emits edges-change before nodes-change and clears selected nodes', async () => {
+    const flow = await fixture<LitFlow>(html`<lit-flow></lit-flow>`);
+    flow.nodes = [
+      {id: '1', position: {x: 0, y: 0}, selected: true, data: {label: 'A'}},
+      {id: '2', position: {x: 200, y: 0}, selected: false, data: {label: 'B'}},
+    ];
+    flow.edges = [
+      {id: 'e1-2', source: '1', target: '2', selected: false},
+      {id: 'e2-1', source: '2', target: '1', selected: true},
+    ];
+    await flow.updateComplete;
+
+    const events: Array<{type: string; detail: any}> = [];
+    for (const type of ['nodes-change', 'edges-change', 'selection-change']) {
+      flow.addEventListener(type, (e: Event) => {
+        events.push({type, detail: (e as CustomEvent).detail});
+      });
+    }
+
+    const edge1El = flow.shadowRoot?.querySelector(
+      '.xyflow__edge[data-edge-id="e1-2"]',
+    ) as SVGGElement | null;
+    expect(edge1El).not.toBeNull();
+    edge1El?.dispatchEvent(new MouseEvent('click', {bubbles: true}));
+    await flow.updateComplete;
+
+    expect(events.map((e) => e.type)).toEqual([
+      'edges-change',
+      'nodes-change',
+      'selection-change',
+    ]);
+    expect(events[0].detail.changes).toEqual([
+      {id: 'e1-2', type: 'select', selected: true},
+      {id: 'e2-1', type: 'select', selected: false},
+    ]);
+    expect(events[1].detail.changes).toEqual([
+      {id: '1', type: 'select', selected: false},
+    ]);
+    expect(events[2].detail.nodes).toEqual([]);
+    expect(events[2].detail.edges.map((e: EdgeBase) => e.id)).toEqual(['e1-2']);
+  });
+
+  test('multi-selecting toggles items without clearing the opposite collection', async () => {
+    const flow = await fixture<LitFlow>(html`<lit-flow></lit-flow>`);
+    flow.nodes = [
+      {id: '1', position: {x: 0, y: 0}, selected: true, data: {label: 'A'}},
+      {id: '2', position: {x: 200, y: 0}, selected: false, data: {label: 'B'}},
+    ];
+    flow.edges = [{id: 'e1-2', source: '1', target: '2', selected: true}];
+    await flow.updateComplete;
+
+    const events: string[] = [];
+    for (const type of ['nodes-change', 'edges-change', 'selection-change']) {
+      flow.addEventListener(type, () => events.push(type));
+    }
+
+    const node2El = flow.shadowRoot?.querySelector(
+      '.xyflow__node[data-id="2"]',
+    ) as HTMLElement | null;
+    node2El?.dispatchEvent(
+      new MouseEvent('click', {bubbles: true, shiftKey: true}),
+    );
+    await flow.updateComplete;
+
+    expect(events).toEqual(['nodes-change', 'selection-change']);
+    expect(flow.nodes.filter((n) => n.selected).map((n) => n.id)).toEqual([
+      '1',
+      '2',
+    ]);
+    expect(flow.edges[0].selected).toBe(true);
+
+    // Shift-clicking the selected edge toggles it off without clearing selected nodes
+    events.length = 0;
+    const edgeEl = flow.shadowRoot?.querySelector(
+      '.xyflow__edge[data-edge-id="e1-2"]',
+    ) as SVGGElement | null;
+    expect(edgeEl).not.toBeNull();
+    edgeEl?.dispatchEvent(
+      new MouseEvent('click', {bubbles: true, shiftKey: true}),
+    );
+    await flow.updateComplete;
+
+    expect(events).toEqual(['edges-change', 'selection-change']);
+    expect(flow.nodes.filter((n) => n.selected).map((n) => n.id)).toEqual([
+      '1',
+      '2',
+    ]);
+    expect(flow.edges[0].selected).toBe(false);
+  });
+
+  test('no-op single selection skips change and selection-change events', async () => {
+    const flow = await fixture<LitFlow>(html`<lit-flow></lit-flow>`);
+    flow.nodes = [
+      {id: '1', position: {x: 0, y: 0}, selected: true, data: {label: 'A'}},
+      {id: '2', position: {x: 200, y: 0}, selected: false, data: {label: 'B'}},
+    ];
+    flow.edges = [{id: 'e1-2', source: '1', target: '2', selected: false}];
+    await flow.updateComplete;
+
+    const onNodesChange = vi.fn();
+    const onEdgesChange = vi.fn();
+    const onSelectionChange = vi.fn();
+    flow.addEventListener('nodes-change', onNodesChange);
+    flow.addEventListener('edges-change', onEdgesChange);
+    flow.addEventListener('selection-change', onSelectionChange);
+
+    const node1El = flow.shadowRoot?.querySelector(
+      '.xyflow__node[data-id="1"]',
+    ) as HTMLElement | null;
+    node1El?.dispatchEvent(new MouseEvent('click', {bubbles: true}));
+    await flow.updateComplete;
+
+    expect(onNodesChange).not.toHaveBeenCalled();
+    expect(onEdgesChange).not.toHaveBeenCalled();
+    expect(onSelectionChange).not.toHaveBeenCalled();
+
+    // Now make the edge exclusively selected and click it again
+    flow.nodes = flow.nodes.map((n) => ({...n, selected: false}));
+    flow.edges = flow.edges.map((e) => ({...e, selected: true}));
+    await flow.updateComplete;
+
+    const edgeEl = flow.shadowRoot?.querySelector(
+      '.xyflow__edge[data-edge-id="e1-2"]',
+    ) as SVGGElement | null;
+    expect(edgeEl).not.toBeNull();
+    edgeEl?.dispatchEvent(new MouseEvent('click', {bubbles: true}));
+    await flow.updateComplete;
+
+    expect(onNodesChange).not.toHaveBeenCalled();
+    expect(onEdgesChange).not.toHaveBeenCalled();
+    expect(onSelectionChange).not.toHaveBeenCalled();
+  });
+
+  test('reads secondary collection after emitting primary change event during single-select', async () => {
+    const flow = await fixture<LitFlow>(html`<lit-flow></lit-flow>`);
+    flow.nodes = [
+      {id: '1', position: {x: 0, y: 0}, selected: false, data: {label: 'A'}},
+      {id: '2', position: {x: 200, y: 0}, selected: false, data: {label: 'B'}},
+    ];
+    flow.edges = [{id: 'e1-2', source: '1', target: '2', selected: false}];
+    await flow.updateComplete;
+
+    const events: string[] = [];
+    flow.addEventListener('nodes-change', () => {
+      events.push('nodes-change');
+      // Synchronous listener marks edge as selected while primary event fires
+      flow.edges = flow.edges.map((e) => ({...e, selected: true}));
+    });
+    flow.addEventListener('edges-change', () => {
+      events.push('edges-change');
+    });
+    flow.addEventListener('selection-change', () => {
+      events.push('selection-change');
+    });
+
+    const node1El = flow.shadowRoot?.querySelector(
+      '.xyflow__node[data-id="1"]',
+    ) as HTMLElement | null;
+    node1El?.dispatchEvent(new MouseEvent('click', {bubbles: true}));
+    await flow.updateComplete;
+
+    expect(events).toEqual([
+      'nodes-change',
+      'edges-change',
+      'selection-change',
+    ]);
+    expect(flow.nodes[0].selected).toBe(true);
+    expect(flow.edges[0].selected).toBe(false);
+  });
+
   test('converts interim connection line target from container pixels to flow space under pan/zoom', async () => {
     const flow = await fixture<LitFlow>(html`<lit-flow></lit-flow>`);
     // Viewport transform: tx=200, ty=100, zoom=2

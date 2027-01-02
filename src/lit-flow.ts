@@ -2233,21 +2233,15 @@ export class LitFlow extends (
     );
   }
 
-  private _emitNodeChanges(changes: NodeChange[]) {
+  private _emitChanges(eventName: 'nodes-change', changes: NodeChange[]): void;
+  private _emitChanges(eventName: 'edges-change', changes: EdgeChange[]): void;
+  private _emitChanges(
+    eventName: 'nodes-change' | 'edges-change',
+    changes: NodeChange[] | EdgeChange[],
+  ) {
     if (changes.length === 0) return;
     this.dispatchEvent(
-      new CustomEvent('nodes-change', {
-        detail: {changes},
-        bubbles: true,
-        composed: true,
-      }),
-    );
-  }
-
-  private _emitEdgeChanges(changes: EdgeChange[]) {
-    if (changes.length === 0) return;
-    this.dispatchEvent(
-      new CustomEvent('edges-change', {
+      new CustomEvent(eventName, {
         detail: {changes},
         bubbles: true,
         composed: true,
@@ -2398,78 +2392,58 @@ export class LitFlow extends (
     return true;
   }
 
-  private _selectNode(id: string, multi: boolean) {
-    const nodeChanges: NodeChange[] = [];
-    for (const node of this.nodes) {
+  private _selectItem(kind: 'node' | 'edge', id: string, multi: boolean) {
+    type SelectChange = {id: string; type: 'select'; selected: boolean};
+    const getItems = (
+      target: 'node' | 'edge',
+    ): ReadonlyArray<{id: string; selected?: boolean}> =>
+      target === 'node' ? this.nodes : this.edges;
+    const applyAndEmit = (target: 'node' | 'edge', changes: SelectChange[]) => {
+      if (target === 'node') {
+        this.nodes = applyNodeChanges(changes, this.nodes);
+        this._emitChanges('nodes-change', changes);
+      } else {
+        this.edges = applyEdgeChanges(changes, this.edges);
+        this._emitChanges('edges-change', changes);
+      }
+    };
+
+    const primaryChanges: SelectChange[] = [];
+    for (const item of getItems(kind)) {
       const nextSelected =
-        node.id === id
+        item.id === id
           ? multi
-            ? !node.selected
+            ? !item.selected
             : true
           : multi
-            ? !!node.selected
+            ? !!item.selected
             : false;
-      if (nextSelected !== !!node.selected) {
-        nodeChanges.push({id: node.id, type: 'select', selected: nextSelected});
+      if (nextSelected !== !!item.selected) {
+        primaryChanges.push({
+          id: item.id,
+          type: 'select',
+          selected: nextSelected,
+        });
       }
     }
-    if (nodeChanges.length > 0) {
-      this.nodes = applyNodeChanges(nodeChanges, this.nodes);
-      this._emitNodeChanges(nodeChanges);
+    if (primaryChanges.length > 0) {
+      applyAndEmit(kind, primaryChanges);
     }
 
-    const edgeChanges: EdgeChange[] = [];
+    const secondaryKind = kind === 'node' ? 'edge' : 'node';
+    const secondaryChanges: SelectChange[] = [];
     if (!multi) {
-      for (const edge of this.edges) {
-        if (edge.selected) {
-          edgeChanges.push({id: edge.id, type: 'select', selected: false});
+      for (const item of getItems(secondaryKind)) {
+        if (item.selected) {
+          secondaryChanges.push({id: item.id, type: 'select', selected: false});
         }
       }
-      if (edgeChanges.length > 0) {
-        this.edges = applyEdgeChanges(edgeChanges, this.edges);
-        this._emitEdgeChanges(edgeChanges);
+      if (secondaryChanges.length > 0) {
+        applyAndEmit(secondaryKind, secondaryChanges);
       }
     }
 
-    if (nodeChanges.length > 0 || edgeChanges.length > 0) {
-      this._notifySelectionChange();
-    }
-  }
-
-  private _selectEdge(id: string, multi: boolean) {
-    const edgeChanges: EdgeChange[] = [];
-    for (const edge of this.edges) {
-      const nextSelected =
-        edge.id === id
-          ? multi
-            ? !edge.selected
-            : true
-          : multi
-            ? !!edge.selected
-            : false;
-      if (nextSelected !== !!edge.selected) {
-        edgeChanges.push({id: edge.id, type: 'select', selected: nextSelected});
-      }
-    }
-    if (edgeChanges.length > 0) {
-      this.edges = applyEdgeChanges(edgeChanges, this.edges);
-      this._emitEdgeChanges(edgeChanges);
-    }
-
-    const nodeChanges: NodeChange[] = [];
-    if (!multi) {
-      for (const node of this.nodes) {
-        if (node.selected) {
-          nodeChanges.push({id: node.id, type: 'select', selected: false});
-        }
-      }
-      if (nodeChanges.length > 0) {
-        this.nodes = applyNodeChanges(nodeChanges, this.nodes);
-        this._emitNodeChanges(nodeChanges);
-      }
-    }
-
-    if (nodeChanges.length > 0 || edgeChanges.length > 0) {
+    if (primaryChanges.length > 0 || secondaryChanges.length > 0) {
       this._notifySelectionChange();
     }
   }
@@ -2639,7 +2613,7 @@ export class LitFlow extends (
     if (items.length === 0) return;
     const changes: NodeChange[] = items.map((item) => ({type: 'add', item}));
     this.nodes = applyNodeChanges(changes, this.nodes);
-    this._emitNodeChanges(changes);
+    this._emitChanges('nodes-change', changes);
   }
 
   /**
@@ -2650,7 +2624,7 @@ export class LitFlow extends (
     if (items.length === 0) return;
     const changes: EdgeChange[] = items.map((item) => ({type: 'add', item}));
     this.edges = applyEdgeChanges(changes, this.edges);
-    this._emitEdgeChanges(changes);
+    this._emitChanges('edges-change', changes);
   }
 
   /**
@@ -2671,7 +2645,7 @@ export class LitFlow extends (
       : ({...existing, ...patch, id} as NodeBase);
     const changes: NodeChange[] = [{id, type: 'replace', item: nextNode}];
     this.nodes = applyNodeChanges(changes, this.nodes);
-    this._emitNodeChanges(changes);
+    this._emitChanges('nodes-change', changes);
   }
 
   /**
@@ -2709,7 +2683,7 @@ export class LitFlow extends (
       : ({...existing, ...patch, id} as EdgeBase);
     const changes: EdgeChange[] = [{id, type: 'replace', item: nextEdge}];
     this.edges = applyEdgeChanges(changes, this.edges);
-    this._emitEdgeChanges(changes);
+    this._emitChanges('edges-change', changes);
   }
 
   /**
@@ -2832,8 +2806,8 @@ export class LitFlow extends (
       this.edges = applyEdgeChanges(edgeRemoveChanges, this.edges);
     }
 
-    this._emitNodeChanges(nodeRemoveChanges);
-    this._emitEdgeChanges(edgeRemoveChanges);
+    this._emitChanges('nodes-change', nodeRemoveChanges);
+    this._emitChanges('edges-change', edgeRemoveChanges);
     this._notifySelectionChange();
 
     const announcementParts: string[] = [];
@@ -4289,7 +4263,7 @@ export class LitFlow extends (
                 this._state.nodes.set([...this.nodes]);
               }
 
-              this._emitNodeChanges(posChanges);
+              this._emitChanges('nodes-change', posChanges);
               this._notifyChange();
             },
             unselectNodesAndEdges: () => {},
@@ -5276,7 +5250,8 @@ export class LitFlow extends (
           aria-pressed="${selected ? 'true' : 'false'}"
           @click="${(e: MouseEvent) => {
             e.stopPropagation();
-            this._selectEdge(
+            this._selectItem(
+              'edge',
               edge.id,
               e.shiftKey || e.metaKey || e.ctrlKey || this.multiSelectMode,
             );
@@ -5300,7 +5275,8 @@ export class LitFlow extends (
             if (e.key === 'Enter' || e.key === ' ') {
               e.preventDefault();
               e.stopPropagation();
-              this._selectEdge(
+              this._selectItem(
+                'edge',
                 edge.id,
                 e.shiftKey || e.metaKey || e.ctrlKey || this.multiSelectMode,
               );
@@ -5937,7 +5913,7 @@ export class LitFlow extends (
     const newEdge: EdgeBase = {...(connection as any), id};
     this._pushHistorySnapshot();
     this.edges = applyEdgeChanges([{type: 'add', item: newEdge}], this.edges);
-    this._emitEdgeChanges([{type: 'add', item: newEdge}]);
+    this._emitChanges('edges-change', [{type: 'add', item: newEdge}]);
     this._announce(
       `Connected node ${connection.source} to ${connection.target}`,
     );
@@ -5988,7 +5964,7 @@ export class LitFlow extends (
       item: updatedEdge,
     };
     this.edges = applyEdgeChanges([replaceChange], this.edges);
-    this._emitEdgeChanges([replaceChange]);
+    this._emitChanges('edges-change', [replaceChange]);
     this.dispatchEvent(
       new CustomEvent('reconnect', {
         detail: {
@@ -6324,7 +6300,7 @@ export class LitFlow extends (
     this._updateIncidentEdges(affectedIds);
     this._updateMinimapNodes(affectedIds);
     this._updateNodeToolbars();
-    this._emitNodeChanges(nodeChanges);
+    this._emitChanges('nodes-change', nodeChanges);
     this._notifyChange();
   }
 
@@ -6353,7 +6329,7 @@ export class LitFlow extends (
     this._state.nodes.set([...this.nodes]);
     this._updateNodeToolbars();
 
-    this._emitNodeChanges([
+    this._emitChanges('nodes-change', [
       {
         id: nodeId,
         type: 'dimensions',
@@ -6433,7 +6409,7 @@ export class LitFlow extends (
       this._state.nodes.set([...this.nodes]);
       this._updateNodeToolbars();
 
-      this._emitNodeChanges([
+      this._emitChanges('nodes-change', [
         {
           id: nodeId,
           type: 'dimensions',
@@ -6501,7 +6477,7 @@ export class LitFlow extends (
       this._state.nodes.set([...this.nodes]);
       this._notifyChange();
     }
-    this._emitNodeChanges(positionChanges);
+    this._emitChanges('nodes-change', positionChanges);
     const label =
       nodesToMove.length === 1
         ? (nodesToMove[0].data as any)?.label || nodesToMove[0].id
@@ -6551,7 +6527,7 @@ export class LitFlow extends (
     this._graphVersion++;
     this._state.nodes.set([...this.nodes]);
     this._updateNodeToolbars();
-    this._emitNodeChanges([
+    this._emitChanges('nodes-change', [
       {
         id: nodeId,
         type: 'dimensions',
@@ -6722,7 +6698,7 @@ export class LitFlow extends (
       {id: nodeId, type: 'replace', item: updatedNode},
     ];
     this.nodes = applyNodeChanges(changes, this.nodes);
-    this._emitNodeChanges(changes);
+    this._emitChanges('nodes-change', changes);
   }
 
   private _onNodeLabelCancel(e: CustomEvent) {
@@ -7601,7 +7577,8 @@ export class LitFlow extends (
                     if (this._pendingMoveNodeId) {
                       this._pendingMoveNodeId = null;
                     }
-                    this._selectNode(
+                    this._selectItem(
+                      'node',
                       node.id,
                       e.shiftKey ||
                         e.metaKey ||
@@ -7637,7 +7614,8 @@ export class LitFlow extends (
                     }
                     e.preventDefault();
                     e.stopPropagation();
-                    this._selectNode(
+                    this._selectItem(
+                      'node',
                       node.id,
                       e.shiftKey ||
                         e.metaKey ||
