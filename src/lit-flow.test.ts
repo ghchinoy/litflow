@@ -260,6 +260,174 @@ describe('LitFlow', () => {
     }
   });
 
+  test('lays out tree graphs in both TB and LR directions', async () => {
+    const flow = await fixture<LitFlow>(html`<lit-flow></lit-flow>`);
+    flow.layoutStrategy = 'tree';
+    const nodes = [
+      {
+        id: 'root',
+        position: {x: 0, y: 0},
+        measured: {width: 140, height: 50},
+        data: {label: 'Root'},
+      },
+      {
+        id: 'child1',
+        position: {x: 0, y: 0},
+        measured: {width: 140, height: 50},
+        data: {label: 'Child 1'},
+      },
+      {
+        id: 'child2',
+        position: {x: 0, y: 0},
+        measured: {width: 140, height: 50},
+        data: {label: 'Child 2'},
+      },
+      {
+        id: 'grandchild',
+        position: {x: 0, y: 0},
+        measured: {width: 140, height: 50},
+        data: {label: 'Grandchild'},
+      },
+    ];
+    const edges = [
+      {id: 'e1', source: 'root', target: 'child1'},
+      {id: 'e2', source: 'root', target: 'child2'},
+      {id: 'e3', source: 'child1', target: 'grandchild'},
+    ];
+
+    flow.layoutDirection = 'TB';
+    const tb = await (flow as any)._performLayout(nodes, edges);
+    const tbById = new Map<string, any>(tb.map((n: any) => [n.id, n.position]));
+    expect(tbById.get('root').y).toBeLessThan(tbById.get('child1').y);
+    expect(tbById.get('child1').y).toBe(tbById.get('child2').y);
+    expect(tbById.get('child1').x).not.toBe(tbById.get('child2').x);
+    expect(tbById.get('child1').y).toBeLessThan(tbById.get('grandchild').y);
+
+    flow.layoutDirection = 'LR';
+    const lr = await (flow as any)._performLayout(nodes, edges);
+    const lrById = new Map<string, any>(lr.map((n: any) => [n.id, n.position]));
+    expect(lrById.get('root').x).toBeLessThan(lrById.get('child1').x);
+    expect(lrById.get('child1').x).toBe(lrById.get('child2').x);
+    expect(lrById.get('child1').y).not.toBe(lrById.get('child2').y);
+    expect(lrById.get('child1').x).toBeLessThan(lrById.get('grandchild').x);
+  });
+
+  test('preserves first-edge precedence for duplicate incoming edges in tree layout', async () => {
+    const flow = await fixture<LitFlow>(html`<lit-flow></lit-flow>`);
+    flow.layoutStrategy = 'tree';
+    flow.layoutDirection = 'TB';
+    const nodes = [
+      {
+        id: 'root',
+        position: {x: 0, y: 0},
+        measured: {width: 140, height: 50},
+        data: {label: 'Root'},
+      },
+      {
+        id: 'branchA',
+        position: {x: 0, y: 0},
+        measured: {width: 140, height: 50},
+        data: {label: 'Branch A'},
+      },
+      {
+        id: 'branchB',
+        position: {x: 0, y: 0},
+        measured: {width: 140, height: 50},
+        data: {label: 'Branch B'},
+      },
+      {
+        id: 'leaf',
+        position: {x: 0, y: 0},
+        measured: {width: 140, height: 50},
+        data: {label: 'Leaf'},
+      },
+    ];
+    const singleParentEdges = [
+      {id: 'e1', source: 'root', target: 'branchA'},
+      {id: 'e2', source: 'root', target: 'branchB'},
+      {id: 'e3', source: 'branchA', target: 'leaf'},
+    ];
+    const duplicateTargetEdges = [
+      ...singleParentEdges,
+      {id: 'e4', source: 'branchB', target: 'leaf'},
+    ];
+
+    const expected = await (flow as any)._performLayout(
+      nodes,
+      singleParentEdges,
+    );
+    const actual = await (flow as any)._performLayout(
+      nodes,
+      duplicateTargetEdges,
+    );
+
+    expect(actual.map((n: any) => ({id: n.id, position: n.position}))).toEqual(
+      expected.map((n: any) => ({id: n.id, position: n.position})),
+    );
+    const byId = new Map<string, any>(
+      actual.map((n: any) => [n.id, n.position]),
+    );
+    expect(byId.get('leaf').x).toBe(byId.get('branchA').x);
+    expect(byId.get('leaf').y).toBeGreaterThan(byId.get('branchA').y);
+  });
+
+  test('falls back to hierarchical layout when tree stratification detects a cycle', async () => {
+    const flow = await fixture<LitFlow>(html`<lit-flow></lit-flow>`);
+    const nodes = [
+      {
+        id: 'a',
+        position: {x: 0, y: 0},
+        measured: {width: 140, height: 50},
+        data: {label: 'A'},
+      },
+      {
+        id: 'b',
+        position: {x: 0, y: 0},
+        measured: {width: 140, height: 50},
+        data: {label: 'B'},
+      },
+      {
+        id: 'c',
+        position: {x: 0, y: 0},
+        measured: {width: 140, height: 50},
+        data: {label: 'C'},
+      },
+    ];
+    const cyclicEdges = [
+      {id: 'e1', source: 'a', target: 'b'},
+      {id: 'e2', source: 'b', target: 'c'},
+      {id: 'e3', source: 'c', target: 'a'},
+    ];
+
+    const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    try {
+      flow.layoutStrategy = 'tree';
+      const fallbackResult = await (flow as any)._performLayout(
+        nodes,
+        cyclicEdges,
+      );
+
+      expect(warnSpy).toHaveBeenCalledWith(
+        expect.stringContaining('Tree layout failed'),
+        expect.anything(),
+      );
+
+      flow.layoutStrategy = 'hierarchical';
+      const hierarchicalResult = await (flow as any)._performLayout(
+        nodes,
+        cyclicEdges,
+      );
+
+      expect(
+        fallbackResult.map((n: any) => ({id: n.id, position: n.position})),
+      ).toEqual(
+        hierarchicalResult.map((n: any) => ({id: n.id, position: n.position})),
+      );
+    } finally {
+      warnSpy.mockRestore();
+    }
+  });
+
   test('handles Delete and Arrow key shortcuts on selected nodes', async () => {
     const flow = await fixture<LitFlow>(html`<lit-flow></lit-flow>`);
     flow.nodes = [
