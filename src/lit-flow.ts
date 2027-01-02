@@ -104,6 +104,10 @@ import {
   type FlowValidationResult,
   type ValidateFlowOptions,
 } from './validate';
+import {
+  getRegisteredFlowValidator,
+  type FlowValidator,
+} from './validator-registry';
 export type {
   GroupSize,
   LitFlowEdge,
@@ -235,11 +239,18 @@ export interface FitViewOptions {
 
 export interface FromObjectOptions {
   /**
-   * When `true` or a `ValidateFlowOptions` object, validates the snapshot with
-   * `validateFlow()` and emits structured diagnostics through `FlowDiagnostics`.
+   * When `true` or a `ValidateFlowOptions` object, validates the snapshot
+   * synchronously with `options.validator`, a validator registered via
+   * `registerFlowValidator()`, or the built-in `validateFlow()` fallback, and
+   * emits structured diagnostics through `FlowDiagnostics`.
    * Defaults to `false` for backward compatibility.
    */
   validate?: boolean | ValidateFlowOptions;
+  /**
+   * Optional flow validator function (e.g. `validateFlow` from
+   * `@ghchinoy/litflow/validate`) used synchronously when `validate` is truthy.
+   */
+  validator?: FlowValidator;
 }
 
 export interface NodePointerEventDetail<NodeType extends NodeBase = NodeBase> {
@@ -4035,6 +4046,8 @@ export class LitFlow extends SignalLitElement {
    * Restores `nodes`, `edges`, and `viewport` from a snapshot produced by `toObject()`.
    * Pass `{ validate: true }` (or `ValidateFlowOptions`) to emit structured
    * validation diagnostics through `FlowDiagnostics` (`flow-error` events).
+   * Optionally pass a custom `validator` or register one with
+   * `registerFlowValidator()`.
    */
   fromObject(
     snapshot: Partial<LitFlowObject>,
@@ -4042,13 +4055,15 @@ export class LitFlow extends SignalLitElement {
   ): FlowValidationResult | undefined {
     let validationResult: FlowValidationResult | undefined;
     if (options?.validate) {
+      const validator =
+        options.validator ?? getRegisteredFlowValidator() ?? validateFlow;
       const validateOptions: ValidateFlowOptions = {
         nodeTypes: this.nodeTypes,
         edgeTypes: this.edgeTypes,
         partial: true,
         ...(typeof options.validate === 'object' ? options.validate : {}),
       };
-      validationResult = validateFlow(snapshot, validateOptions);
+      validationResult = validator(snapshot, validateOptions);
       for (const diagnostic of [
         ...validationResult.errors,
         ...validationResult.warnings,
@@ -4073,6 +4088,40 @@ export class LitFlow extends SignalLitElement {
       };
     }
     return validationResult;
+  }
+
+  /**
+   * Lazily imports `@ghchinoy/litflow/validate` and restores `nodes`, `edges`,
+   * and `viewport` from a snapshot with validation enabled.
+   */
+  async fromObjectValidated(
+    snapshot: Partial<LitFlowObject>,
+    options?: ValidateFlowOptions | FromObjectOptions,
+  ): Promise<FlowValidationResult> {
+    let validator: FlowValidator | undefined;
+    let validateOption: boolean | ValidateFlowOptions = true;
+
+    if (options && typeof options === 'object') {
+      if ('validate' in options || 'validator' in options) {
+        const fromOpts = options as FromObjectOptions;
+        validator = fromOpts.validator;
+        if (fromOpts.validate !== undefined && fromOpts.validate !== false) {
+          validateOption = fromOpts.validate;
+        }
+      } else {
+        validateOption = options as ValidateFlowOptions;
+      }
+    }
+
+    if (!validator) {
+      const mod = await import('./validate');
+      validator = mod.validateFlow;
+    }
+
+    return this.fromObject(snapshot, {
+      validate: validateOption,
+      validator,
+    })!;
   }
 
   /**

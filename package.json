@@ -48,6 +48,7 @@
     "./dist/nodes/gemini.js",
     "./dist/chiclet.js",
     "./dist/edge.js",
+    "./dist/validate.js",
     "./src/index.ts",
     "./src/all.ts",
     "./src/lit-flow.ts",
@@ -66,7 +67,8 @@
     "./src/lit-gemini-image-node.ts",
     "./src/nodes/gemini.ts",
     "./src/lit-chiclet.ts",
-    "./src/lit-edge.ts"
+    "./src/lit-edge.ts",
+    "./src/validate.ts"
   ],
   "bin": {
     "litflow-validate": "./dist/cli/litflow-validate.js"

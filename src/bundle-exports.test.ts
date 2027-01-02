@@ -112,6 +112,37 @@ describe('Package subpath exports and bundle regression checks', () => {
     ]) {
       expect(bundle).not.toContain(tag);
     }
+
+    // Build-time JSON Schema generator must not be in dist/litflow.js's static-import graph,
+    // while validateFlow remains re-exported for v0.18.x backwards compatibility.
+    const litflowEntryContent = readFileSync(litflowBundlePath, 'utf8');
+    expect(litflowEntryContent).toMatch(/\bexport\s*\{[^}]*\bvalidateFlow\b/);
+    expect(litflowEntryContent).not.toMatch(
+      /\bexport\s*\{[^}]*\bgenerateFlowSchemas\b/,
+    );
+    expect(litflowEntryContent).not.toMatch(
+      /\bexport\s*\{[^}]*\bvalidateJsonSchemaDraft202012\b/,
+    );
+    expect(bundle).not.toContain('generateFlowSchemas');
+    expect(bundle).not.toContain('validateJsonSchemaDraft202012');
+    expect(bundle).not.toContain(
+      'https://json-schema.org/draft/2020-12/schema',
+    );
+
+    // dist/validate.js must also exclude build-time schema generation
+    const validateBundlePath = resolve(distDir, 'validate.js');
+    expect(existsSync(validateBundlePath)).toBe(true);
+    const validateBundle = readStaticBundleGraph(validateBundlePath);
+    expect(validateBundle).not.toContain('generateFlowSchemas');
+    expect(validateBundle).not.toContain('validateJsonSchemaDraft202012');
+    expect(validateBundle).not.toContain(
+      'https://json-schema.org/draft/2020-12/schema',
+    );
+
+    // Build-only schema generator module must be emitted separately
+    expect(existsSync(resolve(distDir, 'internal/schema-generator.js'))).toBe(
+      true,
+    );
   });
 
   test('every package.json subpath export has emitted JS and .d.ts files in dist/', () => {
@@ -124,6 +155,7 @@ describe('Package subpath exports and bundle regression checks', () => {
     const expectedSubpaths = [
       '.',
       './theme',
+      './validate',
       './all',
       './sidebar',
       './node-toolbar',

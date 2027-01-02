@@ -214,6 +214,7 @@ const METHOD_GROUPS = [
       'addNodeFromPalette',
       'toObject',
       'fromObject',
+      'fromObjectValidated',
     ],
   },
   {
@@ -281,7 +282,9 @@ const METHOD_DESCRIPTIONS = {
   toObject:
     'Serializes the current graph and camera into `{ nodes, edges, viewport }` (`LitFlowObject`).',
   fromObject:
-    'Restores `nodes`, `edges`, and synchronized `viewport` from a snapshot.',
+    'Restores `nodes`, `edges`, and synchronized `viewport` from a snapshot. Pass `{ validate: true }` (optionally with a custom `validator`) for synchronous validation diagnostics.',
+  fromObjectValidated:
+    'Lazily imports `@ghchinoy/litflow/validate` and restores `nodes`, `edges`, and synchronized `viewport` from a snapshot with validation enabled.',
   getViewport: 'Returns the current viewport `{ x, y, zoom }`.',
   setViewport:
     'Synchronizes the viewport (`XYPanZoom`, internal transform, and DOM) with optional animation (`{ duration }`).',

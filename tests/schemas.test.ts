@@ -9,10 +9,12 @@ import {
   BUILT_IN_MARKER_TYPE_LIST,
   CUSTOM_ELEMENT_TAG_RE,
   DEFAULT_NODE_TYPE_KEYS,
+} from '../src/flow-contract';
+import {
   JSON_SCHEMA_DRAFT_2020_12,
   generateFlowSchemas,
   validateJsonSchemaDraft202012,
-} from '../src/validate';
+} from '../src/schema-generator';
 
 const SCHEMAS_DIR = path.resolve(process.cwd(), 'schemas');
 const EXPECTED_FILES = [

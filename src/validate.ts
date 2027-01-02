@@ -15,16 +15,9 @@ import {
   UNSAFE_PROP_KEYS,
   isSafeCssValue,
 } from './flow-contract';
+import {registerFlowValidator} from './validator-registry';
 
 export * from './flow-contract';
-export {
-  JSON_SCHEMA_DRAFT_2020_12,
-  SCHEMA_BASE_URI,
-  generateFlowSchemas,
-  validateJsonSchemaDraft202012,
-  type GeneratedFlowSchemas,
-  type JsonSchemaDocument,
-} from './schema-generator';
 
 export type ValidationSeverity = 'error' | 'warning';
 
@@ -1306,3 +1299,5 @@ export function validateFlow(
     warnings,
   };
 }
+
+registerFlowValidator(validateFlow);
