@@ -4066,4 +4066,190 @@ describe('Standardized selection, marquee, cursor cues, inline editing, undo/red
       expect(rawPaneEv2.defaultPrevented).toBe(true);
     });
   });
+
+  test('set nodes defaults missing/nullish data, filters non-object entries, and renders safely', async () => {
+    const flow = await fixture<LitFlow>(html`<lit-flow></lit-flow>`);
+    flow.nodes = [
+      null,
+      undefined,
+      42,
+      'invalid',
+      ['nested'],
+      {id: 'no-data', position: {x: 10, y: 20}},
+      {id: 'null-data', position: {x: 30, y: 40}, data: null},
+      {id: 'with-label', position: {x: 50, y: 60}, data: {label: 'Hello'}},
+    ] as any;
+    await flow.updateComplete;
+
+    expect(flow.nodes).toHaveLength(3);
+    expect(flow.nodes[0].data).toEqual({});
+    expect(flow.nodes[1].data).toEqual({});
+    expect(flow.nodes[2].data).toEqual({label: 'Hello'});
+
+    const renderedNodes = flow.shadowRoot?.querySelectorAll('.xyflow__node');
+    expect(renderedNodes?.length).toBe(3);
+    expect(renderedNodes?.[0].getAttribute('aria-label')).toBe('Node no-data');
+    expect(renderedNodes?.[2].getAttribute('aria-label')).toBe('Node Hello');
+  });
+
+  test('set edges guards non-array and nullish/non-object entries and always returns an array', async () => {
+    const flow = await fixture<LitFlow>(html`<lit-flow></lit-flow>`);
+    flow.nodes = [
+      {id: '1', position: {x: 0, y: 0}, data: {label: 'One'}},
+      {id: '2', position: {x: 100, y: 0}, data: {label: 'Two'}},
+    ];
+
+    flow.edges = null as any;
+    await flow.updateComplete;
+    expect(Array.isArray(flow.edges)).toBe(true);
+    expect(flow.edges).toEqual([]);
+
+    flow.edges = 'not-an-array' as any;
+    await flow.updateComplete;
+    expect(Array.isArray(flow.edges)).toBe(true);
+    expect(flow.edges).toEqual([]);
+
+    flow.edges = [
+      null,
+      undefined,
+      123,
+      'bad-edge',
+      ['arr'],
+      {id: 'e1-2', source: '1', target: '2'},
+    ] as any;
+    await flow.updateComplete;
+    expect(flow.edges).toHaveLength(1);
+    expect(flow.edges[0].id).toBe('e1-2');
+  });
+
+  test('LitGeminiImageNode handles nullish data, clearing imageUrl, error status, and broken image @error', async () => {
+    const imageNode = await fixture<
+      HTMLElement & {
+        data: any;
+        imageUrl: string;
+        status: string;
+        errorMessage: string;
+        updateComplete: Promise<boolean>;
+      }
+    >(html`<lit-gemini-image-node></lit-gemini-image-node>`);
+
+    imageNode.data = {
+      imageUrl: 'https://example.com/pic.png',
+      status: 'success',
+    };
+    await imageNode.updateComplete;
+    expect(imageNode.imageUrl).toBe('https://example.com/pic.png');
+    expect(imageNode.querySelector('img')?.getAttribute('src')).toBe(
+      'https://example.com/pic.png',
+    );
+
+    // Clearing imageUrl to empty string clears prior value
+    imageNode.data = {imageUrl: ''};
+    await imageNode.updateComplete;
+    expect(imageNode.imageUrl).toBe('');
+    expect(imageNode.querySelector('img')).toBeNull();
+    expect(imageNode.textContent).toContain('No image generated');
+
+    // Setting data = null does not throw and resets state
+    imageNode.data = {
+      imageUrl: 'https://example.com/stale.png',
+      status: 'error',
+      errorMessage: 'API quota exceeded',
+    };
+    await imageNode.updateComplete;
+    expect(imageNode.querySelector('.image-error')?.textContent).toContain(
+      'API quota exceeded',
+    );
+    expect(imageNode.querySelector('img')).toBeNull();
+    expect(imageNode.querySelector('[role="alert"]')).not.toBeNull();
+
+    imageNode.data = null;
+    await imageNode.updateComplete;
+    expect(imageNode.imageUrl).toBe('');
+    expect(imageNode.status).toBe('idle');
+    expect(imageNode.errorMessage).toBe('');
+    expect(imageNode.textContent).toContain('No image generated');
+
+    // Broken image triggers @error and displays error state
+    imageNode.data = {
+      imageUrl: 'https://example.com/broken.png',
+      status: 'success',
+    };
+    await imageNode.updateComplete;
+    const img = imageNode.querySelector('img') as HTMLImageElement;
+    expect(img).not.toBeNull();
+    img.dispatchEvent(new Event('error'));
+    await imageNode.updateComplete;
+    expect(imageNode.status).toBe('error');
+    expect(imageNode.querySelector('.image-error')?.textContent).toContain(
+      'Failed to load image',
+    );
+    expect(imageNode.querySelector('img')).toBeNull();
+  });
+
+  test('LitGeminiPromptNode handles nullish data, clearing prompt, empty submit guard, and loading state', async () => {
+    const promptNode = await fixture<
+      HTMLElement & {
+        nodeId: string;
+        data: any;
+        prompt: string;
+        loading: boolean;
+        updateComplete: Promise<boolean>;
+      }
+    >(html`<lit-gemini-prompt-node></lit-gemini-prompt-node>`);
+    promptNode.nodeId = 'p1';
+
+    const events: CustomEvent[] = [];
+    promptNode.addEventListener('gemini-generate', (e) => {
+      events.push(e as CustomEvent);
+    });
+
+    // Empty prompt disables Generate and blocks dispatch
+    const button = promptNode.querySelector('button') as HTMLButtonElement;
+    expect(button.disabled).toBe(true);
+    button.click();
+    expect(events).toHaveLength(0);
+
+    // Whitespace-only prompt stays disabled and blocks dispatch
+    promptNode.data = {prompt: '   '};
+    await promptNode.updateComplete;
+    expect(button.disabled).toBe(true);
+    button.click();
+    expect(events).toHaveLength(0);
+
+    // Valid prompt enables Generate and dispatches gemini-generate
+    promptNode.data = {prompt: 'A sunset over mountains'};
+    await promptNode.updateComplete;
+    expect(button.disabled).toBe(false);
+    expect(button.textContent?.trim()).toBe('Generate');
+    button.click();
+    expect(events).toHaveLength(1);
+    expect(events[0].detail).toEqual({
+      id: 'p1',
+      prompt: 'A sunset over mountains',
+    });
+
+    // Loading state disables Generate, shows loading label, and blocks duplicate clicks
+    promptNode.loading = true;
+    await promptNode.updateComplete;
+    expect(button.disabled).toBe(true);
+    expect(button.textContent?.trim()).toBe('Generating...');
+    button.click();
+    expect(events).toHaveLength(1);
+
+    // Clearing prompt to empty string clears prior value
+    promptNode.loading = false;
+    promptNode.data = {prompt: ''};
+    await promptNode.updateComplete;
+    expect(promptNode.prompt).toBe('');
+    expect(button.disabled).toBe(true);
+
+    // Setting data = null does not throw and clears prior values
+    promptNode.data = {prompt: 'Temp', loading: true};
+    await promptNode.updateComplete;
+    promptNode.data = null;
+    await promptNode.updateComplete;
+    expect(promptNode.prompt).toBe('');
+    expect(promptNode.loading).toBe(false);
+  });
 });
