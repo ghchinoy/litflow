@@ -6541,7 +6541,8 @@ describe('pan-on-scroll, prevent-scrolling, and extent properties', () => {
     expect(toggleBtn).not.toBeNull();
     expect(toggleBtn.getAttribute('type')).toBe('button');
     expect(toggleBtn.getAttribute('aria-pressed')).toBe('false');
-    expect(toggleBtn.getAttribute('aria-label')).toBe('Pause Edge Animations');
+    expect(toggleBtn.getAttribute('aria-label')).toBe('Pause edge animations');
+    expect(toggleBtn.getAttribute('title')).toBe('Pause edge animations');
 
     const onToggle = vi.fn();
     flow.addEventListener('toggle-animations', onToggle);
@@ -6558,7 +6559,8 @@ describe('pan-on-scroll, prevent-scrolling, and extent properties', () => {
     expect(flow.animationsPaused).toBe(true);
     expect(flow.hasAttribute('animations-paused')).toBe(true);
     expect(toggleBtn.getAttribute('aria-pressed')).toBe('true');
-    expect(toggleBtn.getAttribute('aria-label')).toBe('Resume Edge Animations');
+    expect(toggleBtn.getAttribute('aria-label')).toBe('Pause edge animations');
+    expect(toggleBtn.getAttribute('title')).toBe('Pause edge animations');
 
     const liveRegion = flow.shadowRoot?.querySelector(
       '[aria-live="polite"]',
@@ -6573,8 +6575,207 @@ describe('pan-on-scroll, prevent-scrolling, and extent properties', () => {
     expect(flow.animationsPaused).toBe(false);
     expect(flow.hasAttribute('animations-paused')).toBe(false);
     expect(toggleBtn.getAttribute('aria-pressed')).toBe('false');
-    expect(toggleBtn.getAttribute('aria-label')).toBe('Pause Edge Animations');
+    expect(toggleBtn.getAttribute('aria-label')).toBe('Pause edge animations');
+    expect(toggleBtn.getAttribute('title')).toBe('Pause edge animations');
     expect(liveRegion.textContent).toContain('Edge animations resumed');
+  });
+
+  test('aligns zoom readout, resize buttons, and toggle labels with WCAG 2.2', async () => {
+    const flow = await fixture<LitFlow>(
+      html`<lit-flow show-controls></lit-flow>`,
+    );
+    flow.nodes = [
+      {
+        id: 'n1',
+        position: {x: 100, y: 100},
+        width: 150,
+        height: 60,
+        selected: true,
+        resizable: true,
+        data: {label: 'Node 1'},
+      },
+      {
+        id: 'n2',
+        position: {x: 350, y: 100},
+        width: 150,
+        height: 60,
+        data: {label: 'Node 2'},
+      },
+    ];
+    flow.edges = [{id: 'e1', source: 'n1', target: 'n2', animated: true}];
+    await flow.updateComplete;
+
+    const controls = flow.shadowRoot!.querySelector(
+      'lit-controls',
+    ) as LitControls;
+    await controls.updateComplete;
+
+    // 1. Zoom readout Label in Name across zoom levels
+    const zoomBtn = controls.shadowRoot!.querySelector(
+      'button.zoom-readout',
+    ) as HTMLButtonElement;
+    expect(zoomBtn.textContent?.trim()).toBe('100%');
+    expect(zoomBtn.getAttribute('aria-label')).toBe('100%, reset zoom to 100%');
+
+    (flow as any)._state.transform.set([0, 0, 0.91]);
+    await controls.updateComplete;
+    expect(zoomBtn.textContent?.trim()).toBe('91%');
+    expect(zoomBtn.getAttribute('aria-label')).toBe('91%, reset zoom to 100%');
+    expect(
+      zoomBtn
+        .getAttribute('aria-label')!
+        .startsWith(zoomBtn.textContent!.trim()),
+    ).toBe(true);
+
+    // 2. Stable toggle labels in lit-controls across pressed/unpressed states
+    const controlToggles: Array<{selector: string; label: string}> = [
+      {selector: 'button.multi-select-toggle', label: 'Multi-select mode'},
+      {selector: 'button.mode-toggle', label: 'Select mode'},
+      {selector: 'button.lock-toggle', label: 'Lock interactivity'},
+      {selector: 'button.animations-toggle', label: 'Pause edge animations'},
+    ];
+
+    for (const {selector, label} of controlToggles) {
+      const btn = controls.shadowRoot!.querySelector(
+        selector,
+      ) as HTMLButtonElement;
+      expect(btn).not.toBeNull();
+      expect(btn.getAttribute('aria-pressed')).toBe('false');
+      expect(btn.getAttribute('aria-label')).toBe(label);
+      expect(btn.getAttribute('title')).toBe(label);
+
+      btn.click();
+      await flow.updateComplete;
+      await controls.updateComplete;
+      expect(btn.getAttribute('aria-pressed')).toBe('true');
+      expect(btn.getAttribute('aria-label')).toBe(label);
+      expect(btn.getAttribute('title')).toBe(label);
+
+      btn.click();
+      await flow.updateComplete;
+      await controls.updateComplete;
+      expect(btn.getAttribute('aria-pressed')).toBe('false');
+      expect(btn.getAttribute('aria-label')).toBe(label);
+      expect(btn.getAttribute('title')).toBe(label);
+    }
+
+    // 3. Selection toolbar move toggle stability & resize buttons Label in Name
+    const toolbar = flow.shadowRoot!.querySelector(
+      '.lit-flow__selection-toolbar',
+    ) as HTMLElement;
+    expect(toolbar).not.toBeNull();
+
+    const moveBtn = toolbar.querySelector(
+      'button.move-mode-toggle',
+    ) as HTMLButtonElement;
+    expect(moveBtn.textContent?.trim()).toBe('Move');
+    expect(moveBtn.getAttribute('aria-pressed')).toBe('false');
+    expect(moveBtn.getAttribute('aria-label')).toBe('Move node');
+
+    moveBtn.click();
+    await flow.updateComplete;
+    expect(moveBtn.getAttribute('aria-pressed')).toBe('true');
+    expect(moveBtn.getAttribute('aria-label')).toBe('Move node');
+
+    moveBtn.click();
+    await flow.updateComplete;
+    expect(moveBtn.getAttribute('aria-pressed')).toBe('false');
+    expect(moveBtn.getAttribute('aria-label')).toBe('Move node');
+
+    const resizeExpectations: Array<{
+      selector: string;
+      text: string;
+      label: string;
+    }> = [
+      {
+        selector: 'button.resize-w-minus',
+        text: 'W-',
+        label: 'W-, decrease width',
+      },
+      {
+        selector: 'button.resize-w-plus',
+        text: 'W+',
+        label: 'W+, increase width',
+      },
+      {
+        selector: 'button.resize-h-minus',
+        text: 'H-',
+        label: 'H-, decrease height',
+      },
+      {
+        selector: 'button.resize-h-plus',
+        text: 'H+',
+        label: 'H+, increase height',
+      },
+    ];
+
+    for (const {selector, text, label} of resizeExpectations) {
+      const btn = toolbar.querySelector(selector) as HTMLButtonElement;
+      expect(btn).not.toBeNull();
+      expect(btn.textContent?.trim()).toBe(text);
+      expect(btn.getAttribute('aria-label')).toBe(label);
+      expect(btn.getAttribute('aria-label')!.startsWith(text)).toBe(true);
+    }
+  });
+
+  test('keeps a persistent alert region for connection errors and re-announces repeated identical errors', async () => {
+    vi.useFakeTimers();
+    try {
+      const flow = await fixture<LitFlow>(html`<lit-flow></lit-flow>`);
+      await flow.updateComplete;
+
+      // Persistent alert region mounted when empty, no conflicting role="status" + aria-live="assertive"
+      const alertRegions = flow.shadowRoot!.querySelectorAll('[role="alert"]');
+      expect(alertRegions.length).toBe(1);
+      const alertRegion = alertRegions[0] as HTMLElement;
+      expect(alertRegion.getAttribute('aria-atomic')).toBe('true');
+      expect(
+        alertRegion.querySelector('.lit-flow__connection-error-toast'),
+      ).toBeNull();
+      expect(
+        flow.shadowRoot!.querySelector(
+          '[role="status"][aria-live="assertive"]',
+        ),
+      ).toBeNull();
+
+      // First error mounts toast inside persistent alert region without conflicting attributes
+      (flow as any)._showConnectionError('Invalid connection');
+      await flow.updateComplete;
+      const firstToast = alertRegion.querySelector(
+        '.lit-flow__connection-error-toast',
+      ) as HTMLElement;
+      expect(firstToast).not.toBeNull();
+      expect(firstToast.textContent?.trim()).toBe('Invalid connection');
+      expect(firstToast.getAttribute('role')).toBeNull();
+      expect(firstToast.getAttribute('aria-live')).toBeNull();
+
+      // Repeated identical error clears first, then re-applies on next tick for AT re-announcement
+      (flow as any)._showConnectionError('Invalid connection');
+      await flow.updateComplete;
+      expect(
+        alertRegion.querySelector('.lit-flow__connection-error-toast'),
+      ).toBeNull();
+
+      vi.advanceTimersByTime(0);
+      await flow.updateComplete;
+      const repeatedToast = alertRegion.querySelector(
+        '.lit-flow__connection-error-toast',
+      ) as HTMLElement;
+      expect(repeatedToast).not.toBeNull();
+      expect(repeatedToast.textContent?.trim()).toBe('Invalid connection');
+
+      // Auto-dismisses after 2500ms while persistent alert region remains mounted
+      vi.advanceTimersByTime(2500);
+      await flow.updateComplete;
+      expect(
+        alertRegion.querySelector('.lit-flow__connection-error-toast'),
+      ).toBeNull();
+      expect(flow.shadowRoot!.querySelectorAll('[role="alert"]').length).toBe(
+        1,
+      );
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   test('gates marquee selection to primary button and supports Spacebar temporary pan in select mode', async () => {
@@ -10243,6 +10444,7 @@ describe('Imperative overlay updates and zero-allocation marquee selection', () 
       flow.remove();
       expect(n2Target.classList.contains('connect-error')).toBe(false);
       expect((flow as any)._connectionErrorTimer).toBeNull();
+      expect((flow as any)._connectionErrorReannounceTimer).toBeNull();
       expect((flow as any)._connectionErrorShakeTimer).toBeNull();
     } finally {
       vi.useRealTimers();
