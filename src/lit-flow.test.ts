@@ -17,6 +17,7 @@ import {
   addEdge,
   reconnectEdge,
   BaseEdge,
+  LitEdge,
   renderBaseEdge,
   getBezierPath,
   getSmoothStepPath,
@@ -372,6 +373,121 @@ describe('LitFlow', () => {
     expect(n1?.style.width).toBe('180px');
   });
 
+  test('blocks CSS resource-loading functions and comments in node.style while preserving benign backgrounds', async () => {
+    const flow = await fixture<LitFlow>(html`<lit-flow></lit-flow>`);
+    flow.nodes = [
+      {
+        id: 'unsafe-image-set',
+        position: {x: 0, y: 0},
+        data: {label: 'ImageSet'},
+        style: {background: 'image-set("https://example.com/px.png" 1x)'},
+      },
+      {
+        id: 'unsafe-webkit-image-set',
+        position: {x: 0, y: 40},
+        data: {label: 'WebkitImageSet'},
+        style: {
+          background: '-webkit-image-set("https://example.com/px.png" 1x)',
+        },
+      },
+      {
+        id: 'unsafe-image-set-case-ws',
+        position: {x: 0, y: 80},
+        data: {label: 'ImageSetCaseWhitespace'},
+        style: {background: 'IMAGE-SET ("https://example.com/px.png" 1x)'},
+      },
+      {
+        id: 'unsafe-image',
+        position: {x: 0, y: 120},
+        data: {label: 'ImageFn'},
+        style: {background: 'image("https://example.com/px.png")'},
+      },
+      {
+        id: 'unsafe-src',
+        position: {x: 0, y: 160},
+        data: {label: 'SrcFn'},
+        style: {background: 'src("https://example.com/px.png")'},
+      },
+      {
+        id: 'unsafe-cross-fade',
+        position: {x: 0, y: 200},
+        data: {label: 'CrossFade'},
+        style: {
+          background: 'cross-fade("https://example.com/px.png", #fff)',
+        },
+      },
+      {
+        id: 'unsafe-url',
+        position: {x: 0, y: 240},
+        data: {label: 'UrlFn'},
+        style: {background: 'url("https://example.com/px.png")'},
+      },
+      {
+        id: 'unsafe-comment',
+        position: {x: 0, y: 280},
+        data: {label: 'CssComment'},
+        style: {background: 'ur/**/l("https://example.com/px.png")'},
+      },
+      {
+        id: 'safe-hex',
+        position: {x: 200, y: 0},
+        data: {label: 'SafeHex'},
+        style: {background: '#fff'},
+      },
+      {
+        id: 'safe-rgb',
+        position: {x: 200, y: 40},
+        data: {label: 'SafeRgb'},
+        style: {background: 'rgb(10, 20, 30)'},
+      },
+      {
+        id: 'safe-gradient',
+        position: {x: 200, y: 80},
+        data: {label: 'SafeGradient'},
+        style: {background: 'linear-gradient(90deg, #fff, #eee)'},
+      },
+    ] as any;
+    await flow.updateComplete;
+
+    const unsafeIds = [
+      'unsafe-image-set',
+      'unsafe-webkit-image-set',
+      'unsafe-image-set-case-ws',
+      'unsafe-image',
+      'unsafe-src',
+      'unsafe-cross-fade',
+      'unsafe-url',
+      'unsafe-comment',
+    ];
+    for (const id of unsafeIds) {
+      const el = flow.shadowRoot?.querySelector(
+        `.xyflow__node[data-id="${id}"]`,
+      ) as HTMLElement | null;
+      expect(el).not.toBeNull();
+      const styleAttr = el?.getAttribute('style') || '';
+      expect(styleAttr).not.toContain('example.com');
+      expect(styleAttr).not.toContain('background');
+    }
+
+    const safeHex = flow.shadowRoot?.querySelector(
+      '.xyflow__node[data-id="safe-hex"]',
+    ) as HTMLElement | null;
+    const safeRgb = flow.shadowRoot?.querySelector(
+      '.xyflow__node[data-id="safe-rgb"]',
+    ) as HTMLElement | null;
+    const safeGradient = flow.shadowRoot?.querySelector(
+      '.xyflow__node[data-id="safe-gradient"]',
+    ) as HTMLElement | null;
+
+    expect(safeHex?.getAttribute('style') || '').toContain(
+      'rgb(255, 255, 255)',
+    );
+    expect(safeRgb?.getAttribute('style') || '').toContain('rgb(10, 20, 30)');
+    expect(safeGradient?.getAttribute('style') || '').toContain(
+      'linear-gradient(90deg, rgb(255, 255, 255), rgb(238, 238, 238))',
+    );
+  });
+
   test('bidirectional isolateSubgraph excludes unrelated sibling branches', async () => {
     const flow = await fixture<LitFlow>(html`<lit-flow></lit-flow>`);
     flow.nodes = [
@@ -555,6 +671,225 @@ describe('applyNodeChanges, applyEdgeChanges, snapToGrid, and selection', () => 
     expect(updated[0].selected).toBe(true);
   });
 
+  test('applyNodeChanges and applyEdgeChanges return original array reference when changes are empty', () => {
+    const nodes: NodeBase[] = [
+      {id: '1', position: {x: 0, y: 0}, data: {label: 'One'}},
+    ];
+    const edges: EdgeBase[] = [{id: 'e1', source: '1', target: '2'}];
+
+    expect(applyNodeChanges([], nodes)).toBe(nodes);
+    expect(applyEdgeChanges([], edges)).toBe(edges);
+  });
+
+  test('applyNodeChanges and applyEdgeChanges preserve references of unchanged items', () => {
+    const node1: NodeBase = {
+      id: '1',
+      position: {x: 0, y: 0},
+      data: {label: 'One'},
+    };
+    const node2: NodeBase = {
+      id: '2',
+      position: {x: 100, y: 0},
+      data: {label: 'Two'},
+    };
+    const updatedNodes = applyNodeChanges(
+      [{id: '1', type: 'select', selected: true}],
+      [node1, node2],
+    );
+    expect(updatedNodes[0]).not.toBe(node1);
+    expect(updatedNodes[0].selected).toBe(true);
+    expect(node1.selected).toBeUndefined();
+    expect(updatedNodes[1]).toBe(node2);
+
+    const edge1: EdgeBase = {id: 'e1', source: '1', target: '2'};
+    const edge2: EdgeBase = {id: 'e2', source: '2', target: '3'};
+    const updatedEdges = applyEdgeChanges(
+      [{id: 'e1', type: 'select', selected: true}],
+      [edge1, edge2],
+    );
+    expect(updatedEdges[0]).not.toBe(edge1);
+    expect(updatedEdges[0].selected).toBe(true);
+    expect(edge1.selected).toBeUndefined();
+    expect(updatedEdges[1]).toBe(edge2);
+  });
+
+  test('applyNodeChanges and applyEdgeChanges apply follow-up edits after replace and short-circuit after remove', () => {
+    const nodes: NodeBase[] = [
+      {id: '1', position: {x: 0, y: 0}, data: {label: 'One'}},
+      {id: '2', position: {x: 100, y: 0}, data: {label: 'Two'}},
+    ];
+    const replacedNode: NodeBase = {
+      id: '1',
+      position: {x: 10, y: 20},
+      data: {label: 'Replaced'},
+    };
+    const updatedNodes = applyNodeChanges(
+      [
+        {id: '1', type: 'replace', item: replacedNode},
+        {id: '1', type: 'select', selected: true},
+        {id: '1', type: 'position', position: {x: 50, y: 60}},
+        {id: '2', type: 'remove'},
+        {
+          id: '2',
+          type: 'replace',
+          item: {id: '2', position: {x: 0, y: 0}, data: {label: 'Resurrected'}},
+        },
+        {id: '2', type: 'select', selected: true},
+      ],
+      nodes,
+    );
+    expect(updatedNodes).toHaveLength(1);
+    expect(updatedNodes[0]).toEqual({
+      id: '1',
+      position: {x: 50, y: 60},
+      data: {label: 'Replaced'},
+      selected: true,
+    });
+
+    const edges: EdgeBase[] = [
+      {id: 'e1', source: '1', target: '2'},
+      {id: 'e2', source: '2', target: '3'},
+    ];
+    const replacedEdge: EdgeBase = {id: 'e1', source: '1', target: '4'};
+    const updatedEdges = applyEdgeChanges(
+      [
+        {id: 'e1', type: 'replace', item: replacedEdge},
+        {id: 'e1', type: 'select', selected: true},
+        {id: 'e2', type: 'remove'},
+        {
+          id: 'e2',
+          type: 'replace',
+          item: {id: 'e2', source: '3', target: '4'},
+        },
+        {id: 'e2', type: 'select', selected: true},
+      ],
+      edges,
+    );
+    expect(updatedEdges).toHaveLength(1);
+    expect(updatedEdges[0]).toEqual({
+      id: 'e1',
+      source: '1',
+      target: '4',
+      selected: true,
+    });
+  });
+
+  test('applyNodeChanges and applyEdgeChanges splice indexed add changes and append invalid or omitted indices', () => {
+    const nodes: NodeBase[] = [
+      {id: 'n1', position: {x: 0, y: 0}, data: {}},
+      {id: 'n2', position: {x: 10, y: 0}, data: {}},
+    ];
+    const updatedNodes = applyNodeChanges(
+      [
+        {
+          type: 'add',
+          index: 0,
+          item: {id: 'n0', position: {x: 0, y: 0}, data: {}},
+        },
+        {
+          type: 'add',
+          index: 2,
+          item: {id: 'nMid', position: {x: 5, y: 0}, data: {}},
+        },
+        {
+          type: 'add',
+          index: -1,
+          item: {id: 'nNeg', position: {x: 20, y: 0}, data: {}},
+        },
+        {
+          type: 'add',
+          index: 99,
+          item: {id: 'nOob', position: {x: 30, y: 0}, data: {}},
+        },
+        {
+          type: 'add',
+          item: {id: 'nEnd', position: {x: 40, y: 0}, data: {}},
+        },
+      ],
+      nodes,
+    );
+    expect(updatedNodes.map((n) => n.id)).toEqual([
+      'n0',
+      'n1',
+      'nMid',
+      'n2',
+      'nNeg',
+      'nOob',
+      'nEnd',
+    ]);
+
+    const edges: EdgeBase[] = [
+      {id: 'e1', source: '1', target: '2'},
+      {id: 'e2', source: '2', target: '3'},
+    ];
+    const updatedEdges = applyEdgeChanges(
+      [
+        {type: 'add', index: 0, item: {id: 'e0', source: '0', target: '1'}},
+        {type: 'add', index: 2, item: {id: 'eMid', source: '1', target: '3'}},
+        {type: 'add', index: -1, item: {id: 'eNeg', source: '3', target: '4'}},
+        {type: 'add', index: 99, item: {id: 'eOob', source: '4', target: '5'}},
+        {type: 'add', item: {id: 'eEnd', source: '5', target: '6'}},
+      ],
+      edges,
+    );
+    expect(updatedEdges.map((e) => e.id)).toEqual([
+      'e0',
+      'e1',
+      'eMid',
+      'e2',
+      'eNeg',
+      'eOob',
+      'eEnd',
+    ]);
+  });
+
+  test('applyNodeChanges handles optional position and dimensions flags independently', () => {
+    const nodes: NodeBase[] = [
+      {
+        id: '1',
+        position: {x: 10, y: 20},
+        measured: {width: 100, height: 50},
+        width: 100,
+        height: 50,
+        data: {},
+      },
+      {
+        id: '2',
+        position: {x: 30, y: 40},
+        data: {},
+      },
+    ];
+
+    const updated = applyNodeChanges(
+      [
+        {id: '1', type: 'position', dragging: true},
+        {id: '1', type: 'dimensions', resizing: true},
+        {id: '2', type: 'position', position: {x: 35, y: 45}},
+        {
+          id: '2',
+          type: 'dimensions',
+          dimensions: {width: 220, height: 90},
+          resizing: false,
+        },
+      ],
+      nodes,
+    );
+
+    expect(updated[0].position).toEqual({x: 10, y: 20});
+    expect(updated[0].dragging).toBe(true);
+    expect(updated[0].measured).toEqual({width: 100, height: 50});
+    expect(updated[0].width).toBe(100);
+    expect(updated[0].height).toBe(50);
+    expect(updated[0].resizing).toBe(true);
+
+    expect(updated[1].position).toEqual({x: 35, y: 45});
+    expect(updated[1].dragging).toBeUndefined();
+    expect(updated[1].measured).toEqual({width: 220, height: 90});
+    expect(updated[1].width).toBe(220);
+    expect(updated[1].height).toBe(90);
+    expect(updated[1].resizing).toBe(false);
+  });
+
   test('snapToGrid snaps keyboard arrow nudges to snapGrid increments', async () => {
     const flow = await fixture<LitFlow>(
       html`<lit-flow snap-to-grid></lit-flow>`,
@@ -610,6 +945,215 @@ describe('applyNodeChanges, applyEdgeChanges, snapToGrid, and selection', () => 
     expect(onSelection.mock.calls[0][0].detail.edges[0].id).toBe('e1-2');
   });
 
+  test('single-selecting a node emits nodes-change before edges-change and clears selected edges', async () => {
+    const flow = await fixture<LitFlow>(html`<lit-flow></lit-flow>`);
+    flow.nodes = [
+      {id: '1', position: {x: 0, y: 0}, selected: true, data: {label: 'A'}},
+      {id: '2', position: {x: 200, y: 0}, selected: false, data: {label: 'B'}},
+    ];
+    flow.edges = [{id: 'e1-2', source: '1', target: '2', selected: true}];
+    await flow.updateComplete;
+
+    const events: Array<{type: string; detail: any}> = [];
+    for (const type of ['nodes-change', 'edges-change', 'selection-change']) {
+      flow.addEventListener(type, (e: Event) => {
+        events.push({type, detail: (e as CustomEvent).detail});
+      });
+    }
+
+    const node2El = flow.shadowRoot?.querySelector(
+      '.xyflow__node[data-id="2"]',
+    ) as HTMLElement | null;
+    expect(node2El).not.toBeNull();
+    node2El?.dispatchEvent(new MouseEvent('click', {bubbles: true}));
+    await flow.updateComplete;
+
+    expect(events.map((e) => e.type)).toEqual([
+      'nodes-change',
+      'edges-change',
+      'selection-change',
+    ]);
+    expect(events[0].detail.changes).toEqual([
+      {id: '1', type: 'select', selected: false},
+      {id: '2', type: 'select', selected: true},
+    ]);
+    expect(events[1].detail.changes).toEqual([
+      {id: 'e1-2', type: 'select', selected: false},
+    ]);
+    expect(events[2].detail.nodes.map((n: NodeBase) => n.id)).toEqual(['2']);
+    expect(events[2].detail.edges).toEqual([]);
+  });
+
+  test('single-selecting an edge emits edges-change before nodes-change and clears selected nodes', async () => {
+    const flow = await fixture<LitFlow>(html`<lit-flow></lit-flow>`);
+    flow.nodes = [
+      {id: '1', position: {x: 0, y: 0}, selected: true, data: {label: 'A'}},
+      {id: '2', position: {x: 200, y: 0}, selected: false, data: {label: 'B'}},
+    ];
+    flow.edges = [
+      {id: 'e1-2', source: '1', target: '2', selected: false},
+      {id: 'e2-1', source: '2', target: '1', selected: true},
+    ];
+    await flow.updateComplete;
+
+    const events: Array<{type: string; detail: any}> = [];
+    for (const type of ['nodes-change', 'edges-change', 'selection-change']) {
+      flow.addEventListener(type, (e: Event) => {
+        events.push({type, detail: (e as CustomEvent).detail});
+      });
+    }
+
+    const edge1El = flow.shadowRoot?.querySelector(
+      '.xyflow__edge[data-edge-id="e1-2"]',
+    ) as SVGGElement | null;
+    expect(edge1El).not.toBeNull();
+    edge1El?.dispatchEvent(new MouseEvent('click', {bubbles: true}));
+    await flow.updateComplete;
+
+    expect(events.map((e) => e.type)).toEqual([
+      'edges-change',
+      'nodes-change',
+      'selection-change',
+    ]);
+    expect(events[0].detail.changes).toEqual([
+      {id: 'e1-2', type: 'select', selected: true},
+      {id: 'e2-1', type: 'select', selected: false},
+    ]);
+    expect(events[1].detail.changes).toEqual([
+      {id: '1', type: 'select', selected: false},
+    ]);
+    expect(events[2].detail.nodes).toEqual([]);
+    expect(events[2].detail.edges.map((e: EdgeBase) => e.id)).toEqual(['e1-2']);
+  });
+
+  test('multi-selecting toggles items without clearing the opposite collection', async () => {
+    const flow = await fixture<LitFlow>(html`<lit-flow></lit-flow>`);
+    flow.nodes = [
+      {id: '1', position: {x: 0, y: 0}, selected: true, data: {label: 'A'}},
+      {id: '2', position: {x: 200, y: 0}, selected: false, data: {label: 'B'}},
+    ];
+    flow.edges = [{id: 'e1-2', source: '1', target: '2', selected: true}];
+    await flow.updateComplete;
+
+    const events: string[] = [];
+    for (const type of ['nodes-change', 'edges-change', 'selection-change']) {
+      flow.addEventListener(type, () => events.push(type));
+    }
+
+    const node2El = flow.shadowRoot?.querySelector(
+      '.xyflow__node[data-id="2"]',
+    ) as HTMLElement | null;
+    node2El?.dispatchEvent(
+      new MouseEvent('click', {bubbles: true, shiftKey: true}),
+    );
+    await flow.updateComplete;
+
+    expect(events).toEqual(['nodes-change', 'selection-change']);
+    expect(flow.nodes.filter((n) => n.selected).map((n) => n.id)).toEqual([
+      '1',
+      '2',
+    ]);
+    expect(flow.edges[0].selected).toBe(true);
+
+    // Shift-clicking the selected edge toggles it off without clearing selected nodes
+    events.length = 0;
+    const edgeEl = flow.shadowRoot?.querySelector(
+      '.xyflow__edge[data-edge-id="e1-2"]',
+    ) as SVGGElement | null;
+    expect(edgeEl).not.toBeNull();
+    edgeEl?.dispatchEvent(
+      new MouseEvent('click', {bubbles: true, shiftKey: true}),
+    );
+    await flow.updateComplete;
+
+    expect(events).toEqual(['edges-change', 'selection-change']);
+    expect(flow.nodes.filter((n) => n.selected).map((n) => n.id)).toEqual([
+      '1',
+      '2',
+    ]);
+    expect(flow.edges[0].selected).toBe(false);
+  });
+
+  test('no-op single selection skips change and selection-change events', async () => {
+    const flow = await fixture<LitFlow>(html`<lit-flow></lit-flow>`);
+    flow.nodes = [
+      {id: '1', position: {x: 0, y: 0}, selected: true, data: {label: 'A'}},
+      {id: '2', position: {x: 200, y: 0}, selected: false, data: {label: 'B'}},
+    ];
+    flow.edges = [{id: 'e1-2', source: '1', target: '2', selected: false}];
+    await flow.updateComplete;
+
+    const onNodesChange = vi.fn();
+    const onEdgesChange = vi.fn();
+    const onSelectionChange = vi.fn();
+    flow.addEventListener('nodes-change', onNodesChange);
+    flow.addEventListener('edges-change', onEdgesChange);
+    flow.addEventListener('selection-change', onSelectionChange);
+
+    const node1El = flow.shadowRoot?.querySelector(
+      '.xyflow__node[data-id="1"]',
+    ) as HTMLElement | null;
+    node1El?.dispatchEvent(new MouseEvent('click', {bubbles: true}));
+    await flow.updateComplete;
+
+    expect(onNodesChange).not.toHaveBeenCalled();
+    expect(onEdgesChange).not.toHaveBeenCalled();
+    expect(onSelectionChange).not.toHaveBeenCalled();
+
+    // Now make the edge exclusively selected and click it again
+    flow.nodes = flow.nodes.map((n) => ({...n, selected: false}));
+    flow.edges = flow.edges.map((e) => ({...e, selected: true}));
+    await flow.updateComplete;
+
+    const edgeEl = flow.shadowRoot?.querySelector(
+      '.xyflow__edge[data-edge-id="e1-2"]',
+    ) as SVGGElement | null;
+    expect(edgeEl).not.toBeNull();
+    edgeEl?.dispatchEvent(new MouseEvent('click', {bubbles: true}));
+    await flow.updateComplete;
+
+    expect(onNodesChange).not.toHaveBeenCalled();
+    expect(onEdgesChange).not.toHaveBeenCalled();
+    expect(onSelectionChange).not.toHaveBeenCalled();
+  });
+
+  test('reads secondary collection after emitting primary change event during single-select', async () => {
+    const flow = await fixture<LitFlow>(html`<lit-flow></lit-flow>`);
+    flow.nodes = [
+      {id: '1', position: {x: 0, y: 0}, selected: false, data: {label: 'A'}},
+      {id: '2', position: {x: 200, y: 0}, selected: false, data: {label: 'B'}},
+    ];
+    flow.edges = [{id: 'e1-2', source: '1', target: '2', selected: false}];
+    await flow.updateComplete;
+
+    const events: string[] = [];
+    flow.addEventListener('nodes-change', () => {
+      events.push('nodes-change');
+      // Synchronous listener marks edge as selected while primary event fires
+      flow.edges = flow.edges.map((e) => ({...e, selected: true}));
+    });
+    flow.addEventListener('edges-change', () => {
+      events.push('edges-change');
+    });
+    flow.addEventListener('selection-change', () => {
+      events.push('selection-change');
+    });
+
+    const node1El = flow.shadowRoot?.querySelector(
+      '.xyflow__node[data-id="1"]',
+    ) as HTMLElement | null;
+    node1El?.dispatchEvent(new MouseEvent('click', {bubbles: true}));
+    await flow.updateComplete;
+
+    expect(events).toEqual([
+      'nodes-change',
+      'edges-change',
+      'selection-change',
+    ]);
+    expect(flow.nodes[0].selected).toBe(true);
+    expect(flow.edges[0].selected).toBe(false);
+  });
+
   test('converts interim connection line target from container pixels to flow space under pan/zoom', async () => {
     const flow = await fixture<LitFlow>(html`<lit-flow></lit-flow>`);
     // Viewport transform: tx=200, ty=100, zoom=2
@@ -653,11 +1197,28 @@ describe('applyNodeChanges, applyEdgeChanges, snapToGrid, and selection', () => 
     ];
     await flow.updateComplete;
 
-    const schemaStyle = flow.shadowRoot?.querySelector(
-      'lit-schema-node style',
-    )?.textContent;
-    expect(schemaStyle).toBeTruthy();
-    expect(schemaStyle).not.toContain(':host');
+    expect(
+      flow.shadowRoot?.querySelectorAll('lit-schema-node style').length,
+    ).toBe(0);
+
+    const shadowRoot = flow.shadowRoot!;
+    const adoptedSchemaCss = Array.isArray(shadowRoot.adoptedStyleSheets)
+      ? shadowRoot.adoptedStyleSheets
+          .map((sheet) =>
+            Array.from(sheet.cssRules ?? [])
+              .map((rule) => rule.cssText)
+              .join('\n'),
+          )
+          .filter((css) => css.includes('lit-schema-node'))
+      : [];
+    const fallbackSchemaCss = Array.from(
+      shadowRoot.querySelectorAll('style[data-lit-schema-node-styles]'),
+    ).map((el) => el.textContent || '');
+    const sharedSchemaStyles = [...adoptedSchemaCss, ...fallbackSchemaCss];
+
+    expect(sharedSchemaStyles).toHaveLength(1);
+    expect(sharedSchemaStyles[0]).toContain('lit-schema-node .node-container');
+    expect(sharedSchemaStyles[0]).not.toContain(':host');
   });
 
   test('fitView respects configurable minZoom, maxZoom, fitViewPadding, fitViewDuration, and options object', async () => {
@@ -8585,6 +9146,130 @@ describe('Declarative Emphasis Sets and Non-Destructive Focus Modes', () => {
     expect(flow.nodes[1].data.label).toBe('Declarative Two');
   });
 
+  test('LitSidebar reflects color-mode attribute and consumes --lit-flow-sidebar-* semantic tokens', async () => {
+    const sidebar = await fixture<
+      HTMLElement & {colorMode: 'light' | 'dark' | 'system'}
+    >(html`<lit-sidebar></lit-sidebar>`);
+    expect(sidebar.colorMode).toBe('light');
+    expect(sidebar.getAttribute('color-mode')).toBe('light');
+
+    sidebar.colorMode = 'dark';
+    await (sidebar as unknown as {updateComplete: Promise<boolean>})
+      .updateComplete;
+    expect(sidebar.getAttribute('color-mode')).toBe('dark');
+
+    sidebar.colorMode = 'system';
+    await (sidebar as unknown as {updateComplete: Promise<boolean>})
+      .updateComplete;
+    expect(sidebar.getAttribute('color-mode')).toBe('system');
+
+    const darkAttrSidebar = await fixture<
+      HTMLElement & {colorMode: 'light' | 'dark' | 'system'}
+    >(html`<lit-sidebar color-mode="dark"></lit-sidebar>`);
+    expect(darkAttrSidebar.colorMode).toBe('dark');
+    expect(darkAttrSidebar.getAttribute('color-mode')).toBe('dark');
+
+    const styles = (sidebar.constructor as {styles?: Array<{cssText?: string}>})
+      .styles;
+    const cssText = (styles || []).map((s) => s.cssText || '').join('\n');
+    expect(cssText).toContain('--lit-flow-sidebar-bg');
+    expect(cssText).toContain('--lit-flow-sidebar-border');
+    expect(cssText).toContain('--lit-flow-sidebar-title-text');
+    expect(cssText).toContain('--lit-flow-sidebar-item-bg');
+    expect(cssText).toContain('--lit-flow-sidebar-item-text');
+    expect(cssText).toContain('--lit-flow-sidebar-item-hover-bg');
+  });
+
+  test('LitNodeToolbar consumes --lit-flow-toolbar-* semantic tokens and m3Tokens defines forced-colors mappings', async () => {
+    const toolbar = await fixture<HTMLElement>(
+      html`<lit-node-toolbar></lit-node-toolbar>`,
+    );
+    const toolbarCss =
+      (toolbar.constructor as {styles?: {cssText?: string}}).styles?.cssText ||
+      '';
+    expect(toolbarCss).toContain('--lit-flow-toolbar-bg');
+    expect(toolbarCss).toContain('--lit-flow-toolbar-border');
+    expect(toolbarCss).toContain('--lit-flow-toolbar-text');
+    expect(toolbarCss).toContain('--lit-flow-toolbar-button-hover-bg');
+    expect(toolbarCss).toContain('--lit-flow-toolbar-shadow');
+
+    const {m3Tokens} = await import('./theme');
+    const themeCss = m3Tokens.cssText;
+    expect(themeCss).toContain(
+      '--lit-flow-toolbar-bg: var(--md-sys-color-surface-container-high);',
+    );
+    expect(themeCss).toContain(
+      '--lit-flow-toolbar-text: var(--md-sys-color-on-surface);',
+    );
+    expect(themeCss).toContain('--lit-flow-toolbar-button-hover-bg:');
+    expect(themeCss).toContain(
+      '--lit-flow-sidebar-bg: var(--md-sys-color-surface);',
+    );
+    expect(themeCss).toContain(
+      '--lit-flow-sidebar-title-text: var(--md-sys-color-on-surface-variant);',
+    );
+    expect(themeCss).toContain(
+      '--lit-flow-sidebar-item-bg: var(--md-sys-color-surface-container-low);',
+    );
+    expect(themeCss).toContain(
+      '--lit-flow-sidebar-item-text: var(--md-sys-color-on-surface);',
+    );
+    expect(themeCss).toContain('--lit-flow-sidebar-item-hover-bg:');
+    expect(themeCss).toContain('--lit-flow-toolbar-bg: Canvas;');
+    expect(themeCss).toContain('--lit-flow-toolbar-text: ButtonText;');
+    expect(themeCss).toContain(
+      '--lit-flow-toolbar-button-hover-bg: Highlight;',
+    );
+    expect(themeCss).toContain('--lit-flow-sidebar-bg: Canvas;');
+    expect(themeCss).toContain('--lit-flow-sidebar-title-text: CanvasText;');
+    expect(themeCss).toContain('--lit-flow-sidebar-item-bg: ButtonFace;');
+    expect(themeCss).toContain('--lit-flow-sidebar-item-text: ButtonText;');
+    expect(themeCss).toContain('--lit-flow-sidebar-item-hover-bg: Highlight;');
+  });
+
+  test('LitGeminiPromptNode and LitGeminiImageNode use --lit-flow-node-radius and 3px [selected] elevation styles', async () => {
+    const promptNode = await fixture<
+      HTMLElement & {selected: boolean; updateComplete: Promise<boolean>}
+    >(html`<lit-gemini-prompt-node></lit-gemini-prompt-node>`);
+    promptNode.selected = true;
+    await promptNode.updateComplete;
+    expect(promptNode.hasAttribute('selected')).toBe(true);
+
+    const promptCss = promptNode.querySelector('style')?.textContent || '';
+    expect(promptCss).not.toContain(':host');
+    expect(promptCss).toContain('--lit-flow-node-radius');
+    expect(promptCss).toContain('--md-sys-shape-corner-small');
+    expect(promptCss).toMatch(
+      /lit-gemini-prompt-node\[selected\]\s+\.gemini-node\s*\{[\s\S]*border:\s*3px solid[\s\S]*--lit-flow-node-selected-border[\s\S]*--lit-flow-node-selected-shadow/,
+    );
+
+    const imageNode = await fixture<
+      HTMLElement & {selected: boolean; updateComplete: Promise<boolean>}
+    >(html`<lit-gemini-image-node></lit-gemini-image-node>`);
+    imageNode.selected = true;
+    await imageNode.updateComplete;
+    expect(imageNode.hasAttribute('selected')).toBe(true);
+
+    const imageCss = imageNode.querySelector('style')?.textContent || '';
+    expect(imageCss).not.toContain(':host');
+    expect(imageCss).toContain('--lit-flow-node-radius');
+    expect(imageCss).toContain('--md-sys-shape-corner-small');
+    expect(imageCss).toMatch(
+      /lit-gemini-image-node\[selected\]\s+\.gemini-node\s*\{[\s\S]*border:\s*3px solid[\s\S]*--lit-flow-node-selected-border[\s\S]*--lit-flow-node-selected-shadow/,
+    );
+  });
+
+  test('LitFlow focus and pending-connect rings use --md-sys-color-background instead of #ffffff', async () => {
+    const flowStyles = (
+      LitFlow as unknown as {styles: Array<{cssText: string}>}
+    ).styles;
+    const flowOwnCss = flowStyles[1]?.cssText || '';
+    expect(flowOwnCss).not.toContain('#ffffff');
+    expect(flowOwnCss).toContain(
+      'var(--lit-flow-bg, var(--md-sys-color-background))',
+    );
+  });
+
   test('LitNodeResizer stops mousedown and touchstart propagation and default LitNode clamps width to 120px', async () => {
     const flow = await fixture<LitFlow>(html`<lit-flow></lit-flow>`);
     flow.nodes = [
@@ -8864,5 +9549,387 @@ describe('Declarative Emphasis Sets and Non-Destructive Focus Modes', () => {
     await flow.updateComplete;
     flow.viewport = {x: 0, y: 0, zoom: 1};
     expect(portal.dataset.position).toBe(Position.Top);
+  });
+});
+
+describe('Imperative overlay updates and zero-allocation marquee selection', () => {
+  afterEach(() => {
+    document.body.innerHTML = '';
+  });
+
+  test('connection drag moves and viewport auto-pan trigger 0 LitFlow.render() calls while updating .xyflow__connection-path', async () => {
+    const flow = await fixture<LitFlow>(html`<lit-flow></lit-flow>`);
+    flow.nodes = [
+      {
+        id: '1',
+        type: 'input',
+        position: {x: 40, y: 40},
+        measured: {width: 120, height: 40},
+        data: {label: 'Source'},
+      },
+      {
+        id: '2',
+        type: 'output',
+        position: {x: 320, y: 160},
+        measured: {width: 120, height: 40},
+        data: {label: 'Target'},
+      },
+    ];
+    await flow.updateComplete;
+
+    const renderSpy = vi.spyOn(flow, 'render');
+
+    // Simulate 10 pointer moves during an active connection preview
+    for (let i = 1; i <= 10; i++) {
+      (flow as any)._updateConnectionInProgress({
+        inProgress: true,
+        isValid: null,
+        from: {x: 100, y: 80},
+        fromPosition: Position.Bottom,
+        to: {x: 100 + i * 20, y: 80 + i * 12},
+        toPosition: Position.Top,
+      });
+      await flow.updateComplete;
+    }
+
+    const path = flow.shadowRoot?.querySelector(
+      '.xyflow__connection-path',
+    ) as SVGPathElement | null;
+    expect(path).not.toBeNull();
+    expect(path?.getAttribute('d')).toMatch(/300[,\s]+200$/);
+    expect(path?.getAttribute('stroke')).toContain('--md-sys-color-outline');
+    expect(renderSpy).toHaveBeenCalledTimes(0);
+
+    // Viewport pan/zoom during active connection drag updates flow-space endpoint with 0 renders
+    flow.viewport = {x: 100, y: 40, zoom: 2};
+    await flow.updateComplete;
+    // (300 - 100) / 2 = 100, (200 - 40) / 2 = 80
+    expect(path?.getAttribute('d')).toMatch(/100[,\s]+80$/);
+    expect(renderSpy).toHaveBeenCalledTimes(0);
+
+    // Cancelling connection hides the overlay with 0 renders
+    (flow as any)._clearConnectionInProgress();
+    await flow.updateComplete;
+    expect(
+      flow.shadowRoot?.querySelector('.xyflow__connection-path'),
+    ).toBeNull();
+    expect(renderSpy).toHaveBeenCalledTimes(0);
+
+    // Direct signal writes update the overlay via the signal watcher with 0 renders
+    (flow as any)._state.transform.set([0, 0, 1]);
+    (flow as any)._state.connectionInProgress.set({
+      inProgress: true,
+      isValid: true,
+      from: {x: 10, y: 20},
+      fromPosition: Position.Right,
+      to: {x: 210, y: 120},
+      toPosition: Position.Left,
+    });
+    await flow.updateComplete;
+    const watchedPath = flow.shadowRoot?.querySelector(
+      '.xyflow__connection-path',
+    );
+    expect(watchedPath).not.toBeNull();
+    expect(watchedPath?.getAttribute('d')).toMatch(/210[,\s]+120$/);
+    expect(watchedPath?.getAttribute('stroke')).toContain(
+      '--lit-flow-connection-valid',
+    );
+    expect(renderSpy).toHaveBeenCalledTimes(0);
+
+    // Disconnecting cleans up the watcher
+    flow.remove();
+    expect((flow as any)._connectionWatcher).toBeUndefined();
+  });
+
+  test('empty-space marquee drag triggers 0 LitFlow.render() calls while updating .xyflow__selection and cleans up on pointer up and disconnect', async () => {
+    const flow = await fixture<LitFlow>(
+      html`<lit-flow selection-mode="select"></lit-flow>`,
+    );
+    flow.nodes = [
+      {
+        id: '1',
+        position: {x: 400, y: 400},
+        measured: {width: 120, height: 50},
+        data: {label: 'Far Node'},
+      },
+    ];
+    await flow.updateComplete;
+
+    const renderer = flow.shadowRoot?.querySelector(
+      '.xyflow__renderer',
+    ) as HTMLElement;
+    vi.spyOn(renderer, 'getBoundingClientRect').mockReturnValue({
+      left: 0,
+      top: 0,
+      right: 800,
+      bottom: 600,
+      width: 800,
+      height: 600,
+      x: 0,
+      y: 0,
+      toJSON: () => ({}),
+    });
+    const setCaptureSpy = vi.fn();
+    const releaseCaptureSpy = vi.fn();
+    renderer.setPointerCapture = setCaptureSpy;
+    renderer.releasePointerCapture = releaseCaptureSpy;
+
+    const renderSpy = vi.spyOn(flow, 'render');
+    const onSelectionChange = vi.fn();
+    const onChange = vi.fn();
+    flow.addEventListener('selection-change', onSelectionChange);
+    flow.addEventListener('change', onChange);
+
+    renderer.dispatchEvent(
+      new MouseEvent('pointerdown', {
+        bubbles: true,
+        composed: true,
+        button: 0,
+        clientX: 20,
+        clientY: 20,
+      }),
+    );
+    for (let i = 1; i <= 10; i++) {
+      renderer.dispatchEvent(
+        new MouseEvent('pointermove', {
+          bubbles: true,
+          composed: true,
+          button: 0,
+          clientX: 20 + i * 10,
+          clientY: 20 + i * 8,
+        }),
+      );
+      await flow.updateComplete;
+    }
+
+    const selBox = flow.shadowRoot?.querySelector(
+      '.xyflow__selection',
+    ) as HTMLElement | null;
+    expect(selBox).not.toBeNull();
+    expect(selBox?.style.transform).toBe('translate(20px, 20px)');
+    expect(selBox?.style.width).toBe('100px');
+    expect(selBox?.style.height).toBe('80px');
+    expect(renderSpy).toHaveBeenCalledTimes(0);
+    expect(onSelectionChange).not.toHaveBeenCalled();
+    expect(onChange).not.toHaveBeenCalled();
+    expect(setCaptureSpy).toHaveBeenCalledTimes(1);
+
+    renderer.dispatchEvent(
+      new MouseEvent('pointerup', {
+        bubbles: true,
+        composed: true,
+        button: 0,
+        clientX: 120,
+        clientY: 100,
+      }),
+    );
+    await flow.updateComplete;
+
+    expect(flow.shadowRoot?.querySelector('.xyflow__selection')).toBeNull();
+    expect(releaseCaptureSpy).toHaveBeenCalledTimes(1);
+    expect(renderSpy).toHaveBeenCalledTimes(0);
+
+    // Start another drag and disconnect mid-drag: pointer capture and overlay must clean up
+    renderer.dispatchEvent(
+      new MouseEvent('pointerdown', {
+        bubbles: true,
+        composed: true,
+        button: 0,
+        clientX: 10,
+        clientY: 10,
+      }),
+    );
+    expect(flow.shadowRoot?.querySelector('.xyflow__selection')).not.toBeNull();
+    flow.remove();
+    expect(releaseCaptureSpy).toHaveBeenCalledTimes(2);
+    expect(flow.shadowRoot?.querySelector('.xyflow__selection')).toBeNull();
+  });
+
+  test('marquee sweep emits selection-change only when selected set changes and never calls _setupDrags()', async () => {
+    const flow = await fixture<LitFlow>(
+      html`<lit-flow selection-mode="select"></lit-flow>`,
+    );
+    flow.nodes = [
+      {
+        id: '1',
+        position: {x: 50, y: 50},
+        measured: {width: 100, height: 40},
+        data: {label: 'One'},
+      },
+      {
+        id: '2',
+        position: {x: 200, y: 50},
+        measured: {width: 100, height: 40},
+        data: {label: 'Two'},
+      },
+      {
+        id: '3',
+        position: {x: 500, y: 400},
+        measured: {width: 100, height: 40},
+        data: {label: 'Three'},
+      },
+    ];
+    flow.edges = [{id: 'e1-2', source: '1', target: '2'}];
+    await flow.updateComplete;
+
+    const renderer = flow.shadowRoot?.querySelector(
+      '.xyflow__renderer',
+    ) as HTMLElement;
+    vi.spyOn(renderer, 'getBoundingClientRect').mockReturnValue({
+      left: 0,
+      top: 0,
+      right: 800,
+      bottom: 600,
+      width: 800,
+      height: 600,
+      x: 0,
+      y: 0,
+      toJSON: () => ({}),
+    });
+    renderer.setPointerCapture = vi.fn();
+    renderer.releasePointerCapture = vi.fn();
+
+    const setupDragsSpy = vi.spyOn(flow as any, '_setupDrags');
+    const selectionEvents: CustomEvent[] = [];
+    const changeEvents: CustomEvent[] = [];
+    flow.addEventListener('selection-change', (e) =>
+      selectionEvents.push(e as CustomEvent),
+    );
+    flow.addEventListener('change', (e) => changeEvents.push(e as CustomEvent));
+
+    // Start marquee at (40, 40)
+    renderer.dispatchEvent(
+      new MouseEvent('pointerdown', {
+        bubbles: true,
+        composed: true,
+        button: 0,
+        clientX: 40,
+        clientY: 40,
+      }),
+    );
+
+    // Move inside node 1 -> selects node 1 (1st selection-change)
+    renderer.dispatchEvent(
+      new MouseEvent('pointermove', {
+        bubbles: true,
+        composed: true,
+        button: 0,
+        clientX: 80,
+        clientY: 70,
+      }),
+    );
+    await flow.updateComplete;
+    expect(selectionEvents).toHaveLength(1);
+    expect(changeEvents).toHaveLength(1);
+    expect(selectionEvents[0].detail.nodes.map((n: any) => n.id)).toEqual([
+      '1',
+    ]);
+    expect(selectionEvents[0].detail.edges).toEqual([]);
+
+    // Move slightly further while still only intersecting node 1 -> no new events
+    renderer.dispatchEvent(
+      new MouseEvent('pointermove', {
+        bubbles: true,
+        composed: true,
+        button: 0,
+        clientX: 120,
+        clientY: 85,
+      }),
+    );
+    await flow.updateComplete;
+    expect(selectionEvents).toHaveLength(1);
+    expect(changeEvents).toHaveLength(1);
+
+    // Expand over node 2 as well -> selects node 1, node 2, and edge e1-2 (2nd selection-change)
+    renderer.dispatchEvent(
+      new MouseEvent('pointermove', {
+        bubbles: true,
+        composed: true,
+        button: 0,
+        clientX: 260,
+        clientY: 110,
+      }),
+    );
+    await flow.updateComplete;
+    expect(selectionEvents).toHaveLength(2);
+    expect(changeEvents).toHaveLength(2);
+    expect(selectionEvents[1].detail.nodes.map((n: any) => n.id)).toEqual([
+      '1',
+      '2',
+    ]);
+    expect(selectionEvents[1].detail.edges.map((e: any) => e.id)).toEqual([
+      'e1-2',
+    ]);
+
+    // Internal nodeLookup must reflect updated selection for subsequent multi-node drag
+    expect((flow as any)._state.nodeLookup.get('1')?.selected).toBe(true);
+    expect((flow as any)._state.nodeLookup.get('2')?.selected).toBe(true);
+    expect((flow as any)._state.nodeLookup.get('3')?.selected).toBeFalsy();
+
+    // Pointer up at same location -> no duplicate selection-change
+    renderer.dispatchEvent(
+      new MouseEvent('pointerup', {
+        bubbles: true,
+        composed: true,
+        button: 0,
+        clientX: 260,
+        clientY: 110,
+      }),
+    );
+    await flow.updateComplete;
+    expect(selectionEvents).toHaveLength(2);
+    expect(changeEvents).toHaveLength(2);
+
+    // _setupDrags() must NEVER have been invoked during marquee selection
+    expect(setupDragsSpy).not.toHaveBeenCalled();
+  });
+});
+
+describe('LitEdge', () => {
+  test('is exported from the entrypoint and renders the expected SVG bezier path', async () => {
+    const edge = await fixture<LitEdge>(html`
+      <lit-edge
+        .sourceX="${10}"
+        .sourceY="${20}"
+        .targetX="${210}"
+        .targetY="${120}"
+        .sourcePosition="${Position.Right}"
+        .targetPosition="${Position.Left}"
+        label="Flow"
+      ></lit-edge>
+    `);
+
+    expect(edge).toBeInstanceOf(LitEdge);
+    expect(edge).toBeInstanceOf(LitElement);
+
+    const [expectedPath] = getBezierPath({
+      sourceX: 10,
+      sourceY: 20,
+      sourcePosition: Position.Right,
+      targetX: 210,
+      targetY: 120,
+      targetPosition: Position.Left,
+    });
+
+    const path = edge.shadowRoot?.querySelector('path');
+    expect(path).not.toBeNull();
+    expect(path?.getAttribute('d')).toBe(expectedPath);
+
+    edge.targetX = 300;
+    edge.selected = true;
+    await edge.updateComplete;
+
+    const [updatedPath] = getBezierPath({
+      sourceX: 10,
+      sourceY: 20,
+      sourcePosition: Position.Right,
+      targetX: 300,
+      targetY: 120,
+      targetPosition: Position.Left,
+    });
+    expect(edge.shadowRoot?.querySelector('path')?.getAttribute('d')).toBe(
+      updatedPath,
+    );
+    expect(edge.hasAttribute('selected')).toBe(true);
   });
 });

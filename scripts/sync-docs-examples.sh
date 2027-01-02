@@ -17,13 +17,26 @@ for dir in examples/*/; do
 done
 
 # Transpile example .ts files to .js and rewrite imports + importmaps portably via Node
-node -e '
-const fs = require("fs");
-const path = require("path");
-const ts = require("typescript");
+node --input-type=module -e '
+import fs from "node:fs";
+import path from "node:path";
+import ts from "typescript";
+import {getImportMap} from "./scripts/importmap.mjs";
 
 const root = path.resolve("docs/_site/examples");
-const importMap = `    <script type="importmap">{ "imports": { "lit": "https://esm.sh/lit@3.3.3", "lit/": "https://esm.sh/lit@3.3.3/", "@lit-labs/signals": "https://esm.sh/@lit-labs/signals@0.3.0?external=lit", "@xyflow/system": "https://esm.sh/@xyflow/system@1.0.2", "d3-drag": "https://esm.sh/d3-drag@3.0.1", "d3-force": "https://esm.sh/d3-force@3.0.1", "d3-hierarchy": "https://esm.sh/d3-hierarchy@3.1.3", "d3-interpolate": "https://esm.sh/d3-interpolate@3.0.2", "d3-selection": "https://esm.sh/d3-selection@3.0.1", "d3-zoom": "https://esm.sh/d3-zoom@3.0.1" } }</script>`;
+const telemetryFile = path.resolve("docs/_site/public/telemetry.js");
+const telemetryEndpoint = (process.env.LITFLOW_TELEMETRY_ENDPOINT || "")
+  .trim()
+  .replace(/&/g, "&amp;")
+  .replace(/"/g, "&quot;")
+  .replace(/</g, "&lt;")
+  .replace(/>/g, "&gt;");
+const importMap = `    <script type="importmap">${JSON.stringify({imports: getImportMap()})}</script>`;
+
+function buildTelemetryTag(htmlPath) {
+  const relPath = path.relative(path.dirname(htmlPath), telemetryFile).split(path.sep).join("/");
+  return `    <script type="module" src="${relPath}" data-telemetry-endpoint="${telemetryEndpoint}"></script>`;
+}
 
 function rewriteImports(code) {
   return code
@@ -56,8 +69,15 @@ function walk(dir) {
     } else if (entry.name.endsWith(".html") && full !== path.join(root, "index.html")) {
       let html = fs.readFileSync(full, "utf8");
       html = rewriteImports(html);
+      const injections = [];
       if (!html.includes("type=\"importmap\"")) {
-        html = html.replace("<head>", "<head>\n" + importMap);
+        injections.push(importMap);
+      }
+      if (!html.includes("data-telemetry-endpoint")) {
+        injections.push(buildTelemetryTag(full));
+      }
+      if (injections.length > 0) {
+        html = html.replace(/<head[^>]*>/i, (match) => match + "\n" + injections.join("\n"));
       }
       fs.writeFileSync(full, html);
     }

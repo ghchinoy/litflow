@@ -6,7 +6,7 @@ LitFlow integrates [`@xyflow/system`](https://xyflow.com/) with [Lit 3](https://
 
 ## Issue Tracking (Beads v1.4.2 + Dolt)
 
-This project tracks work with **bd** (beads) backed by a local Dolt server (`.beads/`). Git hooks are managed by Beads (`bd hooks run ...`) — do not manually run legacy SQLite `bd sync` commands.
+This project tracks work with **bd** (beads) backed by a local Dolt server (`.beads/`). Git `pre-commit` hooks are managed by **Lefthook** ([lefthook.yml](./lefthook.yml)), which runs staged ESLint and TypeScript (`pnpm run compile`) checks in parallel and chains `bd hooks run pre-commit` automatically whenever `bd` is available on `PATH` — do not manually run legacy SQLite `bd sync` commands.
 
 ```bash
 bd ready                                # Find unblocked work
@@ -16,7 +16,7 @@ bd update <id> --status in_progress     # Claim work
 bd close <id> --reason "..."            # Complete work
 ```
 
-> **Sandbox note:** Because the Dolt server listens on a local loopback port (`127.0.0.1`), `bd` commands and `git commit` (which invokes the managed `bd hooks run pre-commit` hook) require loopback/git access outside restrictive sandboxes.
+> **Sandbox note:** Because the Dolt server listens on a local loopback port (`127.0.0.1`), `bd` commands and `git commit` (when `bd` is installed and Lefthook chains `bd hooks run pre-commit`) require loopback/git access outside restrictive sandboxes. In clean environments without `bd`, Lefthook skips the Beads step gracefully while still running lint and typecheck.
 
 ---
 
@@ -26,6 +26,12 @@ bd close <id> --reason "..."            # Complete work
 - **Package Manager**: **pnpm v12+** (`pnpm install`, `pnpm dev`, `pnpm run build`).
   - Build script approvals and transitive security overrides live in [pnpm-workspace.yaml](./pnpm-workspace.yaml) (`allowBuilds` + `overrides`) — pnpm 12 no longer reads `"pnpm"` keys from `package.json`.
   - Keep `eslint` listed directly in `devDependencies` alongside `gts` so `eslint . --max-warnings=0` finds `./node_modules/.bin/eslint` under pnpm's strict `node_modules` isolation.
+- **Pre-Commit Hooks (Lefthook)**: Configured in [lefthook.yml](./lefthook.yml) and installed automatically during local `pnpm install` via `prepare` (skipped when `CI` is set).
+  - Runs strict staged ESLint (`pnpm exec eslint --max-warnings=0 --no-warn-ignored {staged_files}`), `pnpm run compile`, and `bd hooks run pre-commit` (only when `bd` is installed) in parallel.
+  - Useful manual commands:
+    - `pnpm exec lefthook install` — reinstall Git hooks locally (use `pnpm exec lefthook install -f` if replacing an existing standalone Beads `.git/hooks/pre-commit` hook to avoid running `bd hooks run pre-commit` twice).
+    - `pnpm exec lefthook run pre-commit` — run all configured pre-commit checks manually on currently staged files.
+    - `pnpm run lint` / `pnpm run fix` / `pnpm run compile` — run full-repo lint, auto-fix, or TypeScript check manually.
 - **Files Whitelist**: When updating `"files"` in `package.json`, always explicitly include `README.md`, `LICENSE`, and `CHANGELOG.md`, and exclude test files (`!src/**/*.test.ts`).
 - **Node.js Module Context**: Check the nearest `package.json` for `"type": "module"`. Both root and `docs/` use ESM (`import`, `export default`, `import.meta.url`). CommonJS config files use the `.cjs` extension (`eslint.config.cjs`, `eslint.ignores.cjs`).
 
@@ -43,7 +49,7 @@ bd close <id> --reason "..."            # Complete work
 - [src/theme.ts](./src/theme.ts): Material 3 CSS design tokens (`m3Tokens`).
 
 ### Key Engineering Rules & Lessons Learned
-- **State & Signals**: Components observing signals must use the `SignalWatcher` mixin (type-cast `(SignalWatcher as <T extends Constructor<LitElement>>(base: T) => T)(LitElement)` to prevent `TS4020` declaration errors). Always unwrap signals (`.get()`) before passing state to `@xyflow/system`. Use `ReturnType<typeof signal<T>>` for store types.
+- **State & Signals**: Components observing signals must extend `SignalLitElement` from [src/signal-lit-element.ts](./src/signal-lit-element.ts) (which centralizes the `SignalWatcher` type cast required to prevent `TS4020` declaration errors). Always unwrap signals (`.get()`) before passing state to `@xyflow/system`. Use `ReturnType<typeof signal<T>>` for store types.
 - **Light DOM for Nodes & Handles**: `<lit-node>`, `<lit-handle>`, and custom nodes override `createRenderRoot() { return this; }` so `@xyflow/system` DOM utilities (`elementFromPoint`, attribute queries) work reliably inside `<lit-flow>`'s Shadow Root.
   - Keep `<lit-node>` **slot-free** (`_preLine()` single-line helper) so mounting nodes never creates quadratic per-node `<slot>` projections or Prettier indentation newlines inside `white-space: pre-line`.
   - Because Light DOM has no Shadow Root, use **conditional rendering** (`${this.selected ? html\`...\` : ''}`) rather than CSS `display: none` for toolbars/resizers, and rely on Lit's `@property({type: Boolean, reflect: true})` rather than manually syncing `hasAttribute` inside `willUpdate`.
@@ -67,7 +73,7 @@ bd close <id> --reason "..."            # Complete work
 - Documentation lives in `docs/` (Eleventy 3 + Diataxis structure) and deploys automatically via [.github/workflows/deploy-docs.yml](.github/workflows/deploy-docs.yml).
 - **Syncing Examples**: `pnpm run docs:build` runs `docs:prepare` → Eleventy → [scripts/sync-docs-examples.sh](./scripts/sync-docs-examples.sh).
   - The sync script copies example subdirectories (preserving Eleventy's themed `/examples/index.html`), transpiles example `.ts` modules to `.js` via TypeScript (`experimentalDecorators: true`, `useDefineForClassFields: false`), rewrites `src/index.ts` / `src/lit-handle` imports to `public/`, and injects version-pinned `esm.sh` importmaps.
-  - Keep the pinned versions in [docs/src/_includes/base.njk](./docs/src/_includes/base.njk) and [scripts/sync-docs-examples.sh](./scripts/sync-docs-examples.sh) aligned with `package.json` (`lit`, `@lit-labs/signals`, `@xyflow/system`, `d3-*`).
+  - Importmap `esm.sh` versions for [docs/src/_includes/base.njk](./docs/src/_includes/base.njk) (via [docs/src/_data/project.js](./docs/src/_data/project.js)) and [scripts/sync-docs-examples.sh](./scripts/sync-docs-examples.sh) derive automatically from `package.json` (and `pnpm-lock.yaml` for transitive `@xyflow/system` `d3-*` packages) through [scripts/importmap.mjs](./scripts/importmap.mjs).
 - **Browser Compatibility**: Avoid TypeScript decorators inside inline `<script type="module">` tags in `examples/**/*.html`; keep custom element classes in separate `.ts` files (transpiled for GitHub Pages by `sync-docs-examples.sh`) or standard JS.
 
 ---

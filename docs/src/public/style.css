@@ -79,6 +79,14 @@ footer {
     margin-top: 2rem;
 }
 
+footer .privacy-notice {
+    max-width: 680px;
+    margin: 0.5rem auto 0;
+    font-size: 0.75rem;
+    color: #757575;
+    line-height: 1.5;
+}
+
 code {
     background: #f4f4f4;
     padding: 0.2rem 0.4rem;

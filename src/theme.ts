@@ -1,5 +1,57 @@
 import {css} from 'lit';
 
+const darkModeTokens = css`
+  color-scheme: dark;
+
+  --md-sys-color-primary: #adc6ff;
+  --md-sys-color-on-primary: #002e69;
+  --md-sys-color-primary-container: #004494;
+  --md-sys-color-on-primary-container: #d8e2ff;
+
+  --md-sys-color-secondary: #bfc6dc;
+  --md-sys-color-on-secondary: #293041;
+  --md-sys-color-secondary-container: #3f4759;
+  --md-sys-color-on-secondary-container: #dbe2f9;
+
+  --md-sys-color-tertiary: #debcdf;
+  --md-sys-color-on-tertiary: #402843;
+  --md-sys-color-tertiary-container: #583e5b;
+  --md-sys-color-on-tertiary-container: #fbd7fc;
+
+  --md-sys-color-surface: #1b1b1f;
+  --md-sys-color-on-surface: #e3e2e6;
+  --md-sys-color-surface-variant: #44474f;
+  --md-sys-color-on-surface-variant: #c4c6d0;
+
+  --md-sys-color-surface-container-lowest: #0e0e11;
+  --md-sys-color-surface-container-low: #1f1f24;
+  --md-sys-color-surface-container: #232329;
+  --md-sys-color-surface-container-high: #2d2d34;
+  --md-sys-color-surface-container-highest: #383840;
+
+  --md-sys-color-outline: #8e9099;
+  --md-sys-color-outline-variant: #44474f;
+
+  --md-sys-color-background: #131316;
+  --md-sys-color-on-background: #e3e2e6;
+
+  --md-sys-color-error: #ffb4ab;
+  --md-sys-color-on-error: #690005;
+
+  --md-sys-elevation-1:
+    0px 1px 3px 1px rgba(0, 0, 0, 0.45), 0px 1px 2px 0px rgba(0, 0, 0, 0.6);
+  --md-sys-elevation-2:
+    0px 2px 6px 2px rgba(0, 0, 0, 0.5), 0px 1px 2px 0px rgba(0, 0, 0, 0.65);
+  --md-sys-elevation-3:
+    0px 4px 10px 3px rgba(0, 0, 0, 0.55), 0px 1px 3px 0px rgba(0, 0, 0, 0.7);
+
+  --lit-flow-edge-stroke: var(--md-sys-color-outline);
+  --lit-flow-minimap-node-fill: #6f727b;
+  --lit-flow-minimap-mask: rgba(255, 255, 255, 0.35);
+  --lit-flow-connection-valid: #4ade80;
+  --lit-flow-status-success-text: var(--lit-flow-connection-valid, #4ade80);
+`;
+
 export const m3Tokens = css`
   :host {
     color-scheme: light;
@@ -116,8 +168,22 @@ export const m3Tokens = css`
     --lit-flow-minimap-mask: rgba(0, 0, 0, 0.45);
     --lit-flow-minimap-viewport-stroke: var(--md-sys-color-primary);
 
+    --lit-flow-toolbar-bg: var(--md-sys-color-surface-container-high);
     --lit-flow-toolbar-border: var(--md-sys-color-outline);
+    --lit-flow-toolbar-text: var(--md-sys-color-on-surface);
+    --lit-flow-toolbar-button-hover-bg: var(
+      --md-sys-color-surface-container-highest
+    );
+    --lit-flow-toolbar-shadow: var(--md-sys-elevation-2);
+
+    --lit-flow-sidebar-bg: var(--md-sys-color-surface);
     --lit-flow-sidebar-border: var(--md-sys-color-outline);
+    --lit-flow-sidebar-title-text: var(--md-sys-color-on-surface-variant);
+    --lit-flow-sidebar-item-bg: var(--md-sys-color-surface-container-low);
+    --lit-flow-sidebar-item-text: var(--md-sys-color-on-surface);
+    --lit-flow-sidebar-item-hover-bg: var(
+      --md-sys-color-surface-container-high
+    );
 
     --lit-flow-chiclet-border: var(--md-sys-color-secondary);
     --lit-flow-chiclet-input-border: var(--md-sys-color-primary);
@@ -135,108 +201,12 @@ export const m3Tokens = css`
   }
 
   :host([color-mode='dark']) {
-    color-scheme: dark;
-
-    --md-sys-color-primary: #adc6ff;
-    --md-sys-color-on-primary: #002e69;
-    --md-sys-color-primary-container: #004494;
-    --md-sys-color-on-primary-container: #d8e2ff;
-
-    --md-sys-color-secondary: #bfc6dc;
-    --md-sys-color-on-secondary: #293041;
-    --md-sys-color-secondary-container: #3f4759;
-    --md-sys-color-on-secondary-container: #dbe2f9;
-
-    --md-sys-color-tertiary: #debcdf;
-    --md-sys-color-on-tertiary: #402843;
-    --md-sys-color-tertiary-container: #583e5b;
-    --md-sys-color-on-tertiary-container: #fbd7fc;
-
-    --md-sys-color-surface: #1b1b1f;
-    --md-sys-color-on-surface: #e3e2e6;
-    --md-sys-color-surface-variant: #44474f;
-    --md-sys-color-on-surface-variant: #c4c6d0;
-
-    --md-sys-color-surface-container-lowest: #0e0e11;
-    --md-sys-color-surface-container-low: #1f1f24;
-    --md-sys-color-surface-container: #232329;
-    --md-sys-color-surface-container-high: #2d2d34;
-    --md-sys-color-surface-container-highest: #383840;
-
-    --md-sys-color-outline: #8e9099;
-    --md-sys-color-outline-variant: #44474f;
-
-    --md-sys-color-background: #131316;
-    --md-sys-color-on-background: #e3e2e6;
-
-    --md-sys-color-error: #ffb4ab;
-    --md-sys-color-on-error: #690005;
-
-    --md-sys-elevation-1:
-      0px 1px 3px 1px rgba(0, 0, 0, 0.45), 0px 1px 2px 0px rgba(0, 0, 0, 0.6);
-    --md-sys-elevation-2:
-      0px 2px 6px 2px rgba(0, 0, 0, 0.5), 0px 1px 2px 0px rgba(0, 0, 0, 0.65);
-    --md-sys-elevation-3:
-      0px 4px 10px 3px rgba(0, 0, 0, 0.55), 0px 1px 3px 0px rgba(0, 0, 0, 0.7);
-
-    --lit-flow-edge-stroke: var(--md-sys-color-outline);
-    --lit-flow-minimap-node-fill: #6f727b;
-    --lit-flow-minimap-mask: rgba(255, 255, 255, 0.35);
-    --lit-flow-connection-valid: #4ade80;
-    --lit-flow-status-success-text: var(--lit-flow-connection-valid, #4ade80);
+    ${darkModeTokens}
   }
 
   @media (prefers-color-scheme: dark) {
     :host([color-mode='system']) {
-      color-scheme: dark;
-
-      --md-sys-color-primary: #adc6ff;
-      --md-sys-color-on-primary: #002e69;
-      --md-sys-color-primary-container: #004494;
-      --md-sys-color-on-primary-container: #d8e2ff;
-
-      --md-sys-color-secondary: #bfc6dc;
-      --md-sys-color-on-secondary: #293041;
-      --md-sys-color-secondary-container: #3f4759;
-      --md-sys-color-on-secondary-container: #dbe2f9;
-
-      --md-sys-color-tertiary: #debcdf;
-      --md-sys-color-on-tertiary: #402843;
-      --md-sys-color-tertiary-container: #583e5b;
-      --md-sys-color-on-tertiary-container: #fbd7fc;
-
-      --md-sys-color-surface: #1b1b1f;
-      --md-sys-color-on-surface: #e3e2e6;
-      --md-sys-color-surface-variant: #44474f;
-      --md-sys-color-on-surface-variant: #c4c6d0;
-
-      --md-sys-color-surface-container-lowest: #0e0e11;
-      --md-sys-color-surface-container-low: #1f1f24;
-      --md-sys-color-surface-container: #232329;
-      --md-sys-color-surface-container-high: #2d2d34;
-      --md-sys-color-surface-container-highest: #383840;
-
-      --md-sys-color-outline: #8e9099;
-      --md-sys-color-outline-variant: #44474f;
-
-      --md-sys-color-background: #131316;
-      --md-sys-color-on-background: #e3e2e6;
-
-      --md-sys-color-error: #ffb4ab;
-      --md-sys-color-on-error: #690005;
-
-      --md-sys-elevation-1:
-        0px 1px 3px 1px rgba(0, 0, 0, 0.45), 0px 1px 2px 0px rgba(0, 0, 0, 0.6);
-      --md-sys-elevation-2:
-        0px 2px 6px 2px rgba(0, 0, 0, 0.5), 0px 1px 2px 0px rgba(0, 0, 0, 0.65);
-      --md-sys-elevation-3:
-        0px 4px 10px 3px rgba(0, 0, 0, 0.55), 0px 1px 3px 0px rgba(0, 0, 0, 0.7);
-
-      --lit-flow-edge-stroke: var(--md-sys-color-outline);
-      --lit-flow-minimap-node-fill: #6f727b;
-      --lit-flow-minimap-mask: rgba(255, 255, 255, 0.35);
-      --lit-flow-connection-valid: #4ade80;
-      --lit-flow-status-success-text: var(--lit-flow-connection-valid, #4ade80);
+      ${darkModeTokens}
     }
   }
 
@@ -263,8 +233,16 @@ export const m3Tokens = css`
       --lit-flow-minimap-node-fill: Canvas;
       --lit-flow-minimap-node-stroke: CanvasText;
       --lit-flow-minimap-viewport-stroke: Highlight;
+      --lit-flow-toolbar-bg: Canvas;
       --lit-flow-toolbar-border: ButtonBorder;
+      --lit-flow-toolbar-text: ButtonText;
+      --lit-flow-toolbar-button-hover-bg: Highlight;
+      --lit-flow-sidebar-bg: Canvas;
       --lit-flow-sidebar-border: CanvasText;
+      --lit-flow-sidebar-title-text: CanvasText;
+      --lit-flow-sidebar-item-bg: ButtonFace;
+      --lit-flow-sidebar-item-text: ButtonText;
+      --lit-flow-sidebar-item-hover-bg: Highlight;
       --lit-flow-chiclet-border: CanvasText;
       --lit-flow-chiclet-input-border: CanvasText;
       --lit-flow-connection-valid: Highlight;
