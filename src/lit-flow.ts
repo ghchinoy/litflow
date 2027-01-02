@@ -6890,6 +6890,22 @@ export class LitFlow extends (
       }
     }
 
+    const panelSlot = root.querySelector<HTMLSlotElement>('slot[name="panel"]');
+    if (panelSlot) {
+      for (const el of panelSlot.assignedElements({flatten: true})) {
+        if (!el.isConnected) continue;
+        const rect = el.getBoundingClientRect();
+        if (rect.width > 0 && rect.height > 0) {
+          boxes.push({
+            left: rect.left,
+            top: rect.top,
+            right: rect.right,
+            bottom: rect.bottom,
+          });
+        }
+      }
+    }
+
     return boxes;
   }
 
