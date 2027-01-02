@@ -1616,4 +1616,318 @@ test.describe('Deep behavioral & regression tests', () => {
 
     assertClean();
   });
+
+  test('focus auto-pan clears floating overlays and off-screen nodes, and delete hands off focus cleanly', async ({
+    page,
+  }) => {
+    const assertClean = attachInvariants(page);
+
+    // 1. Designer: safe-viewport focus auto-pan + keyboard delete handoff
+    await page.setViewportSize({width: 1280, height: 800});
+    await page.goto('/examples/designer/index.html');
+    await page.waitForTimeout(400);
+
+    // Verify Designer sets --lit-flow-safe-inset-top
+    const designerInset = await page.evaluate(() => {
+      const flow = document.querySelector('lit-flow')!;
+      return getComputedStyle(flow)
+        .getPropertyValue('--lit-flow-safe-inset-top')
+        .trim();
+    });
+    expect(Number.parseFloat(designerInset)).toBeGreaterThanOrEqual(40);
+
+    // Place nodes behind minimap, behind controls, behind top safe inset, and off-screen
+    await page.evaluate(() => {
+      const flow = document.querySelector('lit-flow') as any;
+      const rendererRect = flow.shadowRoot
+        .querySelector('.xyflow__renderer')
+        .getBoundingClientRect();
+      const minimapRect = flow.shadowRoot
+        .querySelector('lit-minimap')
+        .getBoundingClientRect();
+      const controlsRect = flow.shadowRoot
+        .querySelector('lit-controls')
+        .getBoundingClientRect();
+
+      flow.viewport = {x: 0, y: 0, zoom: 1};
+      flow.nodes = [
+        {
+          id: 'behind-minimap',
+          type: 'default',
+          position: {
+            x: Math.round(minimapRect.left - rendererRect.left + 12),
+            y: Math.round(minimapRect.top - rendererRect.top + 20),
+          },
+          data: {label: 'Behind Minimap'},
+        },
+        {
+          id: 'behind-controls',
+          type: 'default',
+          position: {
+            x: Math.round(controlsRect.left - rendererRect.left + 4),
+            y: Math.round(controlsRect.top - rendererRect.top + 20),
+          },
+          data: {label: 'Behind Controls'},
+        },
+        {
+          id: 'behind-top-inset',
+          type: 'default',
+          position: {x: 260, y: 4},
+          data: {label: 'Top Inset'},
+        },
+        {
+          id: 'offscreen-node',
+          type: 'default',
+          position: {x: 1900, y: 1200},
+          data: {label: 'Off Screen'},
+        },
+      ];
+      flow.edges = [];
+    });
+    await page.waitForTimeout(200);
+
+    const focusAndMeasure = async (nodeId: string) => {
+      await page.evaluate((id) => {
+        const flow = document.querySelector('lit-flow') as any;
+        const el = Array.from(
+          flow.shadowRoot.querySelectorAll('.xyflow__node'),
+        ).find((n: any) => n.dataset.id === id) as HTMLElement;
+        el.focus();
+      }, nodeId);
+      await page.waitForTimeout(260);
+      return page.evaluate((id) => {
+        const flow = document.querySelector('lit-flow') as any;
+        const sr = flow.shadowRoot as ShadowRoot;
+        const rendererRect = sr
+          .querySelector('.xyflow__renderer')!
+          .getBoundingClientRect();
+        const nodeEl = Array.from(
+          sr.querySelectorAll<HTMLElement>('.xyflow__node'),
+        ).find((n) => n.dataset.id === id)!;
+        const nr = nodeEl.getBoundingClientRect();
+
+        const overlapRatio = (a: DOMRect, b: DOMRect) => {
+          const x = Math.max(
+            0,
+            Math.min(a.right, b.right) - Math.max(a.left, b.left),
+          );
+          const y = Math.max(
+            0,
+            Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top),
+          );
+          const area = a.width * a.height;
+          return area > 0 ? (x * y) / area : 0;
+        };
+
+        const minimapRect = sr
+          .querySelector('lit-minimap')!
+          .getBoundingClientRect();
+        const controlsRect = sr
+          .querySelector('lit-controls')!
+          .getBoundingClientRect();
+        const toolbarRect = document
+          .querySelector('.canvas-toolbar')!
+          .getBoundingClientRect();
+
+        return {
+          minimapOcclusion: overlapRatio(nr, minimapRect),
+          controlsOcclusion: overlapRatio(nr, controlsRect),
+          toolbarOcclusion: overlapRatio(nr, toolbarRect),
+          visibleRatio: overlapRatio(nr, rendererRect),
+          zoom: flow.viewport.zoom,
+        };
+      }, nodeId);
+    };
+
+    for (const id of [
+      'behind-minimap',
+      'behind-controls',
+      'behind-top-inset',
+      'offscreen-node',
+    ]) {
+      const m = await focusAndMeasure(id);
+      expect(m.minimapOcclusion, `${id} minimap occlusion`).toBe(0);
+      expect(m.controlsOcclusion, `${id} controls occlusion`).toBe(0);
+      expect(m.toolbarOcclusion, `${id} toolbar occlusion`).toBe(0);
+      expect(m.visibleRatio, `${id} visible ratio`).toBeGreaterThanOrEqual(
+        0.99,
+      );
+      expect(m.zoom).toBe(1);
+    }
+
+    // Keyboard Delete / Backspace focus handoff: next -> previous -> renderer
+    await page.evaluate(() => {
+      const flow = document.querySelector('lit-flow') as any;
+      flow.nodes = [
+        {
+          id: 'k1',
+          type: 'default',
+          position: {x: 160, y: 160},
+          data: {label: 'K1'},
+          selected: true,
+        },
+        {
+          id: 'k2',
+          type: 'default',
+          position: {x: 360, y: 160},
+          data: {label: 'K2'},
+        },
+        {
+          id: 'k3',
+          type: 'default',
+          position: {x: 560, y: 160},
+          data: {label: 'K3'},
+        },
+      ];
+    });
+    await page.waitForTimeout(150);
+
+    await page.evaluate(() => {
+      const flow = document.querySelector('lit-flow') as any;
+      const k1 = Array.from(
+        flow.shadowRoot.querySelectorAll('.xyflow__node'),
+      ).find((n: any) => n.dataset.id === 'k1') as HTMLElement;
+      k1.focus();
+    });
+    await page.keyboard.press('Delete');
+    await page.waitForTimeout(100);
+
+    const afterFirstDelete = await page.evaluate(() => {
+      const flow = document.querySelector('lit-flow') as any;
+      const active = flow.shadowRoot.activeElement as HTMLElement | null;
+      const live = flow.shadowRoot
+        .querySelector('[aria-live="polite"]')
+        ?.textContent?.trim();
+      return {
+        activeId: active?.dataset?.id ?? null,
+        bodyActive: document.activeElement?.tagName,
+        live,
+      };
+    });
+    expect(afterFirstDelete.activeId).toBe('k2');
+    expect(afterFirstDelete.live).toContain('Deleted 1 node');
+
+    // Select last node k3 and delete with Backspace -> moves to previous (k2)
+    await page.evaluate(() => {
+      const flow = document.querySelector('lit-flow') as any;
+      flow.nodes = flow.nodes.map((n: any) => ({
+        ...n,
+        selected: n.id === 'k3',
+      }));
+    });
+    await page.waitForTimeout(100);
+    await page.evaluate(() => {
+      const flow = document.querySelector('lit-flow') as any;
+      const k3 = Array.from(
+        flow.shadowRoot.querySelectorAll('.xyflow__node'),
+      ).find((n: any) => n.dataset.id === 'k3') as HTMLElement;
+      k3.focus();
+    });
+    await page.keyboard.press('Backspace');
+    await page.waitForTimeout(100);
+
+    const afterLastDelete = await page.evaluate(() => {
+      const flow = document.querySelector('lit-flow') as any;
+      const active = flow.shadowRoot.activeElement as HTMLElement | null;
+      return active?.dataset?.id ?? null;
+    });
+    expect(afterLastDelete).toBe('k2');
+
+    // Delete final node k2 -> focus moves to .xyflow__renderer
+    await page.evaluate(() => {
+      const flow = document.querySelector('lit-flow') as any;
+      flow.nodes = flow.nodes.map((n: any) => ({...n, selected: true}));
+    });
+    await page.waitForTimeout(100);
+    await page.keyboard.press('Delete');
+    await page.waitForTimeout(100);
+
+    const afterEmptyDelete = await page.evaluate(() => {
+      const flow = document.querySelector('lit-flow') as any;
+      const active = flow.shadowRoot.activeElement as HTMLElement | null;
+      return {
+        isRenderer: active?.classList.contains('xyflow__renderer') ?? false,
+        nodeCount: flow.nodes.length,
+      };
+    });
+    expect(afterEmptyDelete.nodeCount).toBe(0);
+    expect(afterEmptyDelete.isRenderer).toBe(true);
+
+    // 2. Resizer example: CustomToolbarNode toolbar button auto-pan + Delete focus handoff
+    await page.goto('/examples/designer/resizer.html');
+    await page.waitForTimeout(700);
+
+    await page.evaluate(() => {
+      const flow = document.querySelector('lit-flow') as any;
+      flow.style.setProperty('--lit-flow-safe-inset-top', '60px');
+      flow.viewport = {x: 0, y: 0, zoom: 1};
+      flow.nodes = [
+        {
+          id: 't1',
+          type: 'default',
+          data: {label: 'Top Toolbar Node'},
+          position: {x: 200, y: 20},
+          resizable: true,
+          selected: true,
+        },
+        {
+          id: 't2',
+          type: 'default',
+          data: {label: 'Second Node'},
+          position: {x: 460, y: 200},
+          resizable: true,
+        },
+      ];
+    });
+    await page.waitForTimeout(150);
+
+    // Focus Delete button inside <lit-node-toolbar> -> keeps both toolbar button & host node below top inset
+    await page.evaluate(() => {
+      const flow = document.querySelector('lit-flow') as any;
+      const delBtn = Array.from(
+        flow.shadowRoot.querySelectorAll('lit-node-toolbar button'),
+      ).find((b: any) =>
+        b.textContent?.trim().includes('Delete'),
+      ) as HTMLButtonElement;
+      delBtn.focus();
+    });
+    await page.waitForTimeout(260);
+
+    const toolbarClearance = await page.evaluate(() => {
+      const flow = document.querySelector('lit-flow') as any;
+      const sr = flow.shadowRoot as ShadowRoot;
+      const rr = sr.querySelector('.xyflow__renderer')!.getBoundingClientRect();
+      const delBtn = Array.from(
+        sr.querySelectorAll<HTMLButtonElement>('lit-node-toolbar button'),
+      ).find((b) => b.textContent?.trim().includes('Delete'))!;
+      const nodeEl = delBtn.closest<HTMLElement>('.xyflow__node')!;
+      return {
+        btnTopRelative: delBtn.getBoundingClientRect().top - rr.top,
+        nodeTopRelative: nodeEl.getBoundingClientRect().top - rr.top,
+      };
+    });
+    expect(toolbarClearance.btnTopRelative).toBeGreaterThanOrEqual(58);
+    expect(toolbarClearance.nodeTopRelative).toBeGreaterThan(
+      toolbarClearance.btnTopRelative,
+    );
+
+    // Activate Delete button in CustomToolbarNode -> focus moves to surviving node 't2'
+    await page.keyboard.press('Enter');
+    await page.waitForTimeout(150);
+
+    const afterToolbarDelete = await page.evaluate(() => {
+      const flow = document.querySelector('lit-flow') as any;
+      const active = flow.shadowRoot.activeElement as HTMLElement | null;
+      return {
+        remainingIds: flow.nodes.map((n: any) => n.id),
+        activeId: active?.dataset?.id ?? null,
+        docActiveTag: document.activeElement?.tagName,
+      };
+    });
+    expect(afterToolbarDelete.remainingIds).toEqual(['t2']);
+    expect(afterToolbarDelete.activeId).toBe('t2');
+    expect(afterToolbarDelete.docActiveTag).toBe('LIT-FLOW');
+
+    assertClean();
+  });
 });

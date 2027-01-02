@@ -239,6 +239,24 @@ export interface PanePointerEventDetail {
   position: XYPosition;
 }
 
+export interface ViewportInsets {
+  top?: number;
+  right?: number;
+  bottom?: number;
+  left?: number;
+}
+
+export interface DeleteElementsOptions {
+  restoreFocus?: boolean;
+}
+
+interface ScreenBox {
+  left: number;
+  top: number;
+  right: number;
+  bottom: number;
+}
+
 @customElement('lit-flow')
 export class LitFlow extends (
   SignalWatcher as <T extends Constructor<LitElement>>(base: T) => T
@@ -959,6 +977,9 @@ export class LitFlow extends (
   @property({type: String, attribute: 'focus-direction'})
   focusDirection: 'downstream' | 'upstream' | 'both' = 'downstream';
 
+  @property({type: Object})
+  viewportInsets?: ViewportInsets;
+
   @state()
   private _isMeasuring = false;
 
@@ -989,6 +1010,8 @@ export class LitFlow extends (
   private _nodeDragOccurred = false;
   private _graphVersion = 0;
   private _hiddenNodeIds = new Set<string>();
+  private _pendingFocusTarget:
+    {type: 'node'; id: string} | {type: 'renderer'} | null = null;
   private _pendingConnectHandle: {
     nodeId: string;
     handleId?: string | null;
@@ -2284,13 +2307,16 @@ export class LitFlow extends (
     this.updateEdge(id, {data: nextData});
   }
 
-  private _deleteElements({
-    nodes = [],
-    edges = [],
-  }: {
-    nodes?: (Partial<NodeBase> & {id: string})[];
-    edges?: (Partial<EdgeBase> & {id: string})[];
-  }): {deletedNodes: NodeBase[]; deletedEdges: EdgeBase[]} {
+  private _deleteElements(
+    {
+      nodes = [],
+      edges = [],
+    }: {
+      nodes?: (Partial<NodeBase> & {id: string})[];
+      edges?: (Partial<EdgeBase> & {id: string})[];
+    },
+    options?: DeleteElementsOptions,
+  ): {deletedNodes: NodeBase[]; deletedEdges: EdgeBase[]} {
     const requestedNodeIds = new Set(nodes.map((n) => n.id));
     const requestedEdgeIds = new Set(edges.map((e) => e.id));
 
@@ -2306,6 +2332,66 @@ export class LitFlow extends (
 
     if (deletedNodes.length === 0 && deletedEdges.length === 0) {
       return {deletedNodes: [], deletedEdges: []};
+    }
+
+    const activeEl = this.shadowRoot?.activeElement;
+    const focusedNodeEl =
+      activeEl instanceof Element
+        ? activeEl.closest<HTMLElement>('.xyflow__node')
+        : null;
+    const focusedNodeId = focusedNodeEl?.dataset.id ?? null;
+    const focusedEdgeEl =
+      activeEl instanceof Element
+        ? activeEl.closest<SVGElement>('.xyflow__edge')
+        : null;
+    const focusedEdgeId = focusedEdgeEl?.dataset.id ?? null;
+    const edgeIdsToRemove = new Set(deletedEdges.map((e) => e.id));
+
+    const focusWasOnDeletedNode =
+      focusedNodeId !== null && nodeIdsToRemove.has(focusedNodeId);
+    const focusWasOnDeletedEdge =
+      focusedEdgeId !== null && edgeIdsToRemove.has(focusedEdgeId);
+
+    if (
+      deletedNodes.length > 0 &&
+      (focusWasOnDeletedNode || options?.restoreFocus)
+    ) {
+      const visibleNodes = this.nodes.filter((n) => !n.hidden);
+      const anchorIndex = focusWasOnDeletedNode
+        ? visibleNodes.findIndex((n) => n.id === focusedNodeId)
+        : visibleNodes.findIndex((n) => nodeIdsToRemove.has(n.id));
+
+      let nextTargetId: string | null = null;
+      if (anchorIndex >= 0) {
+        for (let i = anchorIndex + 1; i < visibleNodes.length; i++) {
+          if (!nodeIdsToRemove.has(visibleNodes[i].id)) {
+            nextTargetId = visibleNodes[i].id;
+            break;
+          }
+        }
+        if (nextTargetId === null) {
+          for (let i = anchorIndex - 1; i >= 0; i--) {
+            if (!nodeIdsToRemove.has(visibleNodes[i].id)) {
+              nextTargetId = visibleNodes[i].id;
+              break;
+            }
+          }
+        }
+      } else {
+        const firstSurviving = visibleNodes.find(
+          (n) => !nodeIdsToRemove.has(n.id),
+        );
+        nextTargetId = firstSurviving?.id ?? null;
+      }
+
+      this._pendingFocusTarget = nextTargetId
+        ? {type: 'node', id: nextTargetId}
+        : {type: 'renderer'};
+    } else if (
+      deletedEdges.length > 0 &&
+      (focusWasOnDeletedEdge || options?.restoreFocus)
+    ) {
+      this._pendingFocusTarget = {type: 'renderer'};
     }
 
     const nodeRemoveChanges: NodeChange[] = deletedNodes.map((n) => ({
@@ -2327,6 +2413,21 @@ export class LitFlow extends (
     this._emitNodeChanges(nodeRemoveChanges);
     this._emitEdgeChanges(edgeRemoveChanges);
     this._notifySelectionChange();
+
+    const announcementParts: string[] = [];
+    if (deletedNodes.length > 0) {
+      announcementParts.push(
+        `${deletedNodes.length} node${deletedNodes.length === 1 ? '' : 's'}`,
+      );
+    }
+    if (deletedEdges.length > 0) {
+      announcementParts.push(
+        `${deletedEdges.length} edge${deletedEdges.length === 1 ? '' : 's'}`,
+      );
+    }
+    if (announcementParts.length > 0) {
+      this._announce(`Deleted ${announcementParts.join(' and ')}`);
+    }
 
     if (deletedNodes.length > 0) {
       this.dispatchEvent(
@@ -2355,11 +2456,14 @@ export class LitFlow extends (
    * to deleted nodes, and dispatches `nodes-change`, `edges-change`, `selection-change`,
    * `nodes-delete`, `edges-delete`, and `change`.
    */
-  async deleteElements(params: {
-    nodes?: (Partial<NodeBase> & {id: string})[];
-    edges?: (Partial<EdgeBase> & {id: string})[];
-  }): Promise<{deletedNodes: NodeBase[]; deletedEdges: EdgeBase[]}> {
-    return this._deleteElements(params);
+  async deleteElements(
+    params: {
+      nodes?: (Partial<NodeBase> & {id: string})[];
+      edges?: (Partial<EdgeBase> & {id: string})[];
+    },
+    options?: DeleteElementsOptions,
+  ): Promise<{deletedNodes: NodeBase[]; deletedEdges: EdgeBase[]}> {
+    return this._deleteElements(params, options);
   }
 
   /**
@@ -2822,6 +2926,25 @@ export class LitFlow extends (
         changedProperties.has('zoomOnDoubleClick'))
     ) {
       this._updatePanZoom();
+    }
+
+    if (this._pendingFocusTarget) {
+      const target = this._pendingFocusTarget;
+      this._pendingFocusTarget = null;
+      if (target.type === 'node') {
+        const nodeElements =
+          this.shadowRoot?.querySelectorAll<HTMLElement>('.xyflow__node');
+        const targetNodeEl = nodeElements
+          ? Array.from(nodeElements).find((el) => el.dataset.id === target.id)
+          : undefined;
+        if (targetNodeEl) {
+          targetNodeEl.focus({preventScroll: true});
+        } else {
+          this._renderer?.focus({preventScroll: true});
+        }
+      } else {
+        this._renderer?.focus({preventScroll: true});
+      }
     }
 
     // Handle Render-Measure-Reflow completion
@@ -5110,6 +5233,335 @@ export class LitFlow extends (
     `;
   }
 
+  private _parseCssInset(value: string): number {
+    const parsed = Number.parseFloat(value.trim());
+    return Number.isFinite(parsed) && parsed > 0 ? parsed : 0;
+  }
+
+  private _resolveSafeInsets(): {
+    top: number;
+    right: number;
+    bottom: number;
+    left: number;
+  } {
+    const computed =
+      typeof window !== 'undefined' &&
+      typeof window.getComputedStyle === 'function'
+        ? window.getComputedStyle(this)
+        : null;
+
+    const resolveSide = (
+      propValue: number | undefined,
+      cssVarName: string,
+    ): number => {
+      if (typeof propValue === 'number' && Number.isFinite(propValue)) {
+        return Math.max(0, propValue);
+      }
+      if (!computed) return 0;
+      return this._parseCssInset(computed.getPropertyValue(cssVarName));
+    };
+
+    return {
+      top: resolveSide(this.viewportInsets?.top, '--lit-flow-safe-inset-top'),
+      right: resolveSide(
+        this.viewportInsets?.right,
+        '--lit-flow-safe-inset-right',
+      ),
+      bottom: resolveSide(
+        this.viewportInsets?.bottom,
+        '--lit-flow-safe-inset-bottom',
+      ),
+      left: resolveSide(
+        this.viewportInsets?.left,
+        '--lit-flow-safe-inset-left',
+      ),
+    };
+  }
+
+  private _getOverlayBoxes(): ScreenBox[] {
+    const root = this.shadowRoot;
+    if (!root) return [];
+
+    const overlaySelectors = [
+      'lit-controls',
+      'lit-minimap',
+      '.lit-flow__selection-toolbar',
+    ];
+    const boxes: ScreenBox[] = [];
+
+    for (const selector of overlaySelectors) {
+      const el = root.querySelector<HTMLElement>(selector);
+      if (!el || !el.isConnected) continue;
+      const rect = el.getBoundingClientRect();
+      if (rect.width > 0 && rect.height > 0) {
+        boxes.push({
+          left: rect.left,
+          top: rect.top,
+          right: rect.right,
+          bottom: rect.bottom,
+        });
+      }
+    }
+
+    return boxes;
+  }
+
+  private _boxesOverlap(a: ScreenBox, b: ScreenBox): boolean {
+    return (
+      a.left < b.right &&
+      a.right > b.left &&
+      a.top < b.bottom &&
+      a.bottom > b.top
+    );
+  }
+
+  private _boxOverlapArea(a: ScreenBox, b: ScreenBox): number {
+    const xOverlap = Math.max(
+      0,
+      Math.min(a.right, b.right) - Math.max(a.left, b.left),
+    );
+    const yOverlap = Math.max(
+      0,
+      Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top),
+    );
+    return xOverlap * yOverlap;
+  }
+
+  private _translateBox(box: ScreenBox, dx: number, dy: number): ScreenBox {
+    return {
+      left: box.left + dx,
+      top: box.top + dy,
+      right: box.right + dx,
+      bottom: box.bottom + dy,
+    };
+  }
+
+  private _computeAutoPanDelta(
+    target: ScreenBox,
+    renderer: ScreenBox,
+    overlays: ScreenBox[],
+  ): {dx: number; dy: number} {
+    const insets = this._resolveSafeInsets();
+    const rawSafeLeft = Math.min(renderer.left + insets.left, renderer.right);
+    const rawSafeRight = Math.max(rawSafeLeft, renderer.right - insets.right);
+    const rawSafeTop = Math.min(renderer.top + insets.top, renderer.bottom);
+    const rawSafeBottom = Math.max(rawSafeTop, renderer.bottom - insets.bottom);
+
+    const rawSafeWidth = rawSafeRight - rawSafeLeft;
+    const rawSafeHeight = rawSafeBottom - rawSafeTop;
+    const marginX = rawSafeWidth > 32 ? 8 : 0;
+    const marginY = rawSafeHeight > 32 ? 8 : 0;
+
+    const safe: ScreenBox = {
+      left: rawSafeLeft + marginX,
+      right: rawSafeRight - marginX,
+      top: rawSafeTop + marginY,
+      bottom: rawSafeBottom - marginY,
+    };
+
+    const safeWidth = Math.max(0, safe.right - safe.left);
+    const safeHeight = Math.max(0, safe.bottom - safe.top);
+    const targetWidth = target.right - target.left;
+    const targetHeight = target.bottom - target.top;
+    const oversizedX = targetWidth > safeWidth;
+    const oversizedY = targetHeight > safeHeight;
+
+    let baseDx = 0;
+    if (oversizedX) {
+      baseDx = safe.left - target.left;
+    } else if (target.left < safe.left) {
+      baseDx = safe.left - target.left;
+    } else if (target.right > safe.right) {
+      baseDx = safe.right - target.right;
+    }
+
+    let baseDy = 0;
+    if (oversizedY) {
+      baseDy = safe.top - target.top;
+    } else if (target.top < safe.top) {
+      baseDy = safe.top - target.top;
+    } else if (target.bottom > safe.bottom) {
+      baseDy = safe.bottom - target.bottom;
+    }
+
+    if (oversizedX || oversizedY) {
+      return {dx: baseDx, dy: baseDy};
+    }
+
+    const baseShifted = this._translateBox(target, baseDx, baseDy);
+
+    const fitsSafe = (box: ScreenBox): boolean => {
+      const okX = oversizedX
+        ? box.left >= safe.left - 0.5
+        : box.left >= safe.left - 0.5 && box.right <= safe.right + 0.5;
+      const okY = oversizedY
+        ? box.top >= safe.top - 0.5
+        : box.top >= safe.top - 0.5 && box.bottom <= safe.bottom + 0.5;
+      return okX && okY;
+    };
+
+    const resolveAgainstOverlays = (
+      obstacleMargin: number,
+    ): {dx: number; dy: number; overlapArea: number} => {
+      const expanded = overlays.map((o) => ({
+        left: o.left - obstacleMargin,
+        top: o.top - obstacleMargin,
+        right: o.right + obstacleMargin,
+        bottom: o.bottom + obstacleMargin,
+      }));
+
+      const totalOverlap = (box: ScreenBox): number =>
+        expanded.reduce((acc, o) => acc + this._boxOverlapArea(box, o), 0);
+
+      if (!expanded.some((o) => this._boxesOverlap(baseShifted, o))) {
+        return {dx: baseDx, dy: baseDy, overlapArea: 0};
+      }
+
+      const xOffsets = new Set<number>([0]);
+      const yOffsets = new Set<number>([0]);
+
+      for (const o of expanded) {
+        if (!this._boxesOverlap(baseShifted, o)) continue;
+        xOffsets.add(o.left - baseShifted.right);
+        xOffsets.add(o.right - baseShifted.left);
+        yOffsets.add(o.top - baseShifted.bottom);
+        yOffsets.add(o.bottom - baseShifted.top);
+      }
+
+      let bestZeroOverlap: {dx: number; dy: number; dist: number} | null = null;
+      let bestMinOverlap: {
+        dx: number;
+        dy: number;
+        area: number;
+        dist: number;
+      } | null = null;
+
+      for (const cx of xOffsets) {
+        for (const cy of yOffsets) {
+          const candBox = this._translateBox(baseShifted, cx, cy);
+          if (!fitsSafe(candBox)) continue;
+          const dx = baseDx + cx;
+          const dy = baseDy + cy;
+          const dist = Math.hypot(dx, dy);
+          const area = totalOverlap(candBox);
+
+          if (area <= 0.5) {
+            if (!bestZeroOverlap || dist < bestZeroOverlap.dist) {
+              bestZeroOverlap = {dx, dy, dist};
+            }
+          } else if (
+            !bestMinOverlap ||
+            area < bestMinOverlap.area - 0.5 ||
+            (Math.abs(area - bestMinOverlap.area) <= 0.5 &&
+              dist < bestMinOverlap.dist)
+          ) {
+            bestMinOverlap = {dx, dy, area, dist};
+          }
+        }
+      }
+
+      if (bestZeroOverlap) {
+        return {dx: bestZeroOverlap.dx, dy: bestZeroOverlap.dy, overlapArea: 0};
+      }
+      if (bestMinOverlap) {
+        return {
+          dx: bestMinOverlap.dx,
+          dy: bestMinOverlap.dy,
+          overlapArea: bestMinOverlap.area,
+        };
+      }
+      return {
+        dx: baseDx,
+        dy: baseDy,
+        overlapArea: totalOverlap(baseShifted),
+      };
+    };
+
+    const withMargin = resolveAgainstOverlays(8);
+    if (withMargin.overlapArea <= 0.5) {
+      return {dx: withMargin.dx, dy: withMargin.dy};
+    }
+
+    const withoutMargin = resolveAgainstOverlays(0);
+    return {dx: withoutMargin.dx, dy: withoutMargin.dy};
+  }
+
+  private _onRendererFocusIn(e: FocusEvent) {
+    if (!this._panZoom || !this._renderer || !this._viewport) return;
+
+    const path =
+      typeof e.composedPath === 'function' ? e.composedPath() : [e.target];
+    if (!path.includes(this._viewport)) return;
+
+    const nodeEl = path.find(
+      (el): el is HTMLElement =>
+        el instanceof HTMLElement && el.classList.contains('xyflow__node'),
+    );
+    if (!nodeEl) return;
+
+    const rendererRect = this._renderer.getBoundingClientRect();
+    if (rendererRect.width <= 0 || rendererRect.height <= 0) return;
+
+    const nodeRect = nodeEl.getBoundingClientRect();
+    if (nodeRect.width <= 0 || nodeRect.height <= 0) return;
+
+    let left = nodeRect.left;
+    let top = nodeRect.top;
+    let right = nodeRect.right;
+    let bottom = nodeRect.bottom;
+
+    const includeRect = (rect: DOMRect) => {
+      if (rect.width <= 0 || rect.height <= 0) return;
+      left = Math.min(left, rect.left);
+      top = Math.min(top, rect.top);
+      right = Math.max(right, rect.right);
+      bottom = Math.max(bottom, rect.bottom);
+    };
+
+    const focusedEl =
+      path[0] instanceof Element
+        ? path[0]
+        : e.target instanceof Element
+          ? e.target
+          : null;
+    if (focusedEl && focusedEl !== nodeEl) {
+      includeRect(focusedEl.getBoundingClientRect());
+    }
+
+    const toolbarEl = nodeEl.querySelector<HTMLElement>(
+      "lit-node-toolbar[slot='toolbar']",
+    );
+    if (toolbarEl) {
+      includeRect(toolbarEl.getBoundingClientRect());
+    }
+
+    const overlays = this._getOverlayBoxes();
+    const {dx, dy} = this._computeAutoPanDelta(
+      {left, top, right, bottom},
+      {
+        left: rendererRect.left,
+        top: rendererRect.top,
+        right: rendererRect.right,
+        bottom: rendererRect.bottom,
+      },
+      overlays,
+    );
+
+    if (Math.abs(dx) < 0.5 && Math.abs(dy) < 0.5) return;
+
+    const vp = this.getViewport();
+    const prefersReducedMotion =
+      typeof window !== 'undefined' &&
+      typeof window.matchMedia === 'function' &&
+      window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const duration = prefersReducedMotion ? 0 : 150;
+
+    void this._panZoom.setViewport(
+      {x: vp.x + dx, y: vp.y + dy, zoom: vp.zoom},
+      {duration},
+    );
+  }
+
   private _onKeyDown(e: KeyboardEvent) {
     // Use composedPath so inputs inside nested Shadow DOM custom nodes are detected.
     const activeEl =
@@ -5170,9 +5622,13 @@ export class LitFlow extends (
       const selectedEdges = this.edges.filter((edge) => edge.selected);
 
       if (selectedNodes.length > 0 || selectedEdges.length > 0) {
+        e.preventDefault();
         this._pendingMoveNodeId = null;
         this._pushHistorySnapshot();
-        this._deleteElements({nodes: selectedNodes, edges: selectedEdges});
+        this._deleteElements(
+          {nodes: selectedNodes, edges: selectedEdges},
+          {restoreFocus: true},
+        );
       }
     }
 
@@ -5272,6 +5728,7 @@ export class LitFlow extends (
         role="region"
         aria-label="Flow graph canvas"
         tabindex="0"
+        @focusin="${this._onRendererFocusIn}"
         @keydown="${this._onKeyDown}"
         @dragover="${this._onDragOver}"
         @drop="${this._onDrop}"

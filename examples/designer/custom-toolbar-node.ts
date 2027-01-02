@@ -68,7 +68,19 @@ export class CustomToolbarNode extends LitElement {
 
   _delete(e: MouseEvent) {
     e.stopPropagation();
-    const flow = document.getElementById('flow') as any;
-    flow.nodes = flow.nodes.filter((n: any) => n.id !== this.nodeId);
+    const root = this.getRootNode();
+    const flow =
+      (root instanceof ShadowRoot ? (root.host as any) : null) ||
+      (this.closest('lit-flow') as any) ||
+      (document.getElementById('flow') as any);
+    if (!flow) return;
+    if (typeof flow.deleteElements === 'function') {
+      void flow.deleteElements(
+        {nodes: [{id: this.nodeId}]},
+        {restoreFocus: true},
+      );
+    } else {
+      flow.nodes = flow.nodes.filter((n: any) => n.id !== this.nodeId);
+    }
   }
 }
