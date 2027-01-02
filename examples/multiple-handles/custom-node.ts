@@ -1,19 +1,11 @@
-import {LitElement, html} from 'lit';
+import {html} from 'lit';
 import {customElement, property} from 'lit/decorators.js';
-import {Position} from '@xyflow/system';
-import '../../src/lit-handle';
+import {LitFlowCustomNodeBase, Position} from '../../src/index.ts';
 
 @customElement('multiple-handles-node')
-export class MultipleHandlesNode extends LitElement {
-  createRenderRoot() {
-    return this;
-  }
-
+export class MultipleHandlesNode extends LitFlowCustomNodeBase {
   @property({type: String})
   label = 'Multi Handle Node';
-
-  @property({type: String, attribute: 'data-id', reflect: true})
-  nodeId = '';
 
   connectedCallback() {
     super.connectedCallback();

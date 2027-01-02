@@ -36,6 +36,7 @@ import {
   FlowDiagnostics,
   FLOW_ERROR_MESSAGES,
   type FlowErrorDetail,
+  LitFlowCustomNodeBase,
 } from './index';
 import {LitFlow} from './lit-flow';
 import {LitNode} from './lit-node';
@@ -10109,5 +10110,159 @@ describe('LitEdge', () => {
       updatedPath,
     );
     expect(edge.hasAttribute('selected')).toBe(true);
+  });
+});
+
+describe('LitFlow node-data-change handling', () => {
+  const customTag = 'test-flow-data-change-node';
+  if (!customElements.get(customTag)) {
+    class TestFlowDataChangeNode extends LitFlowCustomNodeBase<{
+      label?: string;
+      color?: string;
+      count?: number;
+    }> {
+      render() {
+        return html`<div class="custom-data-node">
+          ${this.data.label ?? ''}:${this.data.color ?? ''}
+        </div>`;
+      }
+    }
+    customElements.define(customTag, TestFlowDataChangeNode);
+  }
+
+  test('injects all nine properties and updates node data immutably while letting node-data-change bubble', async () => {
+    const flow = await fixture<LitFlow>(html`
+      <lit-flow
+        layout-direction="LR"
+        show-controls="false"
+        show-minimap="false"
+        show-grid="false"
+      ></lit-flow>
+    `);
+
+    flow.nodeTypes = {
+      ...flow.nodeTypes,
+      customData: customTag,
+    };
+    const initialNodes = [
+      {
+        id: 'c1',
+        type: 'customData',
+        position: {x: 10, y: 20},
+        selected: true,
+        resizable: true,
+        data: {label: 'Card', color: '#112233'},
+      } as NodeBase,
+    ];
+    flow.nodes = initialNodes;
+    await flow.updateComplete;
+
+    const customNode = flow.shadowRoot?.querySelector(
+      customTag,
+    ) as LitFlowCustomNodeBase<{
+      label?: string;
+      color?: string;
+      count?: number;
+    }> | null;
+    expect(customNode).not.toBeNull();
+    expect(customNode!.nodeId).toBe('c1');
+    expect(customNode!.data).toEqual({label: 'Card', color: '#112233'});
+    expect(customNode!.label).toBe('Card');
+    expect(customNode!.type).toBe('customData');
+    expect(customNode!.selected).toBe(true);
+    expect(customNode!.resizable).toBe(true);
+    expect(customNode!.collapsed).toBe(false);
+    expect(customNode!.editing).toBe(false);
+    expect(customNode!.orientation).toBe('horizontal');
+
+    const prevNodesRef = flow.nodes;
+    const prevNodeObj = flow.nodes[0];
+    const nodesChangeEvents: CustomEvent<{changes: NodeChange[]}>[] = [];
+    const hostDataChangeEvents: CustomEvent[] = [];
+
+    flow.addEventListener('nodes-change', (e) => {
+      nodesChangeEvents.push(e as CustomEvent<{changes: NodeChange[]}>);
+    });
+    flow.addEventListener('node-data-change', (e) => {
+      hostDataChangeEvents.push(e as CustomEvent);
+    });
+
+    customNode!.emitDataChange({color: '#00ff88', count: 2});
+    await flow.updateComplete;
+
+    // Immutable update: new array and new node object, existing keys preserved
+    expect(flow.nodes).not.toBe(prevNodesRef);
+    expect(flow.nodes[0]).not.toBe(prevNodeObj);
+    expect(flow.nodes[0].data).toEqual({
+      label: 'Card',
+      color: '#00ff88',
+      count: 2,
+    });
+    expect(prevNodeObj.data).toEqual({label: 'Card', color: '#112233'});
+
+    // Emits nodes-change and lets node-data-change continue bubbling to host
+    expect(nodesChangeEvents).toHaveLength(1);
+    expect(nodesChangeEvents[0].detail.changes[0]).toMatchObject({
+      id: 'c1',
+      type: 'replace',
+    });
+    expect(hostDataChangeEvents).toHaveLength(1);
+    expect(hostDataChangeEvents[0].detail).toEqual({
+      id: 'c1',
+      data: {color: '#00ff88', count: 2},
+    });
+  });
+
+  test('ignores malformed or unknown node-data-change events', async () => {
+    const flow = await fixture<LitFlow>(html`
+      <lit-flow
+        show-controls="false"
+        show-minimap="false"
+        show-grid="false"
+      ></lit-flow>
+    `);
+
+    flow.nodes = [
+      {
+        id: 'n1',
+        position: {x: 0, y: 0},
+        data: {label: 'Original'},
+      },
+    ];
+    await flow.updateComplete;
+
+    const nodesContainer = flow.shadowRoot?.querySelector('.xyflow__nodes');
+    expect(nodesContainer).not.toBeNull();
+
+    const nodesChangeSpy = vi.fn();
+    flow.addEventListener('nodes-change', nodesChangeSpy);
+    const initialNodesRef = flow.nodes;
+
+    const invalidPayloads: unknown[] = [
+      undefined,
+      null,
+      'invalid',
+      {id: '', data: {label: 'Empty ID'}},
+      {id: 'unknown-id', data: {label: 'Missing Node'}},
+      {id: 'n1', data: null},
+      {id: 'n1', data: 'not-an-object'},
+      {id: 'n1', data: ['array-not-allowed']},
+      {id: 123, data: {label: 'Numeric ID'}},
+    ];
+
+    for (const detail of invalidPayloads) {
+      nodesContainer!.dispatchEvent(
+        new CustomEvent('node-data-change', {
+          bubbles: true,
+          composed: true,
+          detail,
+        }),
+      );
+    }
+
+    await flow.updateComplete;
+    expect(nodesChangeSpy).not.toHaveBeenCalled();
+    expect(flow.nodes).toBe(initialNodesRef);
+    expect(flow.nodes[0].data).toEqual({label: 'Original'});
   });
 });
