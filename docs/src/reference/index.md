@@ -73,10 +73,55 @@ Technical documentation for the LitFlow API, components, and properties.
 
 The `<lit-flow>` element exposes the following imperative methods:
 
+### Graph Queries
+
 | Method | Arguments | Description |
 |--------|-----------|-------------|
-| `project` | `(pos: {x, y})` | Translates screen coordinates to canvas coordinates. |
+| `getNodes` | - | Returns all current nodes (`NodeBase[]`). |
+| `getNode` | `(id: string)` | Returns a single node by ID, or `undefined`. |
+| `getEdges` | - | Returns all current edges (`EdgeBase[]`). |
+| `getEdge` | `(id: string)` | Returns a single edge by ID, or `undefined`. |
+| `getNodesBounds` | `(nodes: (NodeBase \| InternalNodeBase \| string)[])` | Computes the bounding `Rect` enclosing the given nodes or node IDs. |
+| `getIntersectingNodes` | `(node: NodeBase \| {id: string} \| Rect, partially?: boolean, nodes?: NodeBase[])` | Returns nodes overlapping the target node or rectangle (`partially` defaults to `true`). |
+| `getNodeConnections` | `(params?: { nodeId?, type?, handleId? })` | Returns `NodeConnection[]` matching the optional node ID, handle type (`'source' \| 'target'`), and handle ID. |
+
+### Graph Mutations & Serialization
+
+| Method | Arguments | Description |
+|--------|-----------|-------------|
+| `setNodes` | `(payload: NodeBase[] \| ((nodes: NodeBase[]) => NodeBase[]))` | Replaces the nodes array directly or via a functional updater. |
+| `setEdges` | `(payload: EdgeBase[] \| ((edges: EdgeBase[]) => EdgeBase[]))` | Replaces the edges array directly or via a functional updater. |
+| `addNodes` | `(payload: NodeBase \| NodeBase[])` | Appends one or more nodes and emits `nodes-change` and `change`. |
+| `addEdges` | `(payload: EdgeBase \| EdgeBase[])` | Appends one or more edges and emits `edges-change` and `change`. |
+| `updateNode` | `(id: string, update: Partial<NodeBase> \| ((node: NodeBase) => Partial<NodeBase>), options?: { replace?: boolean })` | Merges or replaces fields on a node by ID and emits `nodes-change` and `change`. |
+| `updateNodeData` | `(id: string, update: Record<string, unknown> \| ((node: NodeBase) => Record<string, unknown>), options?: { replace?: boolean })` | Merges or replaces `node.data` by ID and emits `nodes-change` and `change`. |
+| `updateEdge` | `(id: string, update: Partial<EdgeBase> \| ((edge: EdgeBase) => Partial<EdgeBase>), options?: { replace?: boolean })` | Merges or replaces fields on an edge by ID and emits `edges-change` and `change`. |
+| `updateEdgeData` | `(id: string, update: Record<string, unknown> \| ((edge: EdgeBase) => Record<string, unknown>), options?: { replace?: boolean })` | Merges or replaces `edge.data` by ID and emits `edges-change` and `change`. |
+| `deleteElements` | `({ nodes?, edges? })` | Deletes nodes and edges (cascading removal to connected edges) and emits `nodes-change`, `edges-change`, `selection-change`, `nodes-delete`, `edges-delete`, and `change`. Resolves to `{ deletedNodes, deletedEdges }`. |
+| `toObject` | - | Serializes the current graph and camera into `{ nodes, edges, viewport }` (`LitFlowObject`). |
+| `fromObject` | `(snapshot: Partial<LitFlowObject>)` | Restores `nodes`, `edges`, and synchronized `viewport` from a snapshot. |
+
+### Viewport, Camera & Coordinates
+
+| Method | Arguments | Description |
+|--------|-----------|-------------|
+| `getViewport` | - | Returns the current viewport `{ x, y, zoom }`. |
+| `setViewport` | `(viewport: Viewport, options?: ViewportHelperFunctionOptions)` | Synchronizes the viewport (`XYPanZoom`, internal transform, and DOM) with optional animation (`{ duration }`). |
+| `getZoom` | - | Returns the current viewport zoom level. |
+| `zoomIn` | `(options?: ViewportHelperFunctionOptions)` | Zooms in by a factor of `1.2` with optional animation. |
+| `zoomOut` | `(options?: ViewportHelperFunctionOptions)` | Zooms out by a factor of `1 / 1.2` with optional animation. |
+| `zoomTo` | `(zoomLevel: number, options?: ViewportHelperFunctionOptions)` | Zooms to an exact zoom level clamped to `[minZoom, maxZoom]`. |
+| `setCenter` | `(x: number, y: number, options?: SetCenterOptions)` | Centers the viewport on flow coordinates `(x, y)` with optional `zoom` and `duration`. |
+| `fitBounds` | `(bounds: Rect, options?: FitBoundsOptions)` | Fits the viewport to enclose the flow-space rectangle `bounds`. |
 | `fitView` | `(optionsOrPadding?: number \| FitViewOptions, duration?: number)` | Centers and zooms the viewport to fit all visible nodes (`FitViewOptions`: `{ padding?, duration?, minZoom?, maxZoom? }`). |
+| `screenToFlowPosition` | `(clientPos: {x, y}, options?: { snapToGrid?: boolean })` | Converts client/viewport coordinates (e.g. `event.clientX`, `event.clientY`) to flow coordinates by subtracting the renderer bounding rect. |
+| `flowToScreenPosition` | `(flowPos: {x, y})` | Converts flow coordinates back to client/viewport coordinates. |
+| `project` | `(pos: {x, y})` | Translates container-relative coordinates to canvas coordinates. |
+
+### Subgraph Isolation
+
+| Method | Arguments | Description |
+|--------|-----------|-------------|
 | `isolateSubgraph` | `(id: string, dir?: string)` | Programmatically hide all nodes not connected to the target ID. |
 | `clearIsolation` | - | Restores visibility to all hidden nodes and edges. |
 
@@ -95,8 +140,8 @@ The `<lit-flow>` element exposes the following imperative methods:
 | `edges-change` | `{ changes: EdgeChange[] }` | Incremental edge change events compatible with `applyEdgeChanges`. |
 | `group-collapse` | `{ id, collapsed }` | Fired when a group node is collapsed or expanded. |
 | `layout-complete` | `{ strategy, direction? }` | Fired after the automatic layout engine finishes repositioning nodes. |
-| `nodes-delete` | `{ nodes }` | Fired when selected nodes are deleted via Backspace/Delete. |
-| `edges-delete` | `{ edges }` | Fired when selected edges are deleted via Backspace/Delete. |
+| `nodes-delete` | `{ nodes }` | Fired when nodes are deleted via Backspace/Delete or `deleteElements()`. |
+| `edges-delete` | `{ edges }` | Fired when edges are deleted via Backspace/Delete or `deleteElements()` (including cascaded connected edges). |
 
 ## `<lit-node>` Properties
 
@@ -143,12 +188,19 @@ Edges in LitFlow support the following properties:
 | `animated` | `boolean` | Renders an animated dashed stroke along the edge when `true`. |
 | `selected` | `boolean` | Whether the edge is currently selected (clickable via `.xyflow__edge-interaction`). |
 
-## Change Helpers
+## Change Helpers & Graph Utilities
 
-LitFlow exports xyflow-compatible immutable change reducers from `@ghchinoy/litflow`:
+LitFlow exports xyflow-compatible immutable change reducers and `@xyflow/system` graph utilities directly from `@ghchinoy/litflow`:
 
 - `applyNodeChanges(changes, nodes)` — applies `'position'`, `'dimensions'`, `'select'`, `'remove'`, `'add'`, and `'replace'` changes.
 - `applyEdgeChanges(changes, edges)` — applies `'select'`, `'remove'`, `'add'`, and `'replace'` changes.
+- `getIncomers(node, nodes, edges)` — returns all upstream nodes with an edge targeting `node`.
+- `getOutgoers(node, nodes, edges)` — returns all downstream nodes targeted by an edge from `node`.
+- `getConnectedEdges(nodes, edges)` — returns all edges connected as source or target to any node in `nodes`.
+- `getNodesBounds(nodes, params?)` — computes the bounding `Rect` enclosing the given nodes.
+- `getViewportForBounds(bounds, width, height, minZoom, maxZoom, padding)` — calculates the `{ x, y, zoom }` viewport that fits `bounds` inside a container.
+- `addEdge(edgeParams, edges, options?)` — upgrades a `Connection` or `Edge` and immutably appends it to `edges` (deduplicating identical connections).
+- `reconnectEdge(oldEdge, newConnection, edges, options?)` — immutably updates an existing edge to point to `newConnection`.
 
 ## Theming & CSS Custom Properties
 

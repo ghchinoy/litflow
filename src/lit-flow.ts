@@ -18,6 +18,13 @@ import {
   type InternalNodeBase,
   type EdgeBase,
   type IsValidConnection,
+  type Rect,
+  type XYPosition,
+  type NodeConnection,
+  type HandleType,
+  type ViewportHelperFunctionOptions,
+  type SetCenterOptions,
+  type FitBoundsOptions,
   type FinalConnectionState,
   adoptUserNodes,
   updateAbsolutePositions,
@@ -25,12 +32,19 @@ import {
   clampPositionToParent,
   getNodeDimensions,
   getNodePositionWithOrigin,
+  getNodesBounds as getSystemNodesBounds,
+  getViewportForBounds,
+  getOverlappingArea,
+  isRectFullyOverlapped,
+  isRectObject,
+  nodeToRect,
   isCoordinateExtent,
   getHandlePosition,
   getBezierPath,
   getSmoothStepPath,
   getStraightPath,
   pointToRendererPoint,
+  rendererPointToPoint,
   snapPosition,
 } from '@xyflow/system';
 import type {LitMinimap} from './lit-minimap';
@@ -132,6 +146,15 @@ export interface FitViewOptions {
   duration?: number;
   minZoom?: number;
   maxZoom?: number;
+}
+
+export interface LitFlowObject<
+  NodeType extends NodeBase = NodeBase,
+  EdgeType extends EdgeBase = EdgeBase,
+> {
+  nodes: NodeType[];
+  edges: EdgeType[];
+  viewport: Viewport;
 }
 
 @customElement('lit-flow')
@@ -1015,11 +1038,18 @@ export class LitFlow extends (
 
   private _viewportState: Viewport = {x: 0, y: 0, zoom: 1};
 
-  set viewport(val: Viewport) {
+  private _applyViewportState(val: Viewport) {
     this._viewportState = val;
     this._state.transform.set([val.x, val.y, val.zoom]);
     if (this._viewport) {
       this._viewport.style.transform = `translate(${val.x}px, ${val.y}px) scale(${val.zoom})`;
+    }
+  }
+
+  set viewport(val: Viewport) {
+    this._applyViewportState(val);
+    if (this._panZoom) {
+      void this._panZoom.setViewport(val);
     }
   }
 
@@ -1276,6 +1306,530 @@ export class LitFlow extends (
   }
 
   /**
+   * Returns all current nodes in the flow.
+   */
+  getNodes(): NodeBase[] {
+    return this.nodes;
+  }
+
+  /**
+   * Returns a single node by ID, or `undefined` if not found.
+   */
+  getNode(id: string): NodeBase | undefined {
+    return this._userNodeMap.get(id);
+  }
+
+  /**
+   * Returns all current edges in the flow.
+   */
+  getEdges(): EdgeBase[] {
+    return this.edges;
+  }
+
+  /**
+   * Returns a single edge by ID, or `undefined` if not found.
+   */
+  getEdge(id: string): EdgeBase | undefined {
+    return this.edges.find((edge) => edge.id === id);
+  }
+
+  /**
+   * Computes the bounding rectangle enclosing the given nodes (or node IDs).
+   */
+  getNodesBounds(nodes: (NodeBase | InternalNodeBase | string)[]): Rect {
+    return getSystemNodesBounds(nodes, {
+      nodeOrigin: this._state.nodeOrigin,
+      nodeLookup: this._state.nodeLookup,
+    });
+  }
+
+  /**
+   * Returns all nodes that intersect with the given node or rectangle.
+   * When `partially` is `true` (default), any positive overlap counts; when `false`,
+   * the target node/rect must be fully overlapped.
+   */
+  getIntersectingNodes(
+    node: NodeBase | {id: string} | Rect,
+    partially = true,
+    nodes?: NodeBase[],
+  ): NodeBase[] {
+    const isRect = isRectObject(node);
+    let nodeRect: Rect;
+
+    if (isRect) {
+      nodeRect = node;
+    } else {
+      const internalNode = this._state.nodeLookup.get(node.id);
+      if (internalNode) {
+        nodeRect = nodeToRect(internalNode, this._state.nodeOrigin);
+      } else if ('position' in node && node.position) {
+        nodeRect = nodeToRect(node as NodeBase, this._state.nodeOrigin);
+      } else {
+        return [];
+      }
+    }
+
+    const candidates = nodes ?? this.nodes;
+    const intersecting: NodeBase[] = [];
+
+    for (const candidate of candidates) {
+      if (!isRect && candidate.id === (node as {id: string}).id) {
+        continue;
+      }
+      const internalCandidate = this._state.nodeLookup.get(candidate.id);
+      const candidateRect = nodeToRect(
+        internalCandidate ?? candidate,
+        this._state.nodeOrigin,
+      );
+      const overlappingArea = getOverlappingArea(candidateRect, nodeRect);
+      if (
+        (partially && overlappingArea > 0) ||
+        (!partially && isRectFullyOverlapped(overlappingArea, nodeRect))
+      ) {
+        intersecting.push(candidate);
+      }
+    }
+
+    return intersecting;
+  }
+
+  /**
+   * Returns all connections (edges) attached to a node, optionally filtered by
+   * handle `type` (`'source'` or `'target'`) and `handleId`.
+   */
+  getNodeConnections(params?: {
+    nodeId?: string;
+    type?: HandleType;
+    handleId?: string | null;
+  }): NodeConnection[] {
+    const {nodeId, type, handleId} = params ?? {};
+    const connections: NodeConnection[] = [];
+
+    for (const edge of this.edges) {
+      const edgeSourceHandle = edge.sourceHandle ?? null;
+      const edgeTargetHandle = edge.targetHandle ?? null;
+
+      let matches = false;
+      if (type === 'source') {
+        const nodeMatches = nodeId === undefined || edge.source === nodeId;
+        const handleMatches =
+          handleId === undefined || edgeSourceHandle === (handleId ?? null);
+        matches = nodeMatches && handleMatches;
+      } else if (type === 'target') {
+        const nodeMatches = nodeId === undefined || edge.target === nodeId;
+        const handleMatches =
+          handleId === undefined || edgeTargetHandle === (handleId ?? null);
+        matches = nodeMatches && handleMatches;
+      } else {
+        const sourceMatches =
+          (nodeId === undefined || edge.source === nodeId) &&
+          (handleId === undefined || edgeSourceHandle === (handleId ?? null));
+        const targetMatches =
+          (nodeId === undefined || edge.target === nodeId) &&
+          (handleId === undefined || edgeTargetHandle === (handleId ?? null));
+        matches = sourceMatches || targetMatches;
+      }
+
+      if (matches) {
+        connections.push({
+          edgeId: edge.id,
+          source: edge.source,
+          target: edge.target,
+          sourceHandle: edgeSourceHandle,
+          targetHandle: edgeTargetHandle,
+        });
+      }
+    }
+
+    return connections;
+  }
+
+  /**
+   * Replaces the nodes array directly or via a functional updater.
+   */
+  setNodes(payload: NodeBase[] | ((nodes: NodeBase[]) => NodeBase[])) {
+    const nextNodes =
+      typeof payload === 'function' ? payload(this.nodes) : payload;
+    this.nodes = nextNodes;
+  }
+
+  /**
+   * Replaces the edges array directly or via a functional updater.
+   */
+  setEdges(payload: EdgeBase[] | ((edges: EdgeBase[]) => EdgeBase[])) {
+    const nextEdges =
+      typeof payload === 'function' ? payload(this.edges) : payload;
+    this.edges = nextEdges;
+  }
+
+  /**
+   * Appends one or more nodes to the flow and emits `nodes-change` and `change`.
+   */
+  addNodes(payload: NodeBase | NodeBase[]) {
+    const items = Array.isArray(payload) ? payload : [payload];
+    if (items.length === 0) return;
+    const changes: NodeChange[] = items.map((item) => ({type: 'add', item}));
+    this.nodes = applyNodeChanges(changes, this.nodes);
+    this._emitNodeChanges(changes);
+  }
+
+  /**
+   * Appends one or more edges to the flow and emits `edges-change` and `change`.
+   */
+  addEdges(payload: EdgeBase | EdgeBase[]) {
+    const items = Array.isArray(payload) ? payload : [payload];
+    if (items.length === 0) return;
+    const changes: EdgeChange[] = items.map((item) => ({type: 'add', item}));
+    this.edges = applyEdgeChanges(changes, this.edges);
+    this._emitEdgeChanges(changes);
+  }
+
+  /**
+   * Updates a node by ID with a partial object or updater function.
+   * Pass `{ replace: true }` to replace the node rather than merging top-level fields.
+   */
+  updateNode(
+    id: string,
+    nodeUpdate: Partial<NodeBase> | ((node: NodeBase) => Partial<NodeBase>),
+    options?: {replace?: boolean},
+  ) {
+    const existing = this.getNode(id);
+    if (!existing) return;
+    const patch =
+      typeof nodeUpdate === 'function' ? nodeUpdate(existing) : nodeUpdate;
+    const nextNode: NodeBase = options?.replace
+      ? ({...patch, id} as NodeBase)
+      : ({...existing, ...patch, id} as NodeBase);
+    const changes: NodeChange[] = [{id, type: 'replace', item: nextNode}];
+    this.nodes = applyNodeChanges(changes, this.nodes);
+    this._emitNodeChanges(changes);
+  }
+
+  /**
+   * Updates a node's `data` object by ID, merging keys by default (or replacing when `{ replace: true }`).
+   */
+  updateNodeData(
+    id: string,
+    dataUpdate:
+      Record<string, unknown> | ((node: NodeBase) => Record<string, unknown>),
+    options?: {replace?: boolean},
+  ) {
+    const existing = this.getNode(id);
+    if (!existing) return;
+    const patch =
+      typeof dataUpdate === 'function' ? dataUpdate(existing) : dataUpdate;
+    const nextData = options?.replace ? patch : {...existing.data, ...patch};
+    this.updateNode(id, {data: nextData});
+  }
+
+  /**
+   * Updates an edge by ID with a partial object or updater function.
+   * Pass `{ replace: true }` to replace the edge rather than merging top-level fields.
+   */
+  updateEdge(
+    id: string,
+    edgeUpdate: Partial<EdgeBase> | ((edge: EdgeBase) => Partial<EdgeBase>),
+    options?: {replace?: boolean},
+  ) {
+    const existing = this.getEdge(id);
+    if (!existing) return;
+    const patch =
+      typeof edgeUpdate === 'function' ? edgeUpdate(existing) : edgeUpdate;
+    const nextEdge: EdgeBase = options?.replace
+      ? ({...patch, id} as EdgeBase)
+      : ({...existing, ...patch, id} as EdgeBase);
+    const changes: EdgeChange[] = [{id, type: 'replace', item: nextEdge}];
+    this.edges = applyEdgeChanges(changes, this.edges);
+    this._emitEdgeChanges(changes);
+  }
+
+  /**
+   * Updates an edge's `data` object by ID, merging keys by default (or replacing when `{ replace: true }`).
+   */
+  updateEdgeData(
+    id: string,
+    dataUpdate:
+      Record<string, unknown> | ((edge: EdgeBase) => Record<string, unknown>),
+    options?: {replace?: boolean},
+  ) {
+    const existing = this.getEdge(id);
+    if (!existing) return;
+    const patch =
+      typeof dataUpdate === 'function' ? dataUpdate(existing) : dataUpdate;
+    const nextData = options?.replace ? patch : {...existing.data, ...patch};
+    this.updateEdge(id, {data: nextData});
+  }
+
+  private _deleteElements({
+    nodes = [],
+    edges = [],
+  }: {
+    nodes?: (Partial<NodeBase> & {id: string})[];
+    edges?: (Partial<EdgeBase> & {id: string})[];
+  }): {deletedNodes: NodeBase[]; deletedEdges: EdgeBase[]} {
+    const requestedNodeIds = new Set(nodes.map((n) => n.id));
+    const requestedEdgeIds = new Set(edges.map((e) => e.id));
+
+    const deletedNodes = this.nodes.filter((n) => requestedNodeIds.has(n.id));
+    const nodeIdsToRemove = new Set(deletedNodes.map((n) => n.id));
+
+    const deletedEdges = this.edges.filter(
+      (edge) =>
+        requestedEdgeIds.has(edge.id) ||
+        nodeIdsToRemove.has(edge.source) ||
+        nodeIdsToRemove.has(edge.target),
+    );
+
+    if (deletedNodes.length === 0 && deletedEdges.length === 0) {
+      return {deletedNodes: [], deletedEdges: []};
+    }
+
+    const nodeRemoveChanges: NodeChange[] = deletedNodes.map((n) => ({
+      id: n.id,
+      type: 'remove',
+    }));
+    const edgeRemoveChanges: EdgeChange[] = deletedEdges.map((edge) => ({
+      id: edge.id,
+      type: 'remove',
+    }));
+
+    if (nodeRemoveChanges.length > 0) {
+      this.nodes = applyNodeChanges(nodeRemoveChanges, this.nodes);
+    }
+    if (edgeRemoveChanges.length > 0) {
+      this.edges = applyEdgeChanges(edgeRemoveChanges, this.edges);
+    }
+
+    this._emitNodeChanges(nodeRemoveChanges);
+    this._emitEdgeChanges(edgeRemoveChanges);
+    this._notifySelectionChange();
+
+    if (deletedNodes.length > 0) {
+      this.dispatchEvent(
+        new CustomEvent('nodes-delete', {
+          detail: {nodes: deletedNodes},
+          bubbles: true,
+          composed: true,
+        }),
+      );
+    }
+    if (deletedEdges.length > 0) {
+      this.dispatchEvent(
+        new CustomEvent('edges-delete', {
+          detail: {edges: deletedEdges},
+          bubbles: true,
+          composed: true,
+        }),
+      );
+    }
+
+    return {deletedNodes, deletedEdges};
+  }
+
+  /**
+   * Deletes the specified nodes and edges, cascading removal to any edges connected
+   * to deleted nodes, and dispatches `nodes-change`, `edges-change`, `selection-change`,
+   * `nodes-delete`, `edges-delete`, and `change`.
+   */
+  async deleteElements(params: {
+    nodes?: (Partial<NodeBase> & {id: string})[];
+    edges?: (Partial<EdgeBase> & {id: string})[];
+  }): Promise<{deletedNodes: NodeBase[]; deletedEdges: EdgeBase[]}> {
+    return this._deleteElements(params);
+  }
+
+  /**
+   * Serializes the current flow state (`nodes`, `edges`, and `viewport`) into a plain object snapshot.
+   */
+  toObject(): LitFlowObject {
+    const viewport = this.getViewport();
+    return {
+      nodes: this.nodes.map((node) => ({
+        ...node,
+        position: {...node.position},
+        data: node.data ? {...node.data} : {},
+      })),
+      edges: this.edges.map((edge) => ({
+        ...edge,
+        ...(edge.data ? {data: {...edge.data}} : {}),
+      })),
+      viewport: {x: viewport.x, y: viewport.y, zoom: viewport.zoom},
+    };
+  }
+
+  /**
+   * Restores `nodes`, `edges`, and `viewport` from a snapshot produced by `toObject()`.
+   */
+  fromObject(snapshot: Partial<LitFlowObject>) {
+    if (!snapshot) return;
+    if (Array.isArray(snapshot.nodes)) {
+      this.nodes = snapshot.nodes;
+    }
+    if (Array.isArray(snapshot.edges)) {
+      this.edges = snapshot.edges;
+    }
+    if (snapshot.viewport) {
+      this.viewport = {
+        x: snapshot.viewport.x,
+        y: snapshot.viewport.y,
+        zoom: snapshot.viewport.zoom,
+      };
+    }
+  }
+
+  /**
+   * Returns the current viewport `{ x, y, zoom }`.
+   */
+  getViewport(): Viewport {
+    if (this._panZoom) {
+      return this._panZoom.getViewport();
+    }
+    return {...this._viewportState};
+  }
+
+  /**
+   * Sets the viewport to `{ x, y, zoom }` with optional animation options,
+   * keeping `XYPanZoom`, internal transform signals, and the DOM in sync.
+   */
+  async setViewport(
+    viewport: Viewport,
+    options?: ViewportHelperFunctionOptions,
+  ): Promise<boolean> {
+    if (!this._panZoom) {
+      this._applyViewportState(viewport);
+      return false;
+    }
+    return this._panZoom.setViewport(viewport, options);
+  }
+
+  /**
+   * Returns the current viewport zoom level.
+   */
+  getZoom(): number {
+    return this.getViewport().zoom;
+  }
+
+  /**
+   * Zooms the viewport in by a factor of `1.2`.
+   */
+  async zoomIn(options?: ViewportHelperFunctionOptions): Promise<boolean> {
+    if (!this._panZoom) {
+      const nextZoom = Math.min(this.maxZoom, this._viewportState.zoom * 1.2);
+      this._applyViewportState({...this._viewportState, zoom: nextZoom});
+      return false;
+    }
+    return this._panZoom.scaleBy(1.2, options);
+  }
+
+  /**
+   * Zooms the viewport out by a factor of `1 / 1.2`.
+   */
+  async zoomOut(options?: ViewportHelperFunctionOptions): Promise<boolean> {
+    if (!this._panZoom) {
+      const nextZoom = Math.max(this.minZoom, this._viewportState.zoom / 1.2);
+      this._applyViewportState({...this._viewportState, zoom: nextZoom});
+      return false;
+    }
+    return this._panZoom.scaleBy(1 / 1.2, options);
+  }
+
+  /**
+   * Zooms the viewport to an exact zoom level (clamped to `[minZoom, maxZoom]`).
+   */
+  async zoomTo(
+    zoomLevel: number,
+    options?: ViewportHelperFunctionOptions,
+  ): Promise<boolean> {
+    if (!this._panZoom) {
+      const clampedZoom = Math.max(
+        this.minZoom,
+        Math.min(this.maxZoom, zoomLevel),
+      );
+      this._applyViewportState({...this._viewportState, zoom: clampedZoom});
+      return false;
+    }
+    return this._panZoom.scaleTo(zoomLevel, options);
+  }
+
+  /**
+   * Centers the viewport on flow coordinates `(x, y)` with optional zoom and animation.
+   */
+  async setCenter(
+    x: number,
+    y: number,
+    options?: SetCenterOptions,
+  ): Promise<boolean> {
+    const nextZoom =
+      options?.zoom !== undefined
+        ? Math.max(this.minZoom, Math.min(this.maxZoom, options.zoom))
+        : this.getZoom();
+    const width =
+      this._width || this.offsetWidth || this._renderer?.clientWidth || 0;
+    const height =
+      this._height || this.offsetHeight || this._renderer?.clientHeight || 0;
+    const centerX = width / 2 - x * nextZoom;
+    const centerY = height / 2 - y * nextZoom;
+
+    return this.setViewport({x: centerX, y: centerY, zoom: nextZoom}, options);
+  }
+
+  /**
+   * Fits the viewport to enclose the specified flow-space rectangle `bounds`.
+   */
+  async fitBounds(bounds: Rect, options?: FitBoundsOptions): Promise<boolean> {
+    const width =
+      this._width || this.offsetWidth || this._renderer?.clientWidth || 0;
+    const height =
+      this._height || this.offsetHeight || this._renderer?.clientHeight || 0;
+    if (width === 0 || height === 0) return false;
+
+    const viewport = getViewportForBounds(
+      bounds,
+      width,
+      height,
+      this.minZoom,
+      this.maxZoom,
+      options?.padding ?? 0.1,
+    );
+    return this.setViewport(viewport, options);
+  }
+
+  /**
+   * Converts viewport/client screen coordinates (e.g. `event.clientX`, `event.clientY`)
+   * into flow canvas coordinates by subtracting the renderer bounding rect.
+   */
+  screenToFlowPosition(
+    clientPosition: XYPosition,
+    options?: {snapToGrid?: boolean},
+  ): XYPosition {
+    const rect = (this._renderer ?? this).getBoundingClientRect();
+    return pointToRendererPoint(
+      {
+        x: clientPosition.x - rect.left,
+        y: clientPosition.y - rect.top,
+      },
+      this._state.transform.get(),
+      options?.snapToGrid ?? false,
+      this.snapGrid,
+    );
+  }
+
+  /**
+   * Converts flow canvas coordinates into viewport/client screen coordinates.
+   */
+  flowToScreenPosition(flowPosition: XYPosition): XYPosition {
+    const rect = (this._renderer ?? this).getBoundingClientRect();
+    const point = rendererPointToPoint(
+      flowPosition,
+      this._state.transform.get(),
+    );
+    return {
+      x: point.x + rect.left,
+      y: point.y + rect.top,
+    };
+  }
+
+  /**
    * Projects a screen position (relative to the flow container) to canvas coordinates.
    * Useful for Drag & Drop and context menus.
    */
@@ -1475,7 +2029,7 @@ export class LitFlow extends (
         viewport: this._viewportState,
         onDraggingChange: () => {},
         onPanZoom: (_, {x, y, zoom}) => {
-          this.viewport = {x, y, zoom};
+          this._applyViewportState({x, y, zoom});
         },
       });
 
@@ -2655,45 +3209,10 @@ export class LitFlow extends (
 
     if (e.key === 'Delete' || e.key === 'Backspace') {
       const selectedNodes = this.nodes.filter((n) => n.selected);
-      const selectedEdges = this.edges.filter((e) => e.selected);
+      const selectedEdges = this.edges.filter((edge) => edge.selected);
 
       if (selectedNodes.length > 0 || selectedEdges.length > 0) {
-        const nodeIdsToRemove = new Set(selectedNodes.map((n) => n.id));
-        const edgeIdsToRemove = new Set(selectedEdges.map((e) => e.id));
-
-        // Also remove edges connected to removed nodes
-        this.edges.forEach((edge) => {
-          if (
-            nodeIdsToRemove.has(edge.source) ||
-            nodeIdsToRemove.has(edge.target)
-          ) {
-            edgeIdsToRemove.add(edge.id);
-          }
-        });
-
-        const nodeRemoveChanges: NodeChange[] = Array.from(nodeIdsToRemove).map(
-          (id) => ({id, type: 'remove'}),
-        );
-        const edgeRemoveChanges: EdgeChange[] = Array.from(edgeIdsToRemove).map(
-          (id) => ({id, type: 'remove'}),
-        );
-
-        this.nodes = applyNodeChanges(nodeRemoveChanges, this.nodes);
-        this.edges = applyEdgeChanges(edgeRemoveChanges, this.edges);
-        this._emitNodeChanges(nodeRemoveChanges);
-        this._emitEdgeChanges(edgeRemoveChanges);
-        this._notifySelectionChange();
-
-        this.dispatchEvent(
-          new CustomEvent('nodes-delete', {
-            detail: {nodes: selectedNodes},
-          }),
-        );
-        this.dispatchEvent(
-          new CustomEvent('edges-delete', {
-            detail: {edges: selectedEdges},
-          }),
-        );
+        this._deleteElements({nodes: selectedNodes, edges: selectedEdges});
       }
     }
 

@@ -1,6 +1,14 @@
 import {expect, test, describe, beforeAll, afterEach, vi} from 'vitest';
 import {html, render, type TemplateResult} from 'lit';
-import './index';
+import {
+  getIncomers,
+  getOutgoers,
+  getConnectedEdges,
+  getNodesBounds,
+  getViewportForBounds,
+  addEdge,
+  reconnectEdge,
+} from './index';
 import {LitFlow} from './lit-flow';
 import {LitNode} from './lit-node';
 import {LitControls} from './lit-controls';
@@ -1166,6 +1174,429 @@ describe('applyNodeChanges, applyEdgeChanges, snapToGrid, and selection', () => 
     } finally {
       globalThis.ResizeObserver = OriginalResizeObserver;
     }
+  });
+
+  test('supports imperative graph query methods', async () => {
+    const flow = await fixture<LitFlow>(html`<lit-flow></lit-flow>`);
+    flow.nodes = [
+      {
+        id: 'n1',
+        position: {x: 0, y: 0},
+        measured: {width: 100, height: 50},
+        data: {label: 'N1'},
+      },
+      {
+        id: 'n2',
+        position: {x: 50, y: 20},
+        measured: {width: 100, height: 50},
+        data: {label: 'N2'},
+      },
+      {
+        id: 'n3',
+        position: {x: 300, y: 300},
+        measured: {width: 80, height: 40},
+        data: {label: 'N3'},
+      },
+      {
+        id: 'outer',
+        position: {x: -10, y: -10},
+        measured: {width: 200, height: 100},
+        data: {label: 'Outer'},
+      },
+    ];
+    flow.edges = [
+      {
+        id: 'e1',
+        source: 'n1',
+        sourceHandle: 'out-a',
+        target: 'n2',
+        targetHandle: 'in-b',
+      },
+      {
+        id: 'e2',
+        source: 'n2',
+        target: 'n3',
+      },
+    ];
+    await flow.updateComplete;
+
+    expect(flow.getNodes()).toHaveLength(4);
+    expect(flow.getNode('n2')?.data.label).toBe('N2');
+    expect(flow.getNode('missing')).toBeUndefined();
+    expect(flow.getEdges()).toHaveLength(2);
+    expect(flow.getEdge('e1')?.target).toBe('n2');
+    expect(flow.getEdge('missing')).toBeUndefined();
+
+    const bounds = flow.getNodesBounds(['n1', 'n3']);
+    expect(bounds).toEqual({x: 0, y: 0, width: 380, height: 340});
+
+    // Partial intersection with n1: overlaps n2 and outer, not n3 or itself
+    const partial = flow.getIntersectingNodes({id: 'n1'}, true);
+    expect(partial.map((n) => n.id).sort()).toEqual(['n2', 'outer']);
+
+    // Full intersection with n1: only outer fully encloses n1
+    const full = flow.getIntersectingNodes({id: 'n1'}, false);
+    expect(full.map((n) => n.id)).toEqual(['outer']);
+
+    // Rect intersection
+    const rectHits = flow.getIntersectingNodes({
+      x: 290,
+      y: 290,
+      width: 20,
+      height: 20,
+    });
+    expect(rectHits.map((n) => n.id)).toEqual(['n3']);
+
+    // Node connections filtering
+    expect(flow.getNodeConnections({nodeId: 'n2'})).toHaveLength(2);
+    expect(
+      flow.getNodeConnections({
+        nodeId: 'n1',
+        type: 'source',
+        handleId: 'out-a',
+      }),
+    ).toEqual([
+      {
+        edgeId: 'e1',
+        source: 'n1',
+        target: 'n2',
+        sourceHandle: 'out-a',
+        targetHandle: 'in-b',
+      },
+    ]);
+    expect(
+      flow.getNodeConnections({nodeId: 'n2', type: 'target', handleId: 'in-b'}),
+    ).toHaveLength(1);
+    expect(
+      flow.getNodeConnections({
+        nodeId: 'n2',
+        type: 'target',
+        handleId: 'other',
+      }),
+    ).toHaveLength(0);
+  });
+
+  test('supports imperative graph mutation methods and emits change events', async () => {
+    const flow = await fixture<LitFlow>(html`<lit-flow></lit-flow>`);
+    const nodeChangesEvents: CustomEvent[] = [];
+    const edgeChangesEvents: CustomEvent[] = [];
+    const changeSpy = vi.fn();
+
+    flow.addEventListener('nodes-change', (e) =>
+      nodeChangesEvents.push(e as CustomEvent),
+    );
+    flow.addEventListener('edges-change', (e) =>
+      edgeChangesEvents.push(e as CustomEvent),
+    );
+    flow.addEventListener('change', changeSpy);
+
+    flow.setNodes([
+      {id: '1', position: {x: 0, y: 0}, data: {label: 'One', count: 1}},
+    ]);
+    flow.setNodes((prev) => [
+      ...prev,
+      {id: '2', position: {x: 100, y: 0}, data: {label: 'Two'}},
+    ]);
+    expect(flow.getNodes().map((n) => n.id)).toEqual(['1', '2']);
+
+    flow.addNodes({id: '3', position: {x: 200, y: 0}, data: {label: 'Three'}});
+    expect(flow.getNode('3')?.data.label).toBe('Three');
+    expect(nodeChangesEvents.at(-1)?.detail.changes).toEqual([
+      {
+        type: 'add',
+        item: {id: '3', position: {x: 200, y: 0}, data: {label: 'Three'}},
+      },
+    ]);
+
+    flow.updateNode('1', {position: {x: 42, y: 24}});
+    expect(flow.getNode('1')?.position).toEqual({x: 42, y: 24});
+    expect(flow.getNode('1')?.data.label).toBe('One');
+
+    flow.updateNodeData('1', {count: 2, extra: true});
+    expect(flow.getNode('1')?.data).toEqual({
+      label: 'One',
+      count: 2,
+      extra: true,
+    });
+
+    flow.updateNodeData('1', {only: 'replaced'}, {replace: true});
+    expect(flow.getNode('1')?.data).toEqual({only: 'replaced'});
+
+    flow.setEdges([{id: 'e1-2', source: '1', target: '2', data: {weight: 1}}]);
+    flow.addEdges({id: 'e2-3', source: '2', target: '3'});
+    expect(flow.getEdges().map((e) => e.id)).toEqual(['e1-2', 'e2-3']);
+    expect(edgeChangesEvents.at(-1)?.detail.changes).toEqual([
+      {type: 'add', item: {id: 'e2-3', source: '2', target: '3'}},
+    ]);
+
+    flow.updateEdge('e1-2', {animated: true} as any);
+    expect((flow.getEdge('e1-2') as any)?.animated).toBe(true);
+
+    flow.updateEdgeData('e1-2', {tag: 'fast'});
+    expect(flow.getEdge('e1-2')?.data).toEqual({weight: 1, tag: 'fast'});
+
+    flow.updateEdgeData('e1-2', {reset: true}, {replace: true});
+    expect(flow.getEdge('e1-2')?.data).toEqual({reset: true});
+    expect(changeSpy).toHaveBeenCalled();
+  });
+
+  test('deleteElements cascades connected edges and shares event dispatch with keyboard delete', async () => {
+    const flow = await fixture<LitFlow>(html`<lit-flow></lit-flow>`);
+    flow.nodes = [
+      {id: 'a', position: {x: 0, y: 0}, data: {label: 'A'}, selected: true},
+      {id: 'b', position: {x: 100, y: 0}, data: {label: 'B'}},
+      {id: 'c', position: {x: 200, y: 0}, data: {label: 'C'}},
+    ];
+    flow.edges = [
+      {id: 'e-ab', source: 'a', target: 'b'},
+      {id: 'e-bc', source: 'b', target: 'c'},
+    ];
+    await flow.updateComplete;
+
+    const events: string[] = [];
+    let nodesDeleteDetail: any = null;
+    let edgesDeleteDetail: any = null;
+    flow.addEventListener('change', () => events.push('change'));
+    flow.addEventListener('nodes-change', () => events.push('nodes-change'));
+    flow.addEventListener('edges-change', () => events.push('edges-change'));
+    flow.addEventListener('selection-change', () =>
+      events.push('selection-change'),
+    );
+    flow.addEventListener('nodes-delete', (e) => {
+      events.push('nodes-delete');
+      nodesDeleteDetail = (e as CustomEvent).detail;
+    });
+    flow.addEventListener('edges-delete', (e) => {
+      events.push('edges-delete');
+      edgesDeleteDetail = (e as CustomEvent).detail;
+    });
+
+    const result = await flow.deleteElements({nodes: [{id: 'a'}]});
+    expect(result.deletedNodes.map((n) => n.id)).toEqual(['a']);
+    expect(result.deletedEdges.map((e) => e.id)).toEqual(['e-ab']);
+    expect(flow.getNodes().map((n) => n.id)).toEqual(['b', 'c']);
+    expect(flow.getEdges().map((e) => e.id)).toEqual(['e-bc']);
+    expect(nodesDeleteDetail.nodes.map((n: NodeBase) => n.id)).toEqual(['a']);
+    expect(edgesDeleteDetail.edges.map((e: EdgeBase) => e.id)).toEqual([
+      'e-ab',
+    ]);
+    expect(events).toContain('change');
+    expect(events).toContain('nodes-change');
+    expect(events).toContain('edges-change');
+    expect(events).toContain('selection-change');
+    expect(events).toContain('nodes-delete');
+    expect(events).toContain('edges-delete');
+
+    // Keyboard Backspace shares the same cascading delete path
+    flow.updateNode('b', {selected: true});
+    const renderer = flow.shadowRoot?.querySelector(
+      '.xyflow__renderer',
+    ) as HTMLElement;
+    renderer.dispatchEvent(
+      new KeyboardEvent('keydown', {key: 'Backspace', bubbles: true}),
+    );
+    expect(flow.getNodes().map((n) => n.id)).toEqual(['c']);
+    expect(flow.getEdges()).toEqual([]);
+  });
+
+  test('toObject and fromObject round-trip nodes, edges, and synced viewport', async () => {
+    const flow = await fixture<LitFlow>(html`<lit-flow></lit-flow>`);
+    flow.nodes = [
+      {id: '1', position: {x: 10, y: 20}, data: {label: 'One'}},
+      {id: '2', position: {x: 150, y: 80}, data: {label: 'Two'}},
+    ];
+    flow.edges = [{id: 'e1-2', source: '1', target: '2'}];
+    await flow.setViewport({x: 45, y: -30, zoom: 1.5});
+
+    const snapshot = flow.toObject();
+    expect(snapshot.nodes).toHaveLength(2);
+    expect(snapshot.edges).toHaveLength(1);
+    expect(snapshot.viewport).toEqual({x: 45, y: -30, zoom: 1.5});
+
+    // Mutate flow state, then restore from snapshot
+    flow.setNodes([]);
+    flow.setEdges([]);
+    await flow.setViewport({x: 0, y: 0, zoom: 1});
+    expect(flow.getNodes()).toHaveLength(0);
+    expect(flow.getViewport()).toEqual({x: 0, y: 0, zoom: 1});
+
+    flow.fromObject(snapshot);
+    expect(flow.getNodes().map((n) => n.id)).toEqual(['1', '2']);
+    expect(flow.getEdges().map((e) => e.id)).toEqual(['e1-2']);
+    expect(flow.getViewport()).toEqual({x: 45, y: -30, zoom: 1.5});
+    expect((flow as any)._panZoom.getViewport()).toEqual({
+      x: 45,
+      y: -30,
+      zoom: 1.5,
+    });
+  });
+
+  test('synchronizes viewport setter and camera helpers with XYPanZoom without re-renders or recursion', async () => {
+    const flow = await fixture<LitFlow>(html`<lit-flow></lit-flow>`);
+    Object.defineProperty(flow, 'offsetWidth', {
+      value: 800,
+      configurable: true,
+    });
+    Object.defineProperty(flow, 'offsetHeight', {
+      value: 600,
+      configurable: true,
+    });
+
+    const renderSpy = vi.spyOn(flow, 'render');
+    const viewportEl = flow.shadowRoot?.querySelector(
+      '.xyflow__viewport',
+    ) as HTMLElement;
+
+    // External viewport setter syncs _panZoom, _state.transform, and DOM
+    flow.viewport = {x: 120, y: 80, zoom: 1.25};
+    expect((flow as any)._panZoom.getViewport()).toEqual({
+      x: 120,
+      y: 80,
+      zoom: 1.25,
+    });
+    expect((flow as any)._state.transform.get()).toEqual([120, 80, 1.25]);
+    expect(viewportEl.style.transform).toBe(
+      'translate(120px, 80px) scale(1.25)',
+    );
+
+    // Subsequent pan continues from the synced viewport rather than resetting
+    const panZoomViewport = (flow as any)._panZoom.getViewport();
+    await (flow as any)._panZoom.setViewport({
+      x: panZoomViewport.x + 30,
+      y: panZoomViewport.y - 20,
+      zoom: panZoomViewport.zoom,
+    });
+    expect(flow.getViewport()).toEqual({x: 150, y: 60, zoom: 1.25});
+
+    // zoomTo, zoomIn, zoomOut, getZoom
+    await flow.zoomTo(1.5);
+    expect(flow.getZoom()).toBeCloseTo(1.5, 5);
+    expect((flow as any)._panZoom.getViewport().zoom).toBeCloseTo(1.5, 5);
+
+    await flow.zoomIn();
+    expect(flow.getZoom()).toBeCloseTo(1.8, 5);
+
+    await flow.zoomOut();
+    expect(flow.getZoom()).toBeCloseTo(1.5, 5);
+
+    // setCenter centers flow point (100, 50) in 800x600 container at zoom 1
+    await flow.setCenter(100, 50, {zoom: 1});
+    expect(flow.getViewport()).toEqual({x: 300, y: 250, zoom: 1});
+
+    // fitBounds fits a 200x100 rect in 800x600 container
+    await flow.fitBounds({x: 0, y: 0, width: 200, height: 100}, {padding: 0});
+    const fitted = flow.getViewport();
+    expect(fitted.zoom).toBeCloseTo(2, 5); // clamped by default maxZoom = 2
+    expect(fitted.x).toBeCloseTo(200, 5);
+    expect(fitted.y).toBeCloseTo(200, 5);
+
+    await flow.updateComplete;
+    expect(renderSpy).toHaveBeenCalledTimes(0);
+  });
+
+  test('handles viewport calls safely before firstUpdated()', async () => {
+    const flow = document.createElement('lit-flow') as LitFlow;
+    flow.viewport = {x: 50, y: 25, zoom: 1.5};
+    expect(flow.getViewport()).toEqual({x: 50, y: 25, zoom: 1.5});
+    expect(flow.getZoom()).toBe(1.5);
+    expect((flow as any)._state.transform.get()).toEqual([50, 25, 1.5]);
+
+    const res = await flow.setViewport({x: 75, y: 40, zoom: 1.2});
+    expect(res).toBe(false);
+    expect(flow.getViewport()).toEqual({x: 75, y: 40, zoom: 1.2});
+
+    document.body.appendChild(flow);
+    await flow.updateComplete;
+    expect((flow as any)._panZoom.getViewport()).toEqual({
+      x: 75,
+      y: 40,
+      zoom: 1.2,
+    });
+  });
+
+  test('screenToFlowPosition and flowToScreenPosition round-trip with container offsets and zoom', async () => {
+    const flow = await fixture<LitFlow>(html`<lit-flow></lit-flow>`);
+    const renderer = flow.shadowRoot?.querySelector(
+      '.xyflow__renderer',
+    ) as HTMLElement;
+    vi.spyOn(renderer, 'getBoundingClientRect').mockReturnValue({
+      left: 120,
+      top: 80,
+      right: 920,
+      bottom: 680,
+      width: 800,
+      height: 600,
+      x: 120,
+      y: 80,
+      toJSON: () => ({}),
+    });
+
+    await flow.setViewport({x: 50, y: -20, zoom: 2});
+
+    const clientPos = {x: 370, y: 260};
+    // Container-relative: (250, 180) -> flow: ((250 - 50) / 2, (180 - (-20)) / 2) = (100, 100)
+    const flowPos = flow.screenToFlowPosition(clientPos);
+    expect(flowPos).toEqual({x: 100, y: 100});
+
+    const roundTripped = flow.flowToScreenPosition(flowPos);
+    expect(roundTripped).toEqual(clientPos);
+
+    // Backward-compatible project() still takes container-relative coordinates
+    expect(flow.project({x: 250, y: 180})).toEqual({x: 100, y: 100});
+  });
+
+  test('re-exports @xyflow/system graph traversal and edge utilities from src/index.ts', () => {
+    const nodes: NodeBase[] = [
+      {
+        id: 'a',
+        position: {x: 0, y: 0},
+        measured: {width: 100, height: 40},
+        data: {},
+      },
+      {
+        id: 'b',
+        position: {x: 200, y: 0},
+        measured: {width: 100, height: 40},
+        data: {},
+      },
+      {
+        id: 'c',
+        position: {x: 400, y: 0},
+        measured: {width: 100, height: 40},
+        data: {},
+      },
+    ];
+    let edges: EdgeBase[] = [{id: 'e-ab', source: 'a', target: 'b'}];
+
+    edges = addEdge(
+      {source: 'b', target: 'c', sourceHandle: null, targetHandle: null},
+      edges,
+    );
+    expect(edges).toHaveLength(2);
+
+    expect(getIncomers({id: 'b'}, nodes, edges).map((n) => n.id)).toEqual([
+      'a',
+    ]);
+    expect(getOutgoers({id: 'b'}, nodes, edges).map((n) => n.id)).toEqual([
+      'c',
+    ]);
+    expect(getConnectedEdges([nodes[1]], edges)).toHaveLength(2);
+
+    const bounds = getNodesBounds(nodes);
+    expect(bounds).toEqual({x: 0, y: 0, width: 500, height: 40});
+
+    const viewport = getViewportForBounds(bounds, 800, 600, 0.2, 2, 0.1);
+    expect(viewport.zoom).toBeGreaterThan(0);
+
+    const reconnected = reconnectEdge(
+      edges[0],
+      {source: 'a', target: 'c', sourceHandle: null, targetHandle: null},
+      edges,
+    );
+    expect(reconnected.some((e) => e.source === 'a' && e.target === 'c')).toBe(
+      true,
+    );
+    expect(reconnected.some((e) => e.id === 'e-ab')).toBe(false);
   });
 
   test('emits connect-invalid on rejected pointer drags and ignores empty drops or clicks', async () => {
