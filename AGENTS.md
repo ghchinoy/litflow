@@ -43,7 +43,7 @@ bd close <id> --reason "..."            # Complete work
 - [src/theme.ts](./src/theme.ts): Material 3 CSS design tokens (`m3Tokens`).
 
 ### Key Engineering Rules & Lessons Learned
-- **State & Signals**: Components observing signals must use the `SignalWatcher` mixin (type-cast `(SignalWatcher as <T extends Constructor<LitElement>>(base: T) => T)(LitElement)` to prevent `TS4020` declaration errors). Always unwrap signals (`.get()`) before passing state to `@xyflow/system`. Use `ReturnType<typeof signal<T>>` for store types.
+- **State & Signals**: Components observing signals must extend `SignalLitElement` from [src/signal-lit-element.ts](./src/signal-lit-element.ts) (which centralizes the `SignalWatcher` type cast required to prevent `TS4020` declaration errors). Always unwrap signals (`.get()`) before passing state to `@xyflow/system`. Use `ReturnType<typeof signal<T>>` for store types.
 - **Light DOM for Nodes & Handles**: `<lit-node>`, `<lit-handle>`, and custom nodes override `createRenderRoot() { return this; }` so `@xyflow/system` DOM utilities (`elementFromPoint`, attribute queries) work reliably inside `<lit-flow>`'s Shadow Root.
   - Keep `<lit-node>` **slot-free** (`_preLine()` single-line helper) so mounting nodes never creates quadratic per-node `<slot>` projections or Prettier indentation newlines inside `white-space: pre-line`.
   - Because Light DOM has no Shadow Root, use **conditional rendering** (`${this.selected ? html\`...\` : ''}`) rather than CSS `display: none` for toolbars/resizers, and rely on Lit's `@property({type: Boolean, reflect: true})` rather than manually syncing `hasAttribute` inside `willUpdate`.

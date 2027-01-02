@@ -1,5 +1,4 @@
 import {
-  LitElement,
   css,
   nothing,
   svg,
@@ -11,7 +10,6 @@ import {styleMap, type StyleInfo} from 'lit/directives/style-map.js';
 import {repeat} from 'lit/directives/repeat.js';
 import {ref} from 'lit/directives/ref.js';
 import {customElement, property, query, state} from 'lit/decorators.js';
-import {SignalWatcher} from '@lit-labs/signals';
 import {
   XYPanZoom,
   XYDrag,
@@ -61,6 +59,7 @@ import {
   rendererPointToPoint,
   snapPosition,
 } from '@xyflow/system';
+import {SignalLitElement} from './signal-lit-element';
 import type {LitMinimap} from './lit-minimap';
 import type {LitNodeToolbar} from './lit-node-toolbar';
 import './lit-background';
@@ -115,8 +114,6 @@ async function loadDagre(): Promise<typeof dagreType> {
   }
   return dagreLoadPromise;
 }
-
-type Constructor<T> = new (...args: any[]) => T;
 
 const CUSTOM_ELEMENT_TAG_RE = /^[a-z][a-z0-9._-]*-[a-z0-9._-]*$/;
 
@@ -325,9 +322,7 @@ export interface FocusSubgraphOptions {
   fitView?: boolean;
 }
 @customElement('lit-flow')
-export class LitFlow extends (
-  SignalWatcher as <T extends Constructor<LitElement>>(base: T) => T
-)(LitElement) {
+export class LitFlow extends SignalLitElement {
   static styles = [
     m3Tokens,
     css`
