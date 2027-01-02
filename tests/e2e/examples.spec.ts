@@ -2020,6 +2020,7 @@ test.describe('Deep behavioral & regression tests', () => {
       const flow = document.querySelector('lit-flow') as any;
       flow.style.setProperty('--lit-flow-safe-inset-top', '60px');
       flow.viewport = {x: 0, y: 0, zoom: 1};
+      flow.edges = [];
       flow.nodes = [
         {
           id: 't1',
