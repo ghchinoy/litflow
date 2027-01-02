@@ -52,7 +52,6 @@ import {
   isRectObject,
   nodeToRect,
   isCoordinateExtent,
-  infiniteExtent,
   type CoordinateExtent,
   getHandlePosition,
   getBezierPath,
@@ -64,6 +63,10 @@ import {
 } from '@xyflow/system';
 import type {LitMinimap} from './lit-minimap';
 import type {LitNodeToolbar} from './lit-node-toolbar';
+import './lit-background';
+import type {LitBackground} from './lit-background';
+import './lit-panel';
+import type {PanelPosition} from './lit-panel';
 import {createInitialState, type FlowState} from './store';
 import {
   applyNodeChanges,
@@ -396,13 +399,31 @@ export class LitFlow extends (
         border: 0;
       }
 
-      .xyflow__renderer.has-grid {
-        background-image: radial-gradient(
-          var(--lit-flow-grid-dot-color, var(--md-sys-color-outline-variant))
-            1px,
-          transparent 0
-        );
-        background-size: 20px 20px;
+      .xyflow__background-layer {
+        position: absolute;
+        inset: 0;
+        width: 100%;
+        height: 100%;
+        pointer-events: none;
+        z-index: 0;
+      }
+
+      .xyflow__panels {
+        position: absolute;
+        inset: 0;
+        width: 100%;
+        height: 100%;
+        pointer-events: none;
+        z-index: 5;
+      }
+
+      .xyflow__panels ::slotted(*) {
+        pointer-events: auto;
+      }
+
+      .xyflow__reveal-container {
+        position: relative;
+        z-index: 1;
       }
 
       .xyflow__viewport {
@@ -977,6 +998,12 @@ export class LitFlow extends (
   })
   showGrid = true;
 
+  @property({type: String, attribute: 'controls-position'})
+  controlsPosition: PanelPosition = 'bottom-left';
+
+  @property({type: String, attribute: 'minimap-position'})
+  minimapPosition: PanelPosition = 'bottom-right';
+
   @property({
     type: Boolean,
     attribute: 'nodes-draggable',
@@ -1263,6 +1290,9 @@ export class LitFlow extends (
   @state()
   private _panActivationKeyPressed = false;
 
+  @state()
+  private _hasSlottedBackground = false;
+
   private _undoStack: Array<{nodes: NodeBase[]; edges: EdgeBase[]}> = [];
   private _redoStack: Array<{nodes: NodeBase[]; edges: EdgeBase[]}> = [];
   private _dragSnapshot: {nodes: NodeBase[]; edges: EdgeBase[]} | null = null;
@@ -1274,9 +1304,7 @@ export class LitFlow extends (
   private _graphVersion = 0;
   private _hiddenNodeIds = new Set<string>();
   private _pendingFocusTarget:
-    | {type: 'node'; id: string}
-    | {type: 'renderer'}
-    | null = null;
+    {type: 'node'; id: string} | {type: 'renderer'} | null = null;
   private _collapsedNodeIds = new Set<string>();
   private _expandedGroupDimensions = new Map<
     string,
@@ -1988,6 +2016,7 @@ export class LitFlow extends (
     window.addEventListener('keydown', this._boundOnWindowKeyDown);
     window.addEventListener('keyup', this._boundOnWindowKeyUp);
     window.addEventListener('blur', this._boundOnWindowBlur);
+    this._hasSlottedBackground = !!this.querySelector('[slot="background"]');
     this._discoverNodes();
     this._resizeObserver = new ResizeObserver((entries) => {
       const nodeTargets: Array<{id: string; el: HTMLElement}> = [];
@@ -3851,6 +3880,33 @@ export class LitFlow extends (
       if (minimap) {
         minimap.panZoom = this._panZoom;
       }
+
+      this._syncSlottedBackgrounds();
+    }
+  }
+
+  private _syncSlottedBackgrounds() {
+    const slot = this.shadowRoot?.querySelector<HTMLSlotElement>(
+      'slot[name="background"]',
+    );
+    if (!slot) return;
+    const assigned = slot.assignedElements({flatten: true});
+    this._hasSlottedBackground = assigned.length > 0;
+    for (const el of assigned) {
+      if (el.tagName.toLowerCase() === 'lit-background') {
+        (el as LitBackground).transformSignal = this._state.transform;
+      }
+    }
+  }
+
+  private _onBackgroundSlotChange(e: Event) {
+    const slot = e.target as HTMLSlotElement;
+    const assigned = slot.assignedElements({flatten: true});
+    this._hasSlottedBackground = assigned.length > 0;
+    for (const el of assigned) {
+      if (el.tagName.toLowerCase() === 'lit-background') {
+        (el as LitBackground).transformSignal = this._state.transform;
+      }
     }
   }
 
@@ -5340,7 +5396,12 @@ export class LitFlow extends (
     if (
       target.closest('.xyflow__edge-label-wrapper') ||
       target.closest('.xyflow__edge-label') ||
-      target.closest('.nopan')
+      target.closest('.nopan') ||
+      target.closest('.nowheel') ||
+      target.closest('.xyflow__panels') ||
+      target.closest('lit-panel') ||
+      target.closest('lit-controls') ||
+      target.closest('lit-minimap')
     ) {
       return false;
     }
@@ -6255,9 +6316,8 @@ export class LitFlow extends (
       }
     }
 
-      if (domEl) {
-        this._measureNodeHandles(node, domEl, zoom);
-      }
+    if (domEl) {
+      this._measureNodeHandles(node, domEl, zoom);
     }
 
     const affectedIds = this._updateDescendantPositions([nodeId]);
@@ -6340,7 +6400,7 @@ export class LitFlow extends (
       const expandedParentIds = this._expandParentBounds([nodeId], {
         syncDom: true,
       });
-      if (expandedParentIds.length > 0) {
+      if (expandedParentIds.size > 0) {
         const affectedIds = this._updateDescendantPositions(expandedParentIds);
         this._updateIncidentEdges(affectedIds);
         this._updateMinimapNodes(affectedIds);
@@ -6483,7 +6543,7 @@ export class LitFlow extends (
     const expandedParentIds = this._expandParentBounds([nodeId], {
       syncDom: true,
     });
-    if (expandedParentIds.length > 0) {
+    if (expandedParentIds.size > 0) {
       const affectedIds = this._updateDescendantPositions(expandedParentIds);
       this._updateIncidentEdges(affectedIds);
       this._updateMinimapNodes(affectedIds);
@@ -6495,7 +6555,7 @@ export class LitFlow extends (
       {
         id: nodeId,
         type: 'dimensions',
-        dimensions: {width: newWidth, height: newHeight},
+        dimensions: {width: applied.width, height: applied.height},
         resizing: false,
       },
     ]);
@@ -7398,6 +7458,21 @@ export class LitFlow extends (
           }
         }}"
       >
+        <div class="xyflow__background-layer">
+          <slot
+            name="background"
+            @slotchange="${this._onBackgroundSlotChange}"
+          ></slot>
+          ${
+            !this._hasSlottedBackground && this.showGrid
+              ? html`<lit-background
+                  class="xyflow__default-background"
+                  .transformSignal="${this._state.transform}"
+                  .gap="${this.snapToGrid ? this.snapGrid : 20}"
+                ></lit-background>`
+              : ''
+          }
+        </div>
         <div
           class="xyflow__reveal-container"
           style="opacity: ${
@@ -7834,9 +7909,14 @@ export class LitFlow extends (
               </div>`
             : ''
         }
+        <div class="xyflow__panels">
+          <slot name="panel"></slot>
+        </div>
         ${
           this.showControls
             ? html`<lit-controls
+                class="nopan nowheel"
+                .position="${this.controlsPosition}"
                 .panZoom="${this._panZoom}"
                 .transformSignal="${this._state.transform}"
                 .selectionMode="${this.selectionMode}"
@@ -7890,6 +7970,8 @@ export class LitFlow extends (
           this.showMinimap
             ? html`
                 <lit-minimap
+                  class="nopan nowheel"
+                  .position="${this.minimapPosition}"
                   .panZoom="${this._panZoom}"
                   .nodeLookup="${this._state.nodeLookup}"
                   .nodesVersion="${this._graphVersion}"

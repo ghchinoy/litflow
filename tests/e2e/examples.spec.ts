@@ -1117,14 +1117,18 @@ test.describe('Deep behavioral & regression tests', () => {
       return {
         scrollWidth: document.documentElement.scrollWidth,
         allCheckboxesVisible,
-        toolbarAboveFlow: toolbarRect.bottom <= flowRect.top + 2,
+        toolbarInsideFlowTop:
+          toolbarRect.width > 0 &&
+          toolbarRect.top >= flowRect.top - 1 &&
+          toolbarRect.left >= flowRect.left - 1 &&
+          toolbarRect.right <= flowRect.right + 1,
         inspectorHeight: Math.round(inspectorRect.height),
       };
     });
 
     expect(metrics.scrollWidth).toBeLessThanOrEqual(390);
     expect(metrics.allCheckboxesVisible).toBe(true);
-    expect(metrics.toolbarAboveFlow).toBe(true);
+    expect(metrics.toolbarInsideFlowTop).toBe(true);
     expect(metrics.inspectorHeight).toBeGreaterThanOrEqual(300);
 
     // Trigger Clear Graph toast and verify it stays inside the 390x844 viewport

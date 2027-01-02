@@ -277,7 +277,7 @@ export class LitNodeResizer extends LitElement {
   }
 
   private _onHandleKeyDown(e: KeyboardEvent, position: ControlPosition) {
-    const step = e.shiftKey ? 10 : 20;
+    const step = e.shiftKey ? 40 : 20;
     let dw = 0;
     let dh = 0;
     if (e.key === 'ArrowRight') dw = position.includes('left') ? -step : step;
@@ -295,7 +295,13 @@ export class LitNodeResizer extends LitElement {
     e.stopPropagation();
     this.dispatchEvent(
       new CustomEvent('node-resize-step', {
-        detail: {nodeId: resolvedNodeId, dw, dh},
+        detail: {
+          nodeId: resolvedNodeId,
+          dw,
+          dh,
+          deltaWidth: dw,
+          deltaHeight: dh,
+        },
         bubbles: true,
         composed: true,
       }),
@@ -414,6 +420,7 @@ export class LitNodeResizer extends LitElement {
           data-position="${position}"
           data-variant="handle"
           aria-label="${ariaLabel}"
+          aria-keyshortcuts="ArrowUp ArrowDown ArrowLeft ArrowRight"
           title="Drag to resize node, or use arrow keys"
           style="${this._getHandleStyle(position)}"
           @pointerdown="${this._stopControlEvent}"
