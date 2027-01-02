@@ -1066,7 +1066,7 @@ export class LitFlow extends (
         if (entry.target === this) {
           this._width = entry.contentRect.width;
           this._height = entry.contentRect.height;
-        } else if (entry.target !== this._renderer) {
+        } else {
           const el = entry.target as HTMLElement;
           const id = el.dataset.id;
           if (id) {
@@ -2015,7 +2015,6 @@ export class LitFlow extends (
   firstUpdated() {
     if (this._renderer) {
       this._state.domNode = this._renderer;
-      this._resizeObserver?.observe(this._renderer);
 
       // Add capture listener for selection to intercept before D3
       this._renderer.addEventListener('pointerdown', this._boundOnPointerDown, {
