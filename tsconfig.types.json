@@ -13,7 +13,8 @@
   },
   "files": [
     "src/index.ts",
-    "src/theme.ts"
+    "src/theme.ts",
+    "src/validate.ts"
   ],
   "include": []
 }

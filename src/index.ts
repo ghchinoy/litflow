@@ -19,6 +19,8 @@ export * from './lit-chiclet';
 export * from './store';
 export * from './changes';
 export * from './diagnostics';
+export * from './flow-contract';
+export * from './validate';
 export * from './utils';
 export * from './theme';
 export {

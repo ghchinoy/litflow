@@ -35,8 +35,12 @@
     "./src/index.ts",
     "./src/lit-*.ts"
   ],
+  "bin": {
+    "litflow-validate": "./dist/cli/litflow-validate.js"
+  },
   "files": [
     "dist",
+    "schemas",
     "src",
     "!src/**/*.test.ts",
     "README.md",
@@ -55,6 +59,11 @@
       "types": "./dist/theme.d.ts",
       "import": "./dist/theme.js"
     },
+    "./validate": {
+      "types": "./dist/validate.d.ts",
+      "import": "./dist/validate.js"
+    },
+    "./schemas/*": "./schemas/*",
     "./package.json": "./package.json"
   },
   "scripts": {
@@ -68,8 +77,9 @@
     "test:e2e": "playwright test",
     "benchmark": "node benchmarks/ft8-benchmark.mjs",
     "release:prep": "node scripts/release-prep.mjs",
-    "build": "rm -rf dist && vite build && pnpm build:types",
+    "build": "rm -rf dist && vite build && chmod +x dist/cli/litflow-validate.js && pnpm build:types && node scripts/generate-schemas.mjs",
     "build:types": "tsc --project tsconfig.types.json",
+    "schemas:check": "node scripts/generate-schemas.mjs --check",
     "prepublishOnly": "pnpm run build",
     "preview": "vite preview",
     "lint": "eslint . --max-warnings=0",

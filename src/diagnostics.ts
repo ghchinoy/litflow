@@ -1,7 +1,9 @@
+import type {FlowValidationCode, FlowValidationDiagnostic} from './validate';
+
 export type FlowErrorCode = '003' | '004' | '006' | '008' | 'litflow-001';
 
 export interface FlowErrorDetail {
-  id: FlowErrorCode;
+  id: FlowErrorCode | FlowValidationCode;
   message: string;
   context?: Record<string, unknown>;
 }
@@ -91,6 +93,43 @@ export class FlowDiagnostics {
     const notCanceled = this._host.dispatchEvent(event);
     if (notCanceled) {
       console.warn(`[LitFlow:${code}] ${message}`);
+    }
+    return true;
+  }
+
+  /**
+   * Emits a deduplicated `flow-error` event for an offline/snapshot validation
+   * diagnostic and logs a `console.warn` unless canceled via `preventDefault()`.
+   */
+  reportValidation(diagnostic: FlowValidationDiagnostic): boolean {
+    const cacheKey = `${diagnostic.code}:${diagnostic.path}`;
+    if (this._emitted.has(cacheKey)) {
+      return false;
+    }
+    this._emitted.add(cacheKey);
+
+    const context: Record<string, unknown> = {
+      path: diagnostic.path,
+      severity: diagnostic.severity,
+      ...(diagnostic.hint ? {hint: diagnostic.hint} : {}),
+    };
+    const detail: FlowErrorDetail = {
+      id: diagnostic.code,
+      message: diagnostic.message,
+      context,
+    };
+
+    const event = new CustomEvent<FlowErrorDetail>('flow-error', {
+      detail,
+      bubbles: true,
+      composed: true,
+      cancelable: true,
+    });
+
+    const notCanceled = this._host.dispatchEvent(event);
+    if (notCanceled) {
+      const loc = diagnostic.path ? ` (${diagnostic.path})` : '';
+      console.warn(`[LitFlow:${diagnostic.code}]${loc} ${diagnostic.message}`);
     }
     return true;
   }

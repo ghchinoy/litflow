@@ -78,6 +78,33 @@ import {
 } from './changes';
 import {m3Tokens} from './theme';
 import {FlowDiagnostics} from './diagnostics';
+import {
+  ALLOWED_EDGE_STYLE_PROPS,
+  ALLOWED_NODE_STYLE_PROPS,
+  BUILT_IN_EDGE_TYPES,
+  BUILT_IN_MARKER_TYPES,
+  CUSTOM_ELEMENT_TAG_RE,
+  DEFAULT_NODE_TYPES,
+  PX_NUMERIC_STYLE_PROPS,
+  SAFE_CLASS_TOKEN_RE,
+  UNSAFE_PROP_KEYS,
+  isSafeCssValue,
+  type GroupSize,
+  type LitFlowNode,
+  type LitFlowObject,
+} from './flow-contract';
+import {
+  validateFlow,
+  type FlowValidationResult,
+  type ValidateFlowOptions,
+} from './validate';
+export type {
+  GroupSize,
+  LitFlowEdge,
+  LitFlowNode,
+  LitFlowObject,
+  ParentPadding,
+} from './flow-contract';
 import './lit-node';
 import './lit-group-node';
 import {
@@ -118,18 +145,6 @@ async function loadDagre(): Promise<typeof dagreType> {
   return dagreLoadPromise;
 }
 
-const CUSTOM_ELEMENT_TAG_RE = /^[a-z][a-z0-9._-]*-[a-z0-9._-]*$/;
-
-const BUILT_IN_EDGE_TYPES = new Set([
-  'default',
-  'bezier',
-  'straight',
-  'smoothstep',
-  'step',
-]);
-
-const UNSAFE_PROP_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
-
 function isTemplateResult(value: unknown): value is TemplateResult {
   return (
     typeof value === 'object' &&
@@ -137,59 +152,6 @@ function isTemplateResult(value: unknown): value is TemplateResult {
     '_$litType$' in (value as Record<string, unknown>)
   );
 }
-
-const ALLOWED_NODE_STYLE_PROPS = new Set([
-  'background',
-  'backgroundColor',
-  'border',
-  'borderColor',
-  'borderRadius',
-  'borderStyle',
-  'borderWidth',
-  'boxShadow',
-  'color',
-  'fontFamily',
-  'fontSize',
-  'fontWeight',
-  'height',
-  'maxHeight',
-  'maxWidth',
-  'minHeight',
-  'minWidth',
-  'opacity',
-  'padding',
-  'textAlign',
-  'width',
-  'zIndex',
-]);
-
-const PX_NUMERIC_STYLE_PROPS = new Set([
-  'width',
-  'height',
-  'minWidth',
-  'minHeight',
-  'maxWidth',
-  'maxHeight',
-  'borderRadius',
-  'borderWidth',
-  'fontSize',
-  'padding',
-]);
-
-const ALLOWED_EDGE_STYLE_PROPS = new Set([
-  'stroke',
-  'strokeWidth',
-  'strokeDasharray',
-  'strokeDashoffset',
-  'strokeLinecap',
-  'strokeLinejoin',
-  'strokeOpacity',
-  'opacity',
-]);
-
-const SAFE_CLASS_TOKEN_RE = /^[A-Za-z_-][A-Za-z0-9_-]*$/;
-
-const BUILT_IN_MARKER_TYPES = new Set(['arrow', 'arrowclosed']);
 
 const PARALLEL_EDGE_SPACING = 44;
 const SELF_LOOP_BASE_RADIUS = 44;
@@ -202,17 +164,6 @@ function hashMarkerColor(color: string): string {
     hash = Math.imul(hash, 16777619);
   }
   return (hash >>> 0).toString(16);
-}
-
-const UNSAFE_CSS_VALUE_RE =
-  /(?:url|expression|-webkit-image-set|image-set|image|src|-webkit-cross-fade|cross-fade)\s*\(|-moz-binding|@import|\/\*|[;{}<>\\]/i;
-
-function isSafeCssValue(val: string): boolean {
-  if (UNSAFE_CSS_VALUE_RE.test(val)) return false;
-  for (let i = 0; i < val.length; i++) {
-    if (val.charCodeAt(i) < 32) return false;
-  }
-  return true;
 }
 
 const boolConverter = {
@@ -231,13 +182,13 @@ export interface FitViewOptions {
   maxZoom?: number;
 }
 
-export interface LitFlowObject<
-  NodeType extends NodeBase = NodeBase,
-  EdgeType extends EdgeBase = EdgeBase,
-> {
-  nodes: NodeType[];
-  edges: EdgeType[];
-  viewport: Viewport;
+export interface FromObjectOptions {
+  /**
+   * When `true` or a `ValidateFlowOptions` object, validates the snapshot with
+   * `validateFlow()` and emits structured diagnostics through `FlowDiagnostics`.
+   * Defaults to `false` for backward compatibility.
+   */
+  validate?: boolean | ValidateFlowOptions;
 }
 
 export interface NodePointerEventDetail<NodeType extends NodeBase = NodeBase> {
@@ -271,32 +222,6 @@ interface ScreenBox {
   top: number;
   right: number;
   bottom: number;
-}
-
-export interface GroupSize {
-  width: number;
-  height: number;
-}
-
-export type ParentPadding =
-  | number
-  | {
-      top?: number;
-      right?: number;
-      bottom?: number;
-      left?: number;
-    };
-
-export interface LitFlowNode<
-  T extends Record<string, unknown> = Record<string, unknown>,
-> extends NodeBase<T> {
-  collapsed?: boolean;
-  collapsedSize?: GroupSize;
-  expandParent?: boolean;
-  parentPadding?: ParentPadding;
-  resizable?: boolean;
-  orientation?: 'vertical' | 'horizontal';
-  style?: Record<string, string | number | undefined>;
 }
 
 export interface GroupCollapseEventDetail {
@@ -997,12 +922,7 @@ export class LitFlow extends SignalLitElement {
   private _state: FlowState = createInitialState();
 
   @property({type: Object})
-  nodeTypes: Record<string, string> = {
-    default: 'lit-node',
-    input: 'lit-node',
-    output: 'lit-node',
-    group: 'lit-group-node',
-  };
+  nodeTypes: Record<string, string> = {...DEFAULT_NODE_TYPES};
 
   @property({type: Object})
   edgeTypes: EdgeTypes = {};
@@ -2939,9 +2859,32 @@ export class LitFlow extends SignalLitElement {
 
   /**
    * Restores `nodes`, `edges`, and `viewport` from a snapshot produced by `toObject()`.
+   * Pass `{ validate: true }` (or `ValidateFlowOptions`) to emit structured
+   * validation diagnostics through `FlowDiagnostics` (`flow-error` events).
    */
-  fromObject(snapshot: Partial<LitFlowObject>) {
-    if (!snapshot) return;
+  fromObject(
+    snapshot: Partial<LitFlowObject>,
+    options?: FromObjectOptions,
+  ): FlowValidationResult | undefined {
+    let validationResult: FlowValidationResult | undefined;
+    if (options?.validate) {
+      const validateOptions: ValidateFlowOptions = {
+        nodeTypes: this.nodeTypes,
+        edgeTypes: this.edgeTypes,
+        partial: true,
+        ...(typeof options.validate === 'object' ? options.validate : {}),
+      };
+      validationResult = validateFlow(snapshot, validateOptions);
+      for (const diagnostic of [
+        ...validationResult.errors,
+        ...validationResult.warnings,
+      ]) {
+        this._diagnostics.reportValidation(diagnostic);
+      }
+    }
+    if (!snapshot || typeof snapshot !== 'object') {
+      return validationResult;
+    }
     if (Array.isArray(snapshot.nodes)) {
       this.nodes = snapshot.nodes;
     }
@@ -2955,6 +2898,7 @@ export class LitFlow extends SignalLitElement {
         zoom: snapshot.viewport.zoom,
       };
     }
+    return validationResult;
   }
 
   /**
