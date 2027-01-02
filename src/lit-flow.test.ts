@@ -17,6 +17,7 @@ import {
   addEdge,
   reconnectEdge,
   BaseEdge,
+  LitEdge,
   renderBaseEdge,
   getBezierPath,
   getSmoothStepPath,
@@ -8583,5 +8584,54 @@ describe('Declarative Emphasis Sets and Non-Destructive Focus Modes', () => {
     expect(flow.nodes[0].position).toEqual({x: 40, y: 60});
     expect(flow.nodes[1].id).toBe('decl-2');
     expect(flow.nodes[1].data.label).toBe('Declarative Two');
+  });
+});
+
+describe('LitEdge', () => {
+  test('is exported from the entrypoint and renders the expected SVG bezier path', async () => {
+    const edge = await fixture<LitEdge>(html`
+      <lit-edge
+        .sourceX="${10}"
+        .sourceY="${20}"
+        .targetX="${210}"
+        .targetY="${120}"
+        .sourcePosition="${Position.Right}"
+        .targetPosition="${Position.Left}"
+        label="Flow"
+      ></lit-edge>
+    `);
+
+    expect(edge).toBeInstanceOf(LitEdge);
+    expect(edge).toBeInstanceOf(LitElement);
+
+    const [expectedPath] = getBezierPath({
+      sourceX: 10,
+      sourceY: 20,
+      sourcePosition: Position.Right,
+      targetX: 210,
+      targetY: 120,
+      targetPosition: Position.Left,
+    });
+
+    const path = edge.shadowRoot?.querySelector('path');
+    expect(path).not.toBeNull();
+    expect(path?.getAttribute('d')).toBe(expectedPath);
+
+    edge.targetX = 300;
+    edge.selected = true;
+    await edge.updateComplete;
+
+    const [updatedPath] = getBezierPath({
+      sourceX: 10,
+      sourceY: 20,
+      sourcePosition: Position.Right,
+      targetX: 300,
+      targetY: 120,
+      targetPosition: Position.Left,
+    });
+    expect(edge.shadowRoot?.querySelector('path')?.getAttribute('d')).toBe(
+      updatedPath,
+    );
+    expect(edge.hasAttribute('selected')).toBe(true);
   });
 });
