@@ -93,6 +93,11 @@ export const m3Tokens = css`
     --lit-flow-edge-label-border: var(--md-sys-color-outline);
     --lit-flow-connection-valid: #16a34a;
 
+    --lit-flow-dim-opacity: 0.25;
+    --lit-flow-highlight-border: var(--md-sys-color-primary);
+    --lit-flow-highlight-edge-stroke: var(--md-sys-color-primary);
+    --lit-flow-highlight-edge-width: 3;
+
     --lit-flow-controls-bg: var(--md-sys-color-surface);
     --lit-flow-controls-border: var(--md-sys-color-outline);
     --lit-flow-controls-button-text: var(--md-sys-color-on-surface-variant);
@@ -229,6 +234,8 @@ export const m3Tokens = css`
       --lit-flow-node-text: CanvasText;
       --lit-flow-edge-stroke: CanvasText;
       --lit-flow-edge-selected-stroke: Highlight;
+      --lit-flow-highlight-border: Highlight;
+      --lit-flow-highlight-edge-stroke: Highlight;
       --lit-flow-edge-label-bg: Canvas;
       --lit-flow-edge-label-text: CanvasText;
       --lit-flow-edge-label-border: CanvasText;

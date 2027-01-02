@@ -5295,3 +5295,243 @@ describe('WCAG 2.2 target size and single-pointer controls', () => {
     expect(liveRegion.textContent).toContain('Added Input Node to canvas');
   });
 });
+
+describe('Declarative Emphasis Sets and Non-Destructive Focus Modes', () => {
+  afterEach(() => {
+    document.body.innerHTML = '';
+    vi.restoreAllMocks();
+  });
+
+  test('highlightedNodeIds and highlightedEdgeIds reflect data-emphasis without mutating nodes or edges', async () => {
+    const flow = await fixture<LitFlow>(html`<lit-flow></lit-flow>`);
+    flow.nodes = [
+      {id: 'r', position: {x: 100, y: 0}, data: {label: 'Root'}},
+      {id: 'n0', position: {x: 0, y: 120}, data: {label: 'N0'}, selected: true},
+      {id: 'n1', position: {x: 200, y: 120}, data: {label: 'N1'}},
+    ];
+    flow.edges = [
+      {id: 'e1', source: 'r', target: 'n0', label: 'left'},
+      {id: 'e2', source: 'r', target: 'n1', label: 'right'},
+    ];
+    await flow.updateComplete;
+
+    // No emphasis attributes when both sets are empty
+    expect(flow.shadowRoot?.querySelector('[data-emphasis]')).toBeNull();
+
+    // Array input
+    flow.highlightedNodeIds = ['r', 'n0'];
+    flow.highlightedEdgeIds = ['e1'];
+    await flow.updateComplete;
+
+    const rEl = flow.shadowRoot?.querySelector('.xyflow__node[data-id="r"]');
+    const n0El = flow.shadowRoot?.querySelector('.xyflow__node[data-id="n0"]');
+    const n1El = flow.shadowRoot?.querySelector('.xyflow__node[data-id="n1"]');
+    const e1El = flow.shadowRoot?.querySelector(
+      'g.xyflow__edge[data-edge-id="e1"]',
+    );
+    const e2El = flow.shadowRoot?.querySelector(
+      'g.xyflow__edge[data-edge-id="e2"]',
+    );
+    const e1Label = flow.shadowRoot?.querySelector(
+      '.xyflow__edge-label-wrapper[data-edge-id="e1"]',
+    );
+    const e2Label = flow.shadowRoot?.querySelector(
+      '.xyflow__edge-label-wrapper[data-edge-id="e2"]',
+    );
+
+    expect(rEl?.getAttribute('data-emphasis')).toBe('highlighted');
+    expect(n0El?.getAttribute('data-emphasis')).toBe('highlighted');
+    expect(n1El?.getAttribute('data-emphasis')).toBe('dimmed');
+    expect(e1El?.getAttribute('data-emphasis')).toBe('highlighted');
+    expect(e2El?.getAttribute('data-emphasis')).toBe('dimmed');
+    expect(e1Label?.getAttribute('data-emphasis')).toBe('highlighted');
+    expect(e2Label?.getAttribute('data-emphasis')).toBe('dimmed');
+
+    // Dimmed elements remain keyboard-focusable and preserve ARIA attributes
+    expect(n1El?.getAttribute('tabindex')).toBe('0');
+    expect(e2El?.getAttribute('tabindex')).toBe('0');
+    expect(n0El?.getAttribute('aria-describedby')).toBe(
+      'lit-flow-state-selected',
+    );
+
+    // Data fields are never mutated
+    expect(flow.nodes.every((n) => !n.hidden)).toBe(true);
+    expect(flow.edges.every((e) => !e.hidden)).toBe(true);
+    expect(flow.nodes.find((n) => n.id === 'n0')?.selected).toBe(true);
+    expect(flow.nodes.find((n) => n.id === 'n1')?.selected).toBeFalsy();
+
+    // Set input (only edge set non-empty still activates emphasis)
+    flow.highlightedNodeIds = new Set<string>();
+    flow.highlightedEdgeIds = new Set<string>(['e2']);
+    await flow.updateComplete;
+
+    expect(rEl?.getAttribute('data-emphasis')).toBe('dimmed');
+    expect(e1El?.getAttribute('data-emphasis')).toBe('dimmed');
+    expect(e2El?.getAttribute('data-emphasis')).toBe('highlighted');
+
+    // clearEmphasis removes all data-emphasis attributes
+    flow.clearEmphasis();
+    await flow.updateComplete;
+
+    expect(rEl?.hasAttribute('data-emphasis')).toBe(false);
+    expect(n1El?.hasAttribute('data-emphasis')).toBe(false);
+    expect(e1El?.hasAttribute('data-emphasis')).toBe(false);
+    expect(e2El?.hasAttribute('data-emphasis')).toBe(false);
+    expect(e2Label?.hasAttribute('data-emphasis')).toBe(false);
+  });
+
+  test('focusSubgraph in dim mode highlights reachable subgraph and preserves viewport transform unless fitView is true', async () => {
+    vi.useFakeTimers();
+    try {
+      const flow = await fixture<LitFlow>(html`<lit-flow></lit-flow>`);
+      flow.nodes = [
+        {id: 'a', position: {x: 0, y: 0}, data: {label: 'A'}},
+        {id: 'b', position: {x: 150, y: 0}, data: {label: 'B'}},
+        {id: 'c', position: {x: 300, y: 0}, data: {label: 'C'}},
+        {id: 'd', position: {x: 150, y: 120}, data: {label: 'D'}},
+      ];
+      flow.edges = [
+        {id: 'e1', source: 'a', target: 'b'},
+        {id: 'e2', source: 'b', target: 'c'},
+        {id: 'e3', source: 'a', target: 'd'},
+      ];
+      await flow.updateComplete;
+
+      // Set a custom viewport transform and spy on fitView
+      await flow.setViewport({x: 120, y: 45, zoom: 1.5});
+      const fitViewSpy = vi.spyOn(flow, 'fitView').mockResolvedValue(undefined);
+
+      flow.focusSubgraph('b', 'downstream', {mode: 'dim'});
+      await flow.updateComplete;
+      vi.advanceTimersByTime(200);
+
+      expect(fitViewSpy).not.toHaveBeenCalled();
+      expect(flow.getViewport()).toEqual({x: 120, y: 45, zoom: 1.5});
+      expect(flow.nodes.every((n) => !n.hidden)).toBe(true);
+      expect(flow.edges.every((e) => !e.hidden)).toBe(true);
+
+      expect(
+        flow.shadowRoot
+          ?.querySelector('.xyflow__node[data-id="b"]')
+          ?.getAttribute('data-emphasis'),
+      ).toBe('highlighted');
+      expect(
+        flow.shadowRoot
+          ?.querySelector('.xyflow__node[data-id="c"]')
+          ?.getAttribute('data-emphasis'),
+      ).toBe('highlighted');
+      expect(
+        flow.shadowRoot
+          ?.querySelector('.xyflow__node[data-id="a"]')
+          ?.getAttribute('data-emphasis'),
+      ).toBe('dimmed');
+      expect(
+        flow.shadowRoot
+          ?.querySelector('.xyflow__node[data-id="d"]')
+          ?.getAttribute('data-emphasis'),
+      ).toBe('dimmed');
+      expect(
+        flow.shadowRoot
+          ?.querySelector('g.xyflow__edge[data-edge-id="e2"]')
+          ?.getAttribute('data-emphasis'),
+      ).toBe('highlighted');
+      expect(
+        flow.shadowRoot
+          ?.querySelector('g.xyflow__edge[data-edge-id="e1"]')
+          ?.getAttribute('data-emphasis'),
+      ).toBe('dimmed');
+
+      // Explicit fitView: true triggers fitView
+      flow.focusSubgraph('b', 'upstream', {mode: 'dim', fitView: true});
+      await flow.updateComplete;
+      vi.advanceTimersByTime(150);
+      expect(fitViewSpy).toHaveBeenCalledTimes(1);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  test('declarative focus-node with focus-mode="dim" updates and clears non-destructively', async () => {
+    const flow = await fixture<LitFlow>(
+      html`<lit-flow focus-mode="dim" focus-direction="downstream"></lit-flow>`,
+    );
+    flow.nodes = [
+      {id: 'a', position: {x: 0, y: 0}, data: {label: 'A'}},
+      {id: 'b', position: {x: 150, y: 0}, data: {label: 'B'}},
+      {id: 'c', position: {x: 300, y: 0}, data: {label: 'C'}, hidden: true},
+    ];
+    flow.edges = [{id: 'e1', source: 'a', target: 'b'}];
+    await flow.updateComplete;
+
+    flow.focusNode = 'a';
+    await flow.updateComplete;
+    await flow.updateComplete;
+
+    expect(
+      flow.shadowRoot
+        ?.querySelector('.xyflow__node[data-id="a"]')
+        ?.getAttribute('data-emphasis'),
+    ).toBe('highlighted');
+    expect(
+      flow.shadowRoot
+        ?.querySelector('.xyflow__node[data-id="b"]')
+        ?.getAttribute('data-emphasis'),
+    ).toBe('highlighted');
+    // Pre-existing hidden node stays hidden
+    expect(flow.nodes.find((n) => n.id === 'c')?.hidden).toBe(true);
+
+    flow.focusNode = null;
+    await flow.updateComplete;
+    await flow.updateComplete;
+
+    expect(flow.shadowRoot?.querySelector('[data-emphasis]')).toBeNull();
+    expect(flow.nodes.find((n) => n.id === 'c')?.hidden).toBe(true);
+  });
+
+  test('isolateSubgraph and clearIsolation preserve pre-existing hidden nodes and edges', async () => {
+    const flow = await fixture<LitFlow>(html`<lit-flow></lit-flow>`);
+    flow.nodes = [
+      {id: 'a', position: {x: 0, y: 0}, data: {label: 'A'}},
+      {id: 'b', position: {x: 150, y: 0}, data: {label: 'B'}},
+      {id: 'c', position: {x: 300, y: 0}, data: {label: 'C'}},
+      {
+        id: 'collapsed-child',
+        position: {x: 450, y: 0},
+        data: {label: 'Collapsed Child'},
+        hidden: true,
+      },
+    ];
+    flow.edges = [
+      {id: 'e1', source: 'a', target: 'b'},
+      {id: 'e2', source: 'b', target: 'c'},
+      {
+        id: 'e-collapsed',
+        source: 'c',
+        target: 'collapsed-child',
+        hidden: true,
+      },
+    ];
+    await flow.updateComplete;
+
+    flow.isolateSubgraph('b', 'downstream');
+    expect(flow.nodes.find((n) => n.id === 'a')?.hidden).toBe(true);
+    expect(flow.nodes.find((n) => n.id === 'b')?.hidden).toBeFalsy();
+    expect(flow.nodes.find((n) => n.id === 'c')?.hidden).toBeFalsy();
+    expect(flow.nodes.find((n) => n.id === 'collapsed-child')?.hidden).toBe(
+      true,
+    );
+    expect(flow.edges.find((e) => e.id === 'e1')?.hidden).toBe(true);
+    expect(flow.edges.find((e) => e.id === 'e-collapsed')?.hidden).toBe(true);
+
+    // Clearing isolation restores 'a' and 'e1' but preserves pre-existing hidden flags
+    flow.clearIsolation();
+    expect(flow.nodes.find((n) => n.id === 'a')?.hidden).toBe(false);
+    expect(flow.nodes.find((n) => n.id === 'b')?.hidden).toBeFalsy();
+    expect(flow.nodes.find((n) => n.id === 'c')?.hidden).toBeFalsy();
+    expect(flow.nodes.find((n) => n.id === 'collapsed-child')?.hidden).toBe(
+      true,
+    );
+    expect(flow.edges.find((e) => e.id === 'e1')?.hidden).toBe(false);
+    expect(flow.edges.find((e) => e.id === 'e-collapsed')?.hidden).toBe(true);
+  });
+});

@@ -20,6 +20,7 @@ Explore the capabilities of LitFlow through these live interactive examples.
 - **[Dynamic Orientation (LR/TB)](dynamic-layout/)**: Toggle between horizontal and vertical layouts with automatic handle adaptation.
 - **[Organizational Chart](org-chart/)**: Specialized tree layout using D3-Hierarchy.
 - **[Subgraph Isolation API](subgraph-isolation/)**: Focus and isolate upstream, downstream, or bidirectional connected subgraphs.
+- **[BeeKEM Direct Path &amp; Copath Emphasis (Keyhive)](keyhive-beekem-paths/)**: Declarative `highlightedNodeIds`/`highlightedEdgeIds` and non-destructive `focusSubgraph` dim mode walkthrough credited to Ink & Switch Keyhive.
 
 ## Customization
 

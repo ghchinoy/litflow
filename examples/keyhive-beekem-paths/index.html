@@ -1,0 +1,566 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <link rel="icon" href="data:," />
+    <title>BeeKEM Direct Path &amp; Copath Emphasis (Keyhive) - LitFlow</title>
+    <style>
+      :root {
+        --bg: #f8fafc;
+        --panel: #ffffff;
+        --border: #e2e8f0;
+        --text: #0f172a;
+        --muted: #475569;
+        --primary: #1d4ed8;
+        --primary-soft: #dbeafe;
+        --code-bg: #f1f5f9;
+      }
+
+      * {
+        box-sizing: border-box;
+      }
+
+      html,
+      body {
+        margin: 0;
+        padding: 0;
+        width: 100%;
+        height: 100%;
+        overflow: hidden;
+        font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto,
+          Helvetica, Arial, sans-serif;
+        background: var(--bg);
+        color: var(--text);
+      }
+
+      #app {
+        width: 100vw;
+        height: 100vh;
+        display: flex;
+        flex-direction: column;
+      }
+
+      header.toolbar {
+        padding: 10px 16px;
+        background: var(--panel);
+        border-bottom: 1px solid var(--border);
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+        flex-wrap: wrap;
+        z-index: 20;
+      }
+
+      .toolbar-left {
+        display: flex;
+        align-items: center;
+        gap: 14px;
+        flex-wrap: wrap;
+      }
+
+      .back-link {
+        text-decoration: none;
+        color: var(--muted);
+        font-size: 13px;
+        font-weight: 600;
+      }
+
+      .back-link:hover {
+        color: var(--text);
+      }
+
+      .title-group h1 {
+        margin: 0;
+        font-size: 15px;
+        font-weight: 700;
+      }
+
+      .title-group .credit {
+        margin: 2px 0 0;
+        font-size: 12px;
+        color: var(--muted);
+      }
+
+      .title-group .credit a {
+        color: var(--primary);
+        text-decoration: none;
+      }
+
+      .title-group .credit a:hover {
+        text-decoration: underline;
+      }
+
+      .controls {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        flex-wrap: wrap;
+      }
+
+      button.btn {
+        padding: 6px 12px;
+        border-radius: 6px;
+        border: 1px solid var(--border);
+        background: #f1f5f9;
+        color: var(--text);
+        font-size: 12.5px;
+        font-weight: 600;
+        cursor: pointer;
+        transition:
+          background-color 0.15s ease,
+          border-color 0.15s ease;
+      }
+
+      button.btn:hover:not(:disabled) {
+        background: #e2e8f0;
+      }
+
+      button.btn:disabled {
+        opacity: 0.45;
+        cursor: not-allowed;
+      }
+
+      button.btn.primary {
+        background: var(--primary);
+        border-color: var(--primary);
+        color: #ffffff;
+      }
+
+      button.btn.primary:hover:not(:disabled) {
+        background: #1e40af;
+      }
+
+      .workspace {
+        flex: 1;
+        min-height: 0;
+        display: flex;
+      }
+
+      .flow-container {
+        flex: 1;
+        position: relative;
+        min-width: 0;
+      }
+
+      lit-flow {
+        --lit-flow-dim-opacity: 0.22;
+        --lit-flow-highlight-border: #1d4ed8;
+        --lit-flow-highlight-edge-stroke: #1d4ed8;
+        --lit-flow-highlight-edge-width: 3.5;
+      }
+
+      aside.sidebar {
+        width: 320px;
+        background: var(--panel);
+        border-left: 1px solid var(--border);
+        padding: 16px;
+        display: flex;
+        flex-direction: column;
+        gap: 14px;
+        overflow-y: auto;
+      }
+
+      .step-list {
+        display: flex;
+        flex-direction: column;
+        gap: 6px;
+      }
+
+      .step-item {
+        text-align: left;
+        padding: 8px 10px;
+        border-radius: 6px;
+        border: 1px solid var(--border);
+        background: var(--panel);
+        color: var(--text);
+        font-size: 12.5px;
+        cursor: pointer;
+        display: flex;
+        flex-direction: column;
+        gap: 2px;
+      }
+
+      .step-item:hover {
+        background: #f8fafc;
+      }
+
+      .step-item[aria-current='step'] {
+        background: var(--primary-soft);
+        border-color: var(--primary);
+      }
+
+      .step-item strong {
+        font-size: 13px;
+      }
+
+      .step-item span {
+        font-size: 11.5px;
+        color: var(--muted);
+      }
+
+      .detail-card {
+        background: var(--bg);
+        border: 1px solid var(--border);
+        border-radius: 8px;
+        padding: 12px;
+      }
+
+      .detail-card h2 {
+        margin: 0 0 6px;
+        font-size: 13.5px;
+      }
+
+      .detail-card p {
+        margin: 0 0 8px;
+        font-size: 12.5px;
+        line-height: 1.45;
+        color: var(--muted);
+      }
+
+      .meta-row {
+        font-size: 11.5px;
+        color: var(--muted);
+        margin-top: 6px;
+      }
+
+      .meta-row code {
+        display: inline-block;
+        background: var(--code-bg);
+        color: var(--text);
+        padding: 2px 5px;
+        border-radius: 4px;
+        font-size: 11px;
+        word-break: break-all;
+      }
+
+      .attribution {
+        margin-top: auto;
+        padding-top: 10px;
+        border-top: 1px solid var(--border);
+        font-size: 11.5px;
+        line-height: 1.45;
+        color: var(--muted);
+      }
+
+      .attribution a {
+        color: var(--primary);
+        text-decoration: none;
+      }
+
+      .attribution a:hover {
+        text-decoration: underline;
+      }
+    </style>
+  </head>
+  <body>
+    <div id="app">
+      <header class="toolbar">
+        <div class="toolbar-left">
+          <a href="../index.html" class="back-link">&larr; Examples</a>
+          <div class="title-group">
+            <h1>BeeKEM Direct Path &amp; Copath Walkthrough</h1>
+            <p class="credit">
+              Declarative <code>highlightedNodeIds</code> /
+              <code>highlightedEdgeIds</code> &amp;
+              <code>focusSubgraph(..., { mode: 'dim' })</code> &middot; Inspired
+              by
+              <a
+                href="https://www.inkandswitch.com/"
+                target="_blank"
+                rel="noopener noreferrer"
+                >Ink &amp; Switch</a
+              >'s
+              <a
+                href="https://github.com/inkandswitch/keyhive/blob/main/beekem/README.md"
+                target="_blank"
+                rel="noopener noreferrer"
+                >Keyhive BeeKEM</a
+              >
+            </p>
+          </div>
+        </div>
+        <div class="controls">
+          <button id="prev-step" class="btn" type="button">&larr; Prev</button>
+          <button id="next-step" class="btn primary" type="button">
+            Next &rarr;
+          </button>
+          <button id="focus-left" class="btn" type="button">
+            Focus Left Subtree (Dim)
+          </button>
+          <button id="clear-emphasis" class="btn" type="button">
+            Clear Emphasis
+          </button>
+        </div>
+      </header>
+
+      <div class="workspace">
+        <div class="flow-container">
+          <lit-flow
+            id="beekem-flow"
+            layout-direction="TB"
+            show-controls
+          ></lit-flow>
+        </div>
+
+        <aside class="sidebar" aria-label="BeeKEM step walkthrough">
+          <div class="step-list" id="step-list" role="list"></div>
+
+          <section class="detail-card" aria-live="polite">
+            <h2 id="step-title">Full BeeKEM Tree</h2>
+            <p id="step-desc"></p>
+            <div class="meta-row">
+              <strong>highlightedNodeIds:</strong>
+              <code id="meta-nodes">[]</code>
+            </div>
+            <div class="meta-row">
+              <strong>highlightedEdgeIds:</strong>
+              <code id="meta-edges">[]</code>
+            </div>
+            <div class="meta-row">
+              <strong>Viewport:</strong>
+              <code id="meta-viewport">unchanged</code>
+            </div>
+          </section>
+
+          <footer class="attribution">
+            <strong>Attribution:</strong> Binary tree key agreement concepts
+            (direct path, copath resolution, and key updates) are adapted from
+            <a
+              href="https://www.inkandswitch.com/"
+              target="_blank"
+              rel="noopener noreferrer"
+              >Ink &amp; Switch</a
+            >'s
+            <a
+              href="https://github.com/inkandswitch/keyhive"
+              target="_blank"
+              rel="noopener noreferrer"
+              >Keyhive</a
+            >
+            project (<a
+              href="https://github.com/inkandswitch/keyhive/blob/main/beekem/README.md"
+              target="_blank"
+              rel="noopener noreferrer"
+              >beekem/README.md</a
+            >). Rendered using only public LitFlow primitives.
+          </footer>
+        </aside>
+      </div>
+    </div>
+
+    <script type="module">
+      import '../../src/index.ts';
+
+      const flow = document.getElementById('beekem-flow');
+      const stepListEl = document.getElementById('step-list');
+      const stepTitleEl = document.getElementById('step-title');
+      const stepDescEl = document.getElementById('step-desc');
+      const metaNodesEl = document.getElementById('meta-nodes');
+      const metaEdgesEl = document.getElementById('meta-edges');
+      const metaViewportEl = document.getElementById('meta-viewport');
+      const prevBtn = document.getElementById('prev-step');
+      const nextBtn = document.getElementById('next-step');
+      const focusLeftBtn = document.getElementById('focus-left');
+      const clearBtn = document.getElementById('clear-emphasis');
+
+      flow.nodes = [
+        {
+          id: 'r',
+          type: 'input',
+          position: {x: 360, y: 40},
+          data: {label: 'Root (Group Secret)'},
+        },
+        {
+          id: 'n0',
+          position: {x: 150, y: 185},
+          data: {label: 'Node 0 (L)'},
+        },
+        {
+          id: 'n1',
+          position: {x: 570, y: 185},
+          data: {label: 'Node 1 (R)'},
+        },
+        {
+          id: 'alice',
+          type: 'output',
+          position: {x: 20, y: 330},
+          data: {label: 'Alice (Leaf 0)'},
+        },
+        {
+          id: 'bob',
+          type: 'output',
+          position: {x: 240, y: 330},
+          data: {label: 'Bob (Leaf 1)'},
+        },
+        {
+          id: 'carol',
+          type: 'output',
+          position: {x: 460, y: 330},
+          data: {label: 'Carol (Leaf 2)'},
+        },
+        {
+          id: 'dave',
+          type: 'output',
+          position: {x: 680, y: 330},
+          data: {label: 'Dave (Leaf 3)'},
+        },
+      ];
+
+      flow.edges = [
+        {
+          id: 'e-r-n0',
+          source: 'r',
+          target: 'n0',
+          label: 'left',
+          markerEnd: 'arrowclosed',
+        },
+        {
+          id: 'e-r-n1',
+          source: 'r',
+          target: 'n1',
+          label: 'right',
+          markerEnd: 'arrowclosed',
+        },
+        {
+          id: 'e-n0-alice',
+          source: 'n0',
+          target: 'alice',
+          markerEnd: 'arrowclosed',
+        },
+        {
+          id: 'e-n0-bob',
+          source: 'n0',
+          target: 'bob',
+          markerEnd: 'arrowclosed',
+        },
+        {
+          id: 'e-n1-carol',
+          source: 'n1',
+          target: 'carol',
+          markerEnd: 'arrowclosed',
+        },
+        {
+          id: 'e-n1-dave',
+          source: 'n1',
+          target: 'dave',
+          markerEnd: 'arrowclosed',
+        },
+      ];
+
+      const STEPS = [
+        {
+          title: 'Step 0: Full BeeKEM Tree',
+          subtitle: 'All members visible, no emphasis active',
+          description:
+            'A four-member BeeKEM binary tree. Each leaf represents a group member and interior nodes hold shared path secrets derived upward toward the root.',
+          nodeIds: [],
+          edgeIds: [],
+        },
+        {
+          title: "Step 1: Alice's Direct Path",
+          subtitle: 'alice -> n0 -> r',
+          description:
+            'When Alice rotates her leaf key, she derives fresh path secrets along her direct path from Leaf 0 through Node 0 up to the Root. Unrelated nodes dim in place without shifting the camera.',
+          nodeIds: ['alice', 'n0', 'r'],
+          edgeIds: ['e-n0-alice', 'e-r-n0'],
+        },
+        {
+          title: "Step 2: Alice's Copath Resolution",
+          subtitle: 'Siblings along the direct path: bob, n1',
+          description:
+            "To distribute the new path secrets, Alice encrypts each interior secret to the sibling node on her copath: Bob receives Node 0's secret, and Node 1 (Carol & Dave) receives the Root secret.",
+          nodeIds: ['bob', 'n1'],
+          edgeIds: ['e-n0-bob', 'e-r-n1'],
+        },
+        {
+          title: 'Step 3: Direct Path + Copath Encryption',
+          subtitle: 'Full update envelope for Alice',
+          description:
+            "Combining Alice's direct path and copath shows every node involved in encrypting the update, while Carol and Dave stay dimmed because they decrypt via Node 1's shared key.",
+          nodeIds: ['alice', 'n0', 'r', 'bob', 'n1'],
+          edgeIds: ['e-n0-alice', 'e-n0-bob', 'e-r-n0', 'e-r-n1'],
+        },
+        {
+          title: "Step 4: Carol's Update Path",
+          subtitle: 'carol -> n1 -> r with copath dave, n0',
+          description:
+            "Next, Carol rotates her leaf key along the right branch. Updating highlightedNodeIds and highlightedEdgeIds smoothly transitions emphasis in place while preserving spatial orientation.",
+          nodeIds: ['carol', 'n1', 'r', 'dave', 'n0'],
+          edgeIds: ['e-n1-carol', 'e-n1-dave', 'e-r-n1', 'e-r-n0'],
+        },
+      ];
+
+      let activeStep = 0;
+
+      function formatViewport() {
+        const vp = flow.getViewport();
+        return `x=${Math.round(vp.x)}, y=${Math.round(vp.y)}, zoom=${vp.zoom.toFixed(2)}`;
+      }
+
+      function renderStepButtons() {
+        stepListEl.innerHTML = '';
+        STEPS.forEach((step, idx) => {
+          const btn = document.createElement('button');
+          btn.type = 'button';
+          btn.className = 'step-item';
+          btn.dataset.step = String(idx);
+          if (idx === activeStep) {
+            btn.setAttribute('aria-current', 'step');
+          }
+          btn.innerHTML = `<strong>${step.title}</strong><span>${step.subtitle}</span>`;
+          btn.addEventListener('click', () => applyStep(idx));
+          stepListEl.appendChild(btn);
+        });
+      }
+
+      function updateMetadata(title, description, nodeIds, edgeIds) {
+        stepTitleEl.textContent = title;
+        stepDescEl.textContent = description;
+        metaNodesEl.textContent = JSON.stringify(nodeIds);
+        metaEdgesEl.textContent = JSON.stringify(edgeIds);
+        metaViewportEl.textContent = formatViewport();
+      }
+
+      function applyStep(index) {
+        activeStep = Math.max(0, Math.min(STEPS.length - 1, index));
+        const step = STEPS[activeStep];
+        flow.highlightedNodeIds = step.nodeIds;
+        flow.highlightedEdgeIds = step.edgeIds;
+        prevBtn.disabled = activeStep === 0;
+        nextBtn.disabled = activeStep === STEPS.length - 1;
+        renderStepButtons();
+        updateMetadata(step.title, step.description, step.nodeIds, step.edgeIds);
+      }
+
+      prevBtn.addEventListener('click', () => applyStep(activeStep - 1));
+      nextBtn.addEventListener('click', () => applyStep(activeStep + 1));
+
+      focusLeftBtn.addEventListener('click', () => {
+        activeStep = -1;
+        flow.focusSubgraph('n0', 'downstream', {mode: 'dim'});
+        renderStepButtons();
+        prevBtn.disabled = false;
+        nextBtn.disabled = false;
+        updateMetadata(
+          'Focus Subtree: Node 0 (Dim Mode)',
+          "Called flow.focusSubgraph('n0', 'downstream', { mode: 'dim' }). Unreachable nodes dim in place without mutating hidden flags or triggering fitView.",
+          Array.from(flow.highlightedNodeIds),
+          Array.from(flow.highlightedEdgeIds),
+        );
+      });
+
+      clearBtn.addEventListener('click', () => {
+        flow.clearEmphasis();
+        applyStep(0);
+      });
+
+      applyStep(0);
+      setTimeout(() => {
+        flow.fitView({padding: 120, duration: 0});
+        metaViewportEl.textContent = formatViewport();
+      }, 150);
+    </script>
+  </body>
+</html>

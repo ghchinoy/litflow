@@ -243,9 +243,15 @@ const ALL_EXAMPLES: Array<{
     expectedEdges: 5,
     waitMs: 700,
   },
+  {
+    name: 'keyhive-beekem-paths',
+    path: '/examples/keyhive-beekem-paths/index.html',
+    expectedNodes: 7,
+    expectedEdges: 6,
+  },
 ];
 
-test.describe('All 23 LitFlow examples smoke & geometry invariants', () => {
+test.describe('All 24 LitFlow examples smoke & geometry invariants', () => {
   for (const example of ALL_EXAMPLES) {
     test(`${example.name} renders without errors or overlapping nodes`, async ({
       page,
@@ -1613,6 +1619,98 @@ test.describe('Deep behavioral & regression tests', () => {
     });
     expect(dndResult.count).toBe(2);
     expect(dndResult.live).toContain('Added');
+
+    assertClean();
+  });
+
+  test('keyhive-beekem-paths steps through emphasis sets without viewport jumps', async ({
+    page,
+  }) => {
+    const assertClean = attachInvariants(page);
+    await page.goto('/examples/keyhive-beekem-paths/index.html');
+    await page.waitForTimeout(350);
+
+    // Attribution to Ink & Switch's Keyhive project is visible
+    await expect(page.locator('.attribution')).toContainText('Ink & Switch');
+    await expect(page.locator('.attribution')).toContainText('Keyhive');
+
+    const viewportBefore = await page.evaluate(() =>
+      (document.querySelector('lit-flow') as any).getViewport(),
+    );
+
+    // Step 1: Alice's Direct Path
+    await page.click('#next-step');
+    await page.waitForTimeout(150);
+
+    const step1 = await page.evaluate(() => {
+      const flow = document.querySelector('lit-flow') as any;
+      const nodes = Array.from(
+        flow.shadowRoot.querySelectorAll('.xyflow__node'),
+      ).map((el: any) => ({
+        id: el.dataset.id,
+        emphasis: el.getAttribute('data-emphasis'),
+      }));
+      const edges = Array.from(
+        flow.shadowRoot.querySelectorAll('g.xyflow__edge'),
+      ).map((el: any) => ({
+        id: el.getAttribute('data-edge-id'),
+        emphasis: el.getAttribute('data-emphasis'),
+      }));
+      return {
+        nodes,
+        edges,
+        viewport: flow.getViewport(),
+        anyHidden:
+          flow.nodes.some((n: any) => n.hidden) ||
+          flow.edges.some((e: any) => e.hidden),
+      };
+    });
+
+    expect(step1.anyHidden).toBe(false);
+    expect(step1.viewport).toEqual(viewportBefore);
+    expect(
+      step1.nodes
+        .filter((n) => n.emphasis === 'highlighted')
+        .map((n) => n.id)
+        .sort(),
+    ).toEqual(['alice', 'n0', 'r']);
+    expect(step1.nodes.filter((n) => n.emphasis === 'dimmed').length).toBe(4);
+    expect(
+      step1.edges
+        .filter((e) => e.emphasis === 'highlighted')
+        .map((e) => e.id)
+        .sort(),
+    ).toEqual(['e-n0-alice', 'e-r-n0']);
+
+    // Focus Left Subtree (Dim)
+    await page.click('#focus-left');
+    await page.waitForTimeout(150);
+    const focusState = await page.evaluate(() => {
+      const flow = document.querySelector('lit-flow') as any;
+      return {
+        highlightedNodes: Array.from(
+          flow.shadowRoot.querySelectorAll(
+            '.xyflow__node[data-emphasis="highlighted"]',
+          ),
+        )
+          .map((el: any) => el.dataset.id)
+          .sort(),
+        viewport: flow.getViewport(),
+      };
+    });
+    expect(focusState.highlightedNodes).toEqual(['alice', 'bob', 'n0']);
+    expect(focusState.viewport).toEqual(viewportBefore);
+
+    // Clear Emphasis
+    await page.click('#clear-emphasis');
+    await page.waitForTimeout(100);
+    const remainingEmphasis = await page.evaluate(
+      () =>
+        document
+          .querySelector('lit-flow')!
+          .shadowRoot!.querySelectorAll('[data-emphasis]').length,
+    );
+    expect(remainingEmphasis).toBe(0);
 
     assertClean();
   });
